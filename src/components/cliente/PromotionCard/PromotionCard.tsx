@@ -82,11 +82,15 @@ export function PromotionCard() {
         ) : (
           <div className={styles.promotionsGrid}>
             {promotions.map((promo) => {
-              // Tomar el primer producto aplicable
-              const product = promo.applicableProducts?.[0];
-              if (!product?.id) return null; // guardia: producto sin datos válidos
-              const basePrice = product.price ?? 0;
-              const discountedPrice = calcDiscountedPrice(basePrice, promo.type, promo.value);
+              // Puede aplicar a un producto específico o a categorías/toda la carta
+              const product = promo.applicableProducts?.[0]?.id ? promo.applicableProducts[0] : null;
+              const basePrice = product?.price ?? 0;
+              const discountedPrice = product ? calcDiscountedPrice(basePrice, promo.type, promo.value) : null;
+
+              const categoriesLabel =
+                promo.applicableCategories && promo.applicableCategories.length > 0
+                  ? promo.applicableCategories.join(" · ")
+                  : "Aplica en barra & cocina";
 
               // Etiqueta del descuento
               const discountLabel =
@@ -96,7 +100,7 @@ export function PromotionCard() {
 
               return (
                 <div key={promo.id} className={styles.promoCard}>
-                  {/* Imagen */}
+                  {/* Imagen o cabecera visual de oferta */}
                   <div className={styles.promoImageWrap}>
                     {product?.image ? (
                       <img
@@ -118,19 +122,19 @@ export function PromotionCard() {
                   <div className={styles.promoContent}>
                     <div className={styles.promoMeta}>
                       <Tag size={12} />
-                      {promo.name}
+                      {product ? promo.name : categoriesLabel}
                     </div>
 
                     <h3 className={styles.promoProductName}>
-                      {product?.name ?? "Producto seleccionado"}
+                      {product?.name ?? promo.name}
                     </h3>
 
                     {promo.description && (
                       <p className={styles.promoDesc}>{promo.description}</p>
                     )}
 
-                    {/* Precios */}
-                    {basePrice > 0 && (
+                    {/* Precios (cuando hay producto asociado) */}
+                    {product && basePrice > 0 && (
                       <div className={styles.priceRow}>
                         {discountedPrice !== null ? (
                           <>
@@ -151,7 +155,7 @@ export function PromotionCard() {
 
                     {/* Acciones */}
                     <div className={styles.promoActions}>
-                      {product && (
+                      {product ? (
                         <button
                           type="button"
                           className={styles.addBtn}
@@ -168,6 +172,10 @@ export function PromotionCard() {
                         >
                           Agregar al carrito
                         </button>
+                      ) : (
+                        <Link href="/cliente/carta" className={styles.addBtn}>
+                          Aprovechar en Carta
+                        </Link>
                       )}
                       <Link href="/cliente/carta" className={styles.cartaLink}>
                         Ver carta

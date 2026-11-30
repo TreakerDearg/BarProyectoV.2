@@ -2,27 +2,62 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { UtensilsCrossed, Sparkles, GlassWater, ChefHat, Calendar, Wine, Compass, ArrowRight } from "lucide-react";
-import { getProductCategories } from "@/lib/api/bartender";
+import {
+  UtensilsCrossed,
+  Sparkles,
+  GlassWater,
+  ChefHat,
+  Calendar,
+  Wine,
+  Plus,
+  Check,
+  ArrowRight,
+} from "lucide-react";
+import { getPublicProducts } from "@/lib/api/bartender";
+import { useClienteStore } from "@/stores/useClienteStore";
+import type { ProductPublicDTO } from "@/lib/types/api";
 import styles from "./ModernHero.module.css";
 
+function fmtPrice(n: number) {
+  return n.toLocaleString("es-AR", {
+    style: "currency",
+    currency: "ARS",
+    maximumFractionDigits: 0,
+  });
+}
+
 export function ModernHero() {
-  const [stats, setStats] = useState({ drinks: 0, food: 0, total: 0 });
+  const [spotlight, setSpotlight] = useState<ProductPublicDTO | null>(null);
   const [isOpenNow, setIsOpenNow] = useState(true);
+  const [added, setAdded] = useState(false);
+
+  const addToCart = useClienteStore((s) => s.addToCart);
 
   useEffect(() => {
-    // Verificar si el bar está en horario de servicio nocturno (18:00 a 04:00)
     const hour = new Date().getHours();
     setIsOpenNow(hour >= 18 || hour < 4);
 
-    getProductCategories()
-      .then((cats) => {
-        const drinks = cats.reduce((s, c) => s + (c.drinks ?? 0), 0);
-        const food   = cats.reduce((s, c) => s + (c.food   ?? 0), 0);
-        if (drinks + food > 0) setStats({ drinks, food, total: drinks + food });
+    getPublicProducts()
+      .then((products) => {
+        const list = Array.isArray(products) ? products.filter((p) => p.available) : [];
+        const featured = list.find((p) => p.featured) ?? list[0] ?? null;
+        setSpotlight(featured);
       })
-      .catch(() => { /* silencioso — fallback estático */ });
+      .catch(() => {});
   }, []);
+
+  const handleQuickAdd = () => {
+    if (!spotlight) return;
+    addToCart({
+      productId: spotlight.id,
+      name:      spotlight.name,
+      price:     spotlight.dynamicPrice ?? spotlight.price,
+      notes:     "",
+      quantity:  1,
+    });
+    setAdded(true);
+    setTimeout(() => setAdded(false), 1600);
+  };
 
   return (
     <section className={styles.hero}>
@@ -31,88 +66,121 @@ export function ModernHero() {
       <div className={styles.heroSpotlight} />
       <div className={styles.heroOverlay} />
 
-      <div className={styles.heroContent}>
-        {/* Status Pill Live */}
-        <div className={styles.statusPill}>
-          <span className={`${styles.statusDot} ${isOpenNow ? styles.statusDotLive : styles.statusDotOff}`} />
-          <span className={styles.statusText}>
-            {isOpenNow ? "Barra & Fuegos en Servicio • Abierto hasta 04:00 AM" : "Abrimos hoy 18:00 HS • Reservas Online Disponibles"}
-          </span>
-        </div>
-
-        {/* Badge Superior */}
-        <div className={styles.heroBadge}>
-          <Sparkles className="h-3.5 w-3.5 text-[#F0B429]" />
-          <span>Nebula Resto-Bar • Cocktail Lounge & Fuegos</span>
-        </div>
-
-        {/* Título Principal */}
-        <h1 className={styles.heroTitle}>
-          Alta Coctelería &
-          <span className={styles.heroTitleGold}> Cocina de Autor</span>
-        </h1>
-
-        {/* Subtítulo Evocativo */}
-        <p className={styles.heroSubtitle}>
-          Donde la mixología botánica, los destilados añejos y los fuegos a la brasa
-          se encuentran en una atmósfera íntima diseñada para despertar los sentidos.
-        </p>
-
-        {/* Botones de Acción */}
-        <div className={styles.heroActions}>
-          <Link href="/cliente/carta" className={styles.primaryButton}>
-            <UtensilsCrossed className="h-4 w-4" />
-            <span>Explorar Carta</span>
-          </Link>
-
-          <Link href="/cliente/reservas" className={styles.secondaryButton}>
-            <Calendar className="h-4 w-4 text-[#F0B429]" />
-            <span>Reservar Mesa</span>
-          </Link>
-
-          <Link href="/cliente/ruleta" className={styles.roulettePill}>
-            <Sparkles className="h-4 w-4 text-[#F0B429]" />
-            <span>Girar Ruleta</span>
-          </Link>
-        </div>
-
-        {/* Chips de Firma / Pilares de Estilo */}
-        <div className={styles.featureChips}>
-          <span className={styles.featureChip}>
-            <GlassWater size={12} className="text-[#F0B429]" /> Hielo Cristalino Tallado
-          </span>
-          <span className={styles.featureChip}>
-            <ChefHat size={12} className="text-[#F0B429]" /> Cocina de Fuegos & Tapas
-          </span>
-          <span className={styles.featureChip}>
-            <Wine size={12} className="text-[#F0B429]" /> Cava & Destilados Puros
-          </span>
-        </div>
-
-        {/* Stats del Local */}
-        <div className={styles.heroStats}>
-          <div className={styles.statItem}>
-            <div className={styles.statIcon}><GlassWater size={16} /></div>
-            <div className={styles.statValue}>
-              {stats.drinks > 0 ? `${stats.drinks}+` : "24+"}
-            </div>
-            <div className={styles.statLabel}>Cócteles de Autor</div>
+      <div className={styles.heroGrid}>
+        {/* Columna Izquierda: Identidad Restobar & CTAs */}
+        <div className={styles.heroLeft}>
+          <div className={styles.statusPill}>
+            <span className={`${styles.statusDot} ${isOpenNow ? styles.statusDotLive : styles.statusDotOff}`} />
+            <span className={styles.statusText}>
+              {isOpenNow
+                ? "Barra & Fuegos en Servicio • Hasta 04:00 AM"
+                : "Abrimos hoy 18:00 HS • Reservas Online"}
+            </span>
           </div>
-          <div className={styles.statDivider} aria-hidden="true" />
-          <div className={styles.statItem}>
-            <div className={styles.statIcon}><ChefHat size={16} /></div>
-            <div className={styles.statValue}>
-              {stats.food > 0 ? `${stats.food}+` : "18+"}
-            </div>
-            <div className={styles.statLabel}>Platos Gourmet</div>
+
+          <h1 className={styles.heroTitle}>
+            Alta Coctelería &amp;
+            <span className={styles.heroTitleGold}> Cocina de Autor</span>
+          </h1>
+
+          <p className={styles.heroSubtitle}>
+            Mixología botánica, destilados añejos y fuegos a la brasa en una
+            atmósfera íntima diseñada para disfrutar sin prisa.
+          </p>
+
+          <div className={styles.heroActions}>
+            <Link href="/cliente/carta" className={styles.primaryButton}>
+              <UtensilsCrossed className="h-4 w-4 shrink-0" />
+              <span>Ver la Carta</span>
+            </Link>
+
+            <Link href="/cliente/reservas" className={styles.secondaryButton}>
+              <Calendar className="h-4 w-4 shrink-0 text-[#F0B429]" />
+              <span>Reservar Mesa</span>
+            </Link>
+
+            <Link href="/cliente/ruleta" className={styles.roulettePill}>
+              <Sparkles className="h-4 w-4 shrink-0 text-[#F0B429]" />
+              <span>Ruleta</span>
+            </Link>
           </div>
-          <div className={styles.statDivider} aria-hidden="true" />
-          <div className={styles.statItem}>
-            <div className={styles.statIcon}><Wine size={16} /></div>
-            <div className={styles.statValue}>
-              {stats.total > 0 ? `${stats.total}+` : "45+"}
+
+          <div className={styles.featureChips}>
+            <span className={styles.featureChip}>
+              <GlassWater size={13} className="text-[#F0B429]" /> Hielo Tallado
+            </span>
+            <span className={styles.featureChip}>
+              <ChefHat size={13} className="text-[#F0B429]" /> Fuegos &amp; Tapas
+            </span>
+            <span className={styles.featureChip}>
+              <Wine size={13} className="text-[#F0B429]" /> Cava Privada
+            </span>
+          </div>
+        </div>
+
+        {/* Columna Derecha: Sugerencia de Esta Noche */}
+        <div className={styles.heroRight}>
+          <div className={styles.spotlightCard}>
+            <div className={styles.spotlightHeader}>
+              <span className={styles.spotlightTag}>
+                <Sparkles size={12} /> Sugerencia de Esta Noche
+              </span>
+              <Link href="/cliente/carta" className={styles.spotlightLink}>
+                Carta completa <ArrowRight size={13} />
+              </Link>
             </div>
-            <div className={styles.statLabel}>Opciones en Carta</div>
+
+            <div className={styles.spotlightMedia}>
+              {spotlight?.image ? (
+                <img
+                  src={spotlight.image}
+                  alt={spotlight.name}
+                  className={styles.spotlightImg}
+                />
+              ) : (
+                <div className={styles.spotlightImgFallback}>
+                  <GlassWater size={36} className="text-[#F0B429]/60" />
+                </div>
+              )}
+              <div className={styles.spotlightMediaOverlay} />
+              {spotlight?.category && (
+                <span className={styles.spotlightCat}>{spotlight.category}</span>
+              )}
+            </div>
+
+            <div className={styles.spotlightBody}>
+              <h2 className={styles.spotlightName}>
+                {spotlight?.name ?? "Nebula Signature Experience"}
+              </h2>
+              <p className={styles.spotlightDesc}>
+                {spotlight?.description ||
+                  "Selección especial de nuestro equipo de barra y cocina para comenzar la noche."}
+              </p>
+
+              <div className={styles.spotlightFooter}>
+                <span className={styles.spotlightPrice}>
+                  {spotlight
+                    ? fmtPrice(spotlight.dynamicPrice ?? spotlight.price)
+                    : "Disponible en barra"}
+                </span>
+
+                {spotlight ? (
+                  <button
+                    type="button"
+                    onClick={handleQuickAdd}
+                    className={`${styles.spotlightAddBtn} ${added ? styles.spotlightAddBtnDone : ""}`}
+                  >
+                    {added ? <Check size={15} /> : <Plus size={15} />}
+                    <span>{added ? "Agregado" : "Pedir ahora"}</span>
+                  </button>
+                ) : (
+                  <Link href="/cliente/carta" className={styles.spotlightAddBtn}>
+                    <span>Explorar</span>
+                    <ArrowRight size={14} />
+                  </Link>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </div>

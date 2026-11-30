@@ -1,13 +1,14 @@
 .card {
+  width: 100%;
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
-  gap: 0.85rem;
-  margin: 1.25rem 0 0;
-  padding: 0.9rem;
+  gap: 1rem;
+  margin: 0;
+  padding: 1.25rem 1.5rem;
   border: 1px solid var(--gold-border);
   border-radius: var(--radius-lg);
-  background: linear-gradient(110deg, var(--gold-soft), rgba(18, 21, 28, 0.9));
+  background: linear-gradient(110deg, var(--gold-soft), rgba(18, 21, 28, 0.92));
   box-shadow: var(--shadow-gold);
 }
 
