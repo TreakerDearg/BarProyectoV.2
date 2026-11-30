@@ -1,8 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// NEBULA — ImmersiveHero
-// Hero full-bleed que ocupa ~52% del viewport. Reemplaza al viejo hero de
-// 230px de la HomeScreen. Imagen dinámica si existe, gradiente ember como
-// fallback. Overlay nightWash (arriba) + heroOverlay (abajo). CTA ember.
+// NEBULA — ImmersiveHero (v4: Nocturne Obsidian & Liquid Amber)
+// Hero dinámico para HomeScreen: altura adaptativa si hay imagen o formato compacto
+// con resplandor ambarino si no hay imagen, manteniendo el contenido visible arriba del pliegue.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React from 'react';
@@ -16,7 +15,7 @@ import {
 } from 'react-native';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { MapPin } from 'lucide-react-native';
+import { MapPin, Sparkles } from 'lucide-react-native';
 
 import { Colors, NocturneColors } from '../../theme/colors';
 import { Typography } from '../../theme/typography';
@@ -25,16 +24,11 @@ import { Gradients } from '../../theme/gradients';
 import { NButton } from './NButton';
 
 interface ImmersiveHeroProps {
-  /** URI de imagen de producto/promo. Si no hay, usa gradiente ember. */
   imageUri?:    string;
-  /** Saludo principal: "Buenas noches, Juan" */
   greeting:     string;
-  /** Subtítulo: "¿Qué te gustaría disfrutar hoy?" */
   sub:          string;
-  /** Etiqueta de mesa activa, p.ej. "Mesa #4 · Zona VIP". Opcional. */
   mesaLabel?:   string;
   onCTAPress:   () => void;
-  /** Animated style para la entrada stagger desde HomeScreen */
   animStyle?:   ViewStyle | object;
   style?:       ViewStyle;
 }
@@ -49,7 +43,8 @@ export function ImmersiveHero({
   style,
 }: ImmersiveHeroProps) {
   const { height: screenHeight } = useWindowDimensions();
-  const heroHeight = Math.round(screenHeight * 0.52);
+  // Si no hay imagen, reducimos la altura a un elegante banner compacto para destacar promos y accesos
+  const heroHeight = imageUri ? Math.min(Math.round(screenHeight * 0.40), 320) : 172;
 
   return (
     <Animated.View
@@ -60,7 +55,7 @@ export function ImmersiveHero({
         style,
       ]}
     >
-      {/* ── Fondo: imagen o gradiente fallback ────────────────── */}
+      {/* Fondo: imagen o atmósfera de resplandor ambarino */}
       {imageUri ? (
         <Image
           source={{ uri: imageUri }}
@@ -70,15 +65,18 @@ export function ImmersiveHero({
           transition={200}
         />
       ) : (
-        <LinearGradient
-          colors={[NocturneColors.emberMuted, NocturneColors.background]}
-          start={{ x: 0.5, y: 0 }}
-          end={{ x: 0.5, y: 1 }}
-          style={styles.fill}
-        />
+        <View style={styles.ambientAtmosphere}>
+          <LinearGradient
+            colors={['rgba(255, 122, 61, 0.18)', 'rgba(158, 45, 72, 0.08)', NocturneColors.background]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.fill}
+          />
+          <View style={styles.ambientGlowOrb} />
+        </View>
       )}
 
-      {/* ── Night wash arriba (canvas → transparente, 40% alto) ─ */}
+      {/* Degradado superior para legibilidad */}
       <LinearGradient
         colors={Gradients.nightWash.colors as any}
         start={Gradients.nightWash.start}
@@ -87,7 +85,7 @@ export function ImmersiveHero({
         pointerEvents="none"
       />
 
-      {/* ── Hero overlay abajo (transparente → canvas, 60% alto) ─ */}
+      {/* Hero overlay inferior */}
       <LinearGradient
         colors={Gradients.heroOverlay.colors as any}
         locations={Gradients.heroOverlay.locations as any}
@@ -97,9 +95,8 @@ export function ImmersiveHero({
         pointerEvents="none"
       />
 
-      {/* ── Contenido (anclado al fondo) ──────────────────────── */}
+      {/* Contenido */}
       <View style={styles.content}>
-        {/* Chip de mesa — solo display */}
         {mesaLabel && (
           <View style={styles.mesaChip}>
             <MapPin size={11} color={Colors.primary} />
@@ -109,17 +106,14 @@ export function ImmersiveHero({
           </View>
         )}
 
-        {/* Saludo */}
         <Text style={styles.greeting} numberOfLines={2}>
           {greeting}
         </Text>
 
-        {/* Subtítulo */}
         <Text style={styles.sub} numberOfLines={1}>
           {sub}
         </Text>
 
-        {/* CTA */}
         <View style={styles.ctaWrap}>
           <NButton
             label="Explorar la carta →"
@@ -135,12 +129,12 @@ export function ImmersiveHero({
 
 const styles = StyleSheet.create({
   container: {
-    // overflow: hidden para clipar imagen + gradientes contra el radio inferior
-    overflow:              'hidden',
-    backgroundColor:       NocturneColors.surfaceContainerLowest,
-    // Sin radio superior (sangra al borde de pantalla)
+    overflow:                'hidden',
+    backgroundColor:         NocturneColors.surfaceContainerLowest,
     borderBottomLeftRadius:  Radius.xxl,
     borderBottomRightRadius: Radius.xxl,
+    borderBottomWidth:       1,
+    borderColor:             NocturneColors.borderSubtle,
   },
   fill: {
     position: 'absolute',
@@ -148,6 +142,19 @@ const styles = StyleSheet.create({
     left:     0,
     right:    0,
     bottom:   0,
+  },
+  ambientAtmosphere: {
+    ...StyleSheet.absoluteFill,
+  },
+  ambientGlowOrb: {
+    position:        'absolute',
+    top:             -30,
+    right:           -30,
+    width:           180,
+    height:          180,
+    borderRadius:    90,
+    backgroundColor: NocturneColors.emberGlow,
+    opacity:         0.6,
   },
   washTop: {
     position: 'absolute',
@@ -169,8 +176,8 @@ const styles = StyleSheet.create({
     left:              0,
     right:             0,
     paddingHorizontal: Spacing.gutter,
-    paddingBottom:     Spacing.xl,
-    gap:               Spacing.sm,
+    paddingBottom:     Spacing.lg,
+    gap:               Spacing.xs,
   },
   mesaChip: {
     flexDirection:     'row',
@@ -179,7 +186,7 @@ const styles = StyleSheet.create({
     alignSelf:         'flex-start',
     backgroundColor:   NocturneColors.emberMuted,
     borderWidth:       1,
-    borderColor:       NocturneColors.emberBorder,
+    borderColor:       Colors.emberBorder,
     borderRadius:      Radius.full,
     paddingHorizontal: 10,
     paddingVertical:   4,
@@ -193,15 +200,15 @@ const styles = StyleSheet.create({
   },
   greeting: {
     ...Typography.displayLg,
-    color: Colors.onSurface,
+    color: NocturneColors.onSurface,
   },
   sub: {
-    ...Typography.bodyLg,
-    color: Colors.onSurfaceVariant,
+    ...Typography.bodyMd,
+    color: NocturneColors.onSurfaceVariant,
   },
   ctaWrap: {
-    marginTop:  Spacing.sm,
-    alignSelf:  'flex-start',
+    marginTop: Spacing.xs,
+    alignSelf: 'flex-start',
   },
 });
 

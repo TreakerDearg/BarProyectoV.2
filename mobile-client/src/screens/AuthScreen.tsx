@@ -45,8 +45,8 @@ export default function AuthScreen() {
   const { login, register, isLoading, error, clearError } = useAuthStore();
 
   // ── Refs para pasar foco entre inputs ─────────────────────────
-  const emailRef    = useRef<TextInput>(null);
-  const passwordRef = useRef<TextInput>(null);
+  const emailRef    = useRef<any>(null);
+  const passwordRef = useRef<any>(null);
 
   // ── Animation refs ────────────────────────────────────────────
   const heroOpacity      = useRef(new Animated.Value(0)).current;

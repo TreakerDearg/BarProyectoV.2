@@ -1,15 +1,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// NEBULA — Elevation System: NEBULA EMBER (v3)
-// Visual hierarchy via tonal stacking — no heavy blurred glass.
+// NEBULA — Elevation System: NOCTURNE OBSIDIAN & LIQUID AMBER (v4)
+// Jerarquía visual por superposición tonal + resplandores ambarinos difusos.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import type { ViewStyle } from 'react-native';
 
-// ── Shadow helper (cross-platform) ───────────────────────────────────────────
-// iOS usa shadow*, Android usa elevation. Se exportan objetos combinados.
-
 export const Elevation = {
-  /** Level 0 — Canvas. Sin sombra, absorbe la luz */
+  /** Level 0 — Canvas base. Sin sombra */
   none: {
     shadowColor:   'transparent',
     shadowOffset:  { width: 0, height: 0 },
@@ -18,48 +15,48 @@ export const Elevation = {
     elevation:     0,
   } satisfies ViewStyle,
 
-  /** Level 1 — Cards. Borde 1px sutil, sin drop shadow */
+  /** Level 1 — Cards. Borde 1px sutil, sombra ambiental profunda */
   card: {
     shadowColor:   '#000000',
-    shadowOffset:  { width: 0, height: 2 },
-    shadowOpacity: 0.30,
-    shadowRadius:  6,
-    elevation:     2,
+    shadowOffset:  { width: 0, height: 4 },
+    shadowOpacity: 0.45,
+    shadowRadius:  8,
+    elevation:     3,
   } satisfies ViewStyle,
 
-  /** Level 2 — Active sheets, navigation bars, menus. Sombra ambiental */
+  /** Level 2 — Sheets activos, tab bars, menús flotantes */
   sheet: {
     shadowColor:   '#000000',
     shadowOffset:  { width: 0, height: 8 },
-    shadowOpacity: 0.55,
-    shadowRadius:  20,
-    elevation:     6,
+    shadowOpacity: 0.65,
+    shadowRadius:  24,
+    elevation:     8,
   } satisfies ViewStyle,
 
-  /** Level 3 — Modales, alertas, bottom sheets. Dual shadow model */
+  /** Level 3 — Modales y alertas emergentes */
   modal: {
     shadowColor:   '#000000',
     shadowOffset:  { width: 0, height: 16 },
-    shadowOpacity: 0.75,
-    shadowRadius:  32,
-    elevation:     12,
+    shadowOpacity: 0.85,
+    shadowRadius:  36,
+    elevation:     14,
   } satisfies ViewStyle,
 
-  /** Ember Focal — Solo para CTA primarios. Glow ember difuso */
+  /** Liquid Amber Focal — Glow ambarino difuso para botones y badges primarios */
   emberCTA: {
-    shadowColor:   '#D96A3B',
-    shadowOffset:  { width: 0, height: 4 },
-    shadowOpacity: 0.30,
-    shadowRadius:  16,
-    elevation:     8,
+    shadowColor:   '#FF7A3D',
+    shadowOffset:  { width: 0, height: 6 },
+    shadowOpacity: 0.38,
+    shadowRadius:  18,
+    elevation:     10,
   } satisfies ViewStyle,
 
-  /** @deprecated Usar `emberCTA` — se mantiene como alias de compatibilidad */
+  /** @deprecated Usar `emberCTA` */
   goldCTA: {
-    shadowColor:   '#D96A3B',
-    shadowOffset:  { width: 0, height: 4 },
-    shadowOpacity: 0.30,
-    shadowRadius:  16,
-    elevation:     8,
+    shadowColor:   '#FF7A3D',
+    shadowOffset:  { width: 0, height: 6 },
+    shadowOpacity: 0.38,
+    shadowRadius:  18,
+    elevation:     10,
   } satisfies ViewStyle,
 } as const;

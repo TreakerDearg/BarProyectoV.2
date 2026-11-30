@@ -36,24 +36,24 @@ import type { SpinHistoryItem, PityStats, SpinState } from '../../types/roulette
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 // Posición Y del sheet desde el top de la pantalla
-const SNAP_HIDDEN   = SCREEN_HEIGHT + 20;
-const SNAP_COMPACT  = SCREEN_HEIGHT * 0.70;
-const SNAP_EXPANDED = SCREEN_HEIGHT * 0.25;
+const SNAP_HIDDEN = SCREEN_HEIGHT + 20;
+const SNAP_COMPACT = SCREEN_HEIGHT * 0.38;
+const SNAP_EXPANDED = SCREEN_HEIGHT * 0.12;
 
 const SPRING_CFG = { damping: 18, stiffness: 120, mass: 1 } as const;
 
 const RARITY_CONFIG = {
-  COMMON:    { border: Colors.outline,         label: Colors.outline,                      glow: 'rgba(158,140,123,0.40)', badgeBg: Colors.surfaceContainerHigh,  badgeText: Colors.outline },
-  RARE:      { border: Colors.info,            label: Colors.info,                         glow: 'rgba(90,184,232,0.40)',  badgeBg: NocturneColors.infoMuted,     badgeText: Colors.info },
-  EPIC:      { border: Colors.wine,            label: NocturneColors.onSecondaryContainer, glow: NocturneColors.wineGlow, badgeBg: NocturneColors.wineMuted,     badgeText: NocturneColors.onSecondaryContainer },
-  LEGENDARY: { border: NocturneColors.vipGold, label: NocturneColors.vipGold,              glow: NocturneColors.vipGoldGlowStrong, badgeBg: NocturneColors.vipGoldMuted, badgeText: NocturneColors.vipGold },
+  COMMON: { border: Colors.outline, label: Colors.outline, glow: 'rgba(158,140,123,0.40)', badgeBg: Colors.surfaceContainerHigh, badgeText: Colors.outline },
+  RARE: { border: Colors.info, label: Colors.info, glow: 'rgba(90,184,232,0.40)', badgeBg: NocturneColors.infoMuted, badgeText: Colors.info },
+  EPIC: { border: Colors.wine, label: NocturneColors.onSecondaryContainer, glow: NocturneColors.wineGlow, badgeBg: NocturneColors.wineMuted, badgeText: NocturneColors.onSecondaryContainer },
+  LEGENDARY: { border: NocturneColors.vipGold, label: NocturneColors.vipGold, glow: NocturneColors.vipGoldGlowStrong, badgeBg: NocturneColors.vipGoldMuted, badgeText: NocturneColors.vipGold },
 } as const;
 
 const PITY_THRESHOLDS = { RARE: 10, EPIC: 25, LEGENDARY: 50 } as const;
 const PITY_NEXT: Record<string, keyof typeof PITY_THRESHOLDS> = {
-  COMMON:    'RARE',
-  RARE:      'EPIC',
-  EPIC:      'LEGENDARY',
+  COMMON: 'RARE',
+  RARE: 'EPIC',
+  EPIC: 'LEGENDARY',
   LEGENDARY: 'LEGENDARY',
 };
 
@@ -63,7 +63,7 @@ function fmtTime(d: Date): string {
 
 // ── PityHint ──────────────────────────────────────────────────────────────────
 interface PityHintProps {
-  pityStats:     PityStats;
+  pityStats: PityStats;
   currentRarity: string;
 }
 
@@ -72,16 +72,16 @@ function PityHint({ pityStats, currentRarity }: PityHintProps) {
   if (currentRarity === 'LEGENDARY') return null;
 
   const pityMap: Record<string, number> = {
-    RARE:      pityStats.spinsSinceRare,
-    EPIC:      pityStats.spinsSinceEpic,
+    RARE: pityStats.spinsSinceRare,
+    EPIC: pityStats.spinsSinceEpic,
     LEGENDARY: pityStats.spinsSinceLegendary,
   };
 
-  const since     = pityMap[nextRarity] ?? 0;
+  const since = pityMap[nextRarity] ?? 0;
   const threshold = PITY_THRESHOLDS[nextRarity as keyof typeof PITY_THRESHOLDS] ?? 10;
-  const pct       = Math.min(1, since / threshold);
+  const pct = Math.min(1, since / threshold);
   const remaining = threshold - since;
-  const col       = RARITY_ICON_COLOR[nextRarity as keyof typeof RARITY_ICON_COLOR] ?? Colors.outline;
+  const col = RARITY_ICON_COLOR[nextRarity as keyof typeof RARITY_ICON_COLOR] ?? Colors.outline;
 
   // Barra animada al montar
   const barWidth = useSharedValue(0);
@@ -113,15 +113,15 @@ function PityHint({ pityStats, currentRarity }: PityHintProps) {
 
 // ── ResultBottomSheet ─────────────────────────────────────────────────────────
 interface ResultBottomSheetProps {
-  drink:              RouletteDrinkDTO | null;
-  spinState:          SpinState;
-  onSpin:             () => void;
-  onAddToCart:        () => void;
-  onGenerateTicket:   () => void;
+  drink: RouletteDrinkDTO | null;
+  spinState: SpinState;
+  onSpin: () => void;
+  onAddToCart: () => void;
+  onGenerateTicket: () => void;
   isGeneratingTicket: boolean;
-  tableId:            string | null;
-  history:            SpinHistoryItem[];
-  pityStats:          PityStats | null;
+  tableId: string | null;
+  history: SpinHistoryItem[];
+  pityStats: PityStats | null;
 }
 
 export const ResultBottomSheet: React.FC<ResultBottomSheetProps> = ({
@@ -137,8 +137,8 @@ export const ResultBottomSheet: React.FC<ResultBottomSheetProps> = ({
 }) => {
   const translateY = useSharedValue(SNAP_HIDDEN);
 
-  const [isExpanded,    setIsExpanded]    = useState(false);
-  const [isRecipeOpen,  setIsRecipeOpen]  = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isRecipeOpen, setIsRecipeOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
 
   // ── Abrir / cerrar según spinState ────────────────────────────────────────
@@ -155,11 +155,11 @@ export const ResultBottomSheet: React.FC<ResultBottomSheetProps> = ({
   }, [spinState]);
 
   // ── Helpers para JS callbacks desde worklets ──────────────────────────────
-  const setExpandedTrue  = useCallback(() => setIsExpanded(true),  []);
+  const setExpandedTrue = useCallback(() => setIsExpanded(true), []);
   const setExpandedFalse = useCallback(() => setIsExpanded(false), []);
 
   // ── Pan gesture ───────────────────────────────────────────────────────────
-  const startY  = useSharedValue(0);
+  const startY = useSharedValue(0);
   const midPoint = (SNAP_COMPACT + SNAP_EXPANDED) / 2;
 
   const panGesture = Gesture.Pan()
@@ -227,7 +227,7 @@ export const ResultBottomSheet: React.FC<ResultBottomSheetProps> = ({
             <View style={styles.dragHandle} />
           </View>
 
-          {/* ── Contenido COMPACT (siempre visible) ── */}
+          {/* ── Contenido Principal (visible de inmediato) ── */}
           <View style={styles.compactContent}>
             <View style={[styles.rarityBadge, { backgroundColor: rarityConf.badgeBg }]}>
               <RarityIcon rarity={drink?.rarity ?? 'COMMON'} size={14} color={rarityConf.badgeText} />
@@ -244,9 +244,44 @@ export const ResultBottomSheet: React.FC<ResultBottomSheetProps> = ({
             </Text>
 
             {drink?.recipe?.method && (
-              <Text style={styles.drinkMethod} numberOfLines={isExpanded ? undefined : 2}>
+              <Text style={styles.drinkMethod} numberOfLines={2}>
                 {drink.recipe.method}
               </Text>
+            )}
+
+            {/* Acciones principales inmediatas */}
+            <View style={styles.directActionsRow}>
+              <View style={{ flex: 1.1 }}>
+                <NButton
+                  label="Canjear en Barra"
+                  icon={<Ticket size={17} color={Colors.onPrimary} />}
+                  onPress={onGenerateTicket}
+                  loading={isGeneratingTicket}
+                  fullWidth
+                  size="md"
+                />
+              </View>
+              <View style={{ flex: 0.9 }}>
+                <NButton
+                  label="Volver a girar"
+                  icon={<RotateCw size={16} color={Colors.primary} />}
+                  onPress={onSpin}
+                  variant="ghost"
+                  fullWidth
+                  size="md"
+                />
+              </View>
+            </View>
+
+            {tableId && (
+              <TouchableOpacity
+                style={styles.tableOrderBtn}
+                onPress={onAddToCart}
+                activeOpacity={0.8}
+              >
+                <Martini size={15} color={NocturneColors.vipGold} />
+                <Text style={styles.tableOrderText}>Agregar directo a mi mesa</Text>
+              </TouchableOpacity>
             )}
           </View>
 
@@ -372,11 +407,11 @@ export const ResultBottomSheet: React.FC<ResultBottomSheetProps> = ({
             </ScrollView>
           )}
 
-          {/* Hint de expand (solo compact) */}
+          {/* Hint de expand */}
           {!isExpanded && spinState === 'result' && (
             <View style={styles.expandHint}>
-              <ChevronDown size={16} color={Colors.outline} />
-              <Text style={styles.expandHintText}>Arrastrá para ver receta y acciones</Text>
+              <ChevronDown size={15} color={Colors.outline} />
+              <Text style={styles.expandHintText}>Deslizá para ver receta e historial</Text>
             </View>
           )}
         </Animated.View>
@@ -391,49 +426,71 @@ export default ResultBottomSheet;
 const styles = StyleSheet.create({
   backdrop: {
     backgroundColor: '#000',
-    zIndex:          10,
+    zIndex: 10,
   },
   sheet: {
-    position:             'absolute',
-    left:                  0,
-    right:                 0,
-    bottom:                0,
-    height:                SCREEN_HEIGHT,
-    backgroundColor:       Colors.surfaceContainer,
-    borderTopLeftRadius:   Radius.xxl,
-    borderTopRightRadius:  Radius.xxl,
-    borderWidth:           1,
-    borderBottomWidth:     0,
-    zIndex:                20,
-    shadowOffset:          { width: 0, height: -4 },
-    shadowOpacity:         0.4,
-    shadowRadius:          16,
-    elevation:             12,
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: SCREEN_HEIGHT,
+    backgroundColor: Colors.surfaceContainer,
+    borderTopLeftRadius: Radius.xxl,
+    borderTopRightRadius: Radius.xxl,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    zIndex: 20,
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 16,
+    elevation: 12,
   },
   dragHandleWrapper: {
-    alignItems:    'center',
-    paddingTop:    Spacing.smMd,
+    alignItems: 'center',
+    paddingTop: Spacing.smMd,
     paddingBottom: Spacing.sm,
   },
   dragHandle: {
-    width:           40,
-    height:          4,
-    borderRadius:    Radius.full,
+    width: 40,
+    height: 4,
+    borderRadius: Radius.full,
     backgroundColor: NocturneColors.outlineVariant,
   },
   compactContent: {
     paddingHorizontal: Spacing.gutter,
-    paddingBottom:     Spacing.md,
-    gap:               Spacing.sm,
+    paddingBottom: Spacing.smMd,
+    gap: Spacing.xs,
+  },
+  directActionsRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+    paddingTop: Spacing.xs,
+  },
+  tableOrderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 7,
+    borderRadius: Radius.full,
+    backgroundColor: 'rgba(232, 197, 116, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(232, 197, 116, 0.28)',
+    marginTop: 2,
+  },
+  tableOrderText: {
+    ...Typography.labelMd,
+    color: NocturneColors.vipGold,
+    fontWeight: '600',
   },
   rarityBadge: {
-    flexDirection:     'row',
-    alignItems:        'center',
-    gap:               6,
-    alignSelf:         'flex-start',
-    borderRadius:      Radius.full,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    borderRadius: Radius.full,
     paddingHorizontal: Spacing.smMd,
-    paddingVertical:   Spacing.xs,
+    paddingVertical: Spacing.xs,
   },
   rarityBadgeText: {
     ...Typography.labelMd,
@@ -450,16 +507,16 @@ const styles = StyleSheet.create({
     color: Colors.onSurfaceVariant,
   },
   expandHint: {
-    flexDirection:  'row',
-    alignItems:     'center',
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'center',
-    gap:            Spacing.xs,
-    paddingBottom:  Spacing.md,
-    opacity:        0.6,
+    gap: Spacing.xs,
+    paddingBottom: Spacing.md,
+    opacity: 0.6,
   },
   expandHintText: {
     ...Typography.labelSm,
-    color:         Colors.outline,
+    color: Colors.outline,
     textTransform: 'none' as const,
   },
   expandedScroll: {
@@ -467,46 +524,46 @@ const styles = StyleSheet.create({
   },
   expandedContent: {
     paddingHorizontal: Spacing.gutter,
-    paddingBottom:     Spacing.xxxl,
-    gap:               Spacing.lg,
+    paddingBottom: Spacing.xxxl,
+    gap: Spacing.lg,
   },
   // ── Secciones ────────────────────────────────────────────────
   section: {
     borderTopWidth: 1,
     borderTopColor: NocturneColors.borderSubtle,
-    paddingTop:     Spacing.sm,
-    gap:            Spacing.sm,
+    paddingTop: Spacing.sm,
+    gap: Spacing.sm,
   },
   accordionToggle: {
-    flexDirection:   'row',
-    alignItems:      'center',
-    justifyContent:  'space-between',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingVertical: Spacing.xs,
   },
   accordionToggleText: {
     ...Typography.labelMd,
-    color:         Colors.onSurfaceVariant,
+    color: Colors.onSurfaceVariant,
     textTransform: 'none' as const,
   },
   recipeBody: {
-    gap:             Spacing.xs,
+    gap: Spacing.xs,
     backgroundColor: Colors.surfaceContainerHigh,
-    borderRadius:    Radius.md,
-    padding:         Spacing.smMd,
+    borderRadius: Radius.md,
+    padding: Spacing.smMd,
   },
   ingredientText: {
     ...Typography.bodySm,
     color: Colors.onSurfaceVariant,
   },
   drinkStyleBadge: {
-    alignSelf:         'flex-start',
-    backgroundColor:   Colors.emberMuted,
-    borderRadius:      Radius.full,
+    alignSelf: 'flex-start',
+    backgroundColor: Colors.emberMuted,
+    borderRadius: Radius.full,
     paddingHorizontal: Spacing.smMd,
-    paddingVertical:   3,
-    marginTop:         Spacing.xs,
-    borderWidth:       1,
-    borderColor:       Colors.emberBorder,
+    paddingVertical: 3,
+    marginTop: Spacing.xs,
+    borderWidth: 1,
+    borderColor: Colors.emberBorder,
   },
   drinkStyleText: {
     ...Typography.labelSm,
@@ -519,31 +576,31 @@ const styles = StyleSheet.create({
   // ── Pity hint ────────────────────────────────────────────────
   pityHint: {
     backgroundColor: Colors.surfaceContainerHigh,
-    borderRadius:    Radius.lg,
-    padding:         Spacing.md,
-    gap:             Spacing.sm,
-    borderWidth:     1,
-    borderColor:     NocturneColors.borderSubtle,
+    borderRadius: Radius.lg,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+    borderWidth: 1,
+    borderColor: NocturneColors.borderSubtle,
   },
   pityHintHeader: {
     flexDirection: 'row',
-    alignItems:    'center',
-    gap:           Spacing.sm,
+    alignItems: 'center',
+    gap: Spacing.sm,
   },
   pityHintLabel: {
     ...Typography.labelMd,
-    color:         Colors.onSurface,
+    color: Colors.onSurface,
     textTransform: 'none' as const,
-    flex:          1,
+    flex: 1,
   },
   pityTrack: {
-    height:          6,
+    height: 6,
     backgroundColor: NocturneColors.surfaceContainerHighest,
-    borderRadius:    Radius.full,
-    overflow:        'hidden',
+    borderRadius: Radius.full,
+    overflow: 'hidden',
   },
   pityBar: {
-    height:       '100%',
+    height: '100%',
     borderRadius: Radius.full,
   },
   pitySubLabel: {
@@ -552,26 +609,26 @@ const styles = StyleSheet.create({
   },
   // ── Historial ────────────────────────────────────────────────
   historyItem: {
-    flexDirection:  'row',
-    alignItems:     'center',
-    gap:            Spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
     paddingVertical: Spacing.sm,
-    borderTopWidth:  1,
-    borderTopColor:  NocturneColors.borderSubtle,
+    borderTopWidth: 1,
+    borderTopColor: NocturneColors.borderSubtle,
   },
   historyItemName: {
     ...Typography.bodyMd,
     color: Colors.onSurface,
-    flex:  1,
+    flex: 1,
   },
   historyRarityBadge: {
-    borderRadius:      Radius.full,
+    borderRadius: Radius.full,
     paddingHorizontal: Spacing.sm,
-    paddingVertical:   2,
+    paddingVertical: 2,
   },
   historyRarityText: {
     ...Typography.labelSm,
-    fontSize:      9,
+    fontSize: 9,
     textTransform: 'none' as const,
   },
   historyTime: {

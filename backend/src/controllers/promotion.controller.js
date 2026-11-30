@@ -46,27 +46,36 @@ export const getPublicPromotions = async (req, res, next) => {
       ? req.query.audience
       : "web";
 
+    // Permitir audience matching tanto app/web como 'both' o promociones sin audiencia explícita
     const promotions = await Promotion.find({
       isActive: true,
-      audience: { $in: [audience, "both"] },
       $or: [
-        { startDate: { $exists: false }, endDate: { $exists: false } },
-        { startDate: { $lte: now }, endDate: { $gte: now } },
-        { startDate: { $lte: now }, endDate: { $exists: false } },
-        { startDate: { $exists: false }, endDate: { $gte: now } },
-      ]
+        { audience: { $in: [audience, "both"] } },
+        { audience: { $exists: false } },
+        { audience: null },
+      ],
     })
     .populate("applicableProducts", "name price image available")
     .sort({ createdAt: -1 });
 
-    const publicPromotions = promotions.map(promo => ({
+    // Filtrar fechas activas con soporte tanto para schedule.startDate como root startDate
+    const validPromotions = promotions.filter((promo) => {
+      const start = promo.schedule?.startDate || promo.startDate;
+      const end   = promo.schedule?.endDate   || promo.endDate;
+
+      if (start && new Date(start) > now) return false;
+      if (end && new Date(end) < now) return false;
+      return true;
+    });
+
+    const publicPromotions = validPromotions.map((promo) => ({
       id: promo._id.toString(),
       name: promo.name,
       description: promo.description,
       audience: promo.audience || "both",
       type: promo.type,
       value: promo.value,
-      applicableProducts: promo.applicableProducts?.map(p => ({
+      applicableProducts: promo.applicableProducts?.map((p) => ({
         id: p._id.toString(),
         name: p.name,
         price: p.price,

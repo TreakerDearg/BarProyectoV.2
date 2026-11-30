@@ -13,7 +13,7 @@ import {
   StyleSheet,
   Animated,
 } from 'react-native';
-import { Utensils, RotateCw } from 'lucide-react-native';
+import { Utensils, Calendar } from 'lucide-react-native';
 
 import { Colors, NocturneColors } from '../theme/colors';
 import { Typography } from '../theme/typography';
@@ -24,16 +24,16 @@ import { usePressScale } from '../hooks/usePressScale';
 const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
 interface QuickAccessTilesProps {
-  onCartaPress:   () => void;
-  onRuletaPress:  () => void;
+  onCartaPress: () => void;
+  onReservasPress: () => void;
 }
 
 // ── Tile individual ───────────────────────────────────────────────────────────
 interface TileProps {
-  icon:     React.ReactNode;
-  label:    string;
-  sub:      string;
-  onPress:  () => void;
+  icon: React.ReactNode;
+  label: string;
+  sub: string;
+  onPress: () => void;
   tileStyle: object;
   a11yLabel: string;
 }
@@ -61,11 +61,11 @@ function QuickTile({ icon, label, sub, onPress, tileStyle, a11yLabel }: TileProp
 }
 
 // ── QuickAccessTiles ──────────────────────────────────────────────────────────
-export function QuickAccessTiles({ onCartaPress, onRuletaPress }: QuickAccessTilesProps) {
+export function QuickAccessTiles({ onCartaPress, onReservasPress }: QuickAccessTilesProps) {
   return (
     <View style={styles.row}>
       <QuickTile
-        icon={<Utensils size={28} color={Colors.primary} />}
+        icon={<Utensils size={26} color={Colors.primary} />}
         label="La Carta"
         sub="Ver menú completo"
         onPress={onCartaPress}
@@ -73,12 +73,12 @@ export function QuickAccessTiles({ onCartaPress, onRuletaPress }: QuickAccessTil
         a11yLabel="Explorar la carta del restaurante"
       />
       <QuickTile
-        icon={<RotateCw size={28} color={Colors.primary} />}
-        label="Ruleta Nebula"
-        sub="Descubrí tu próximo trago"
-        onPress={onRuletaPress}
-        tileStyle={styles.tileWine}
-        a11yLabel="Abrir la ruleta de cócteles Nebula"
+        icon={<Calendar size={26} color={NocturneColors.vipGold} />}
+        label="Reservas"
+        sub="Asegurá tu mesa"
+        onPress={onReservasPress}
+        tileStyle={styles.tileGold}
+        a11yLabel="Reservar una mesa en el restaurante"
       />
     </View>
   );
@@ -87,26 +87,26 @@ export function QuickAccessTiles({ onCartaPress, onRuletaPress }: QuickAccessTil
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    gap:           Spacing.sm,
+    gap: Spacing.sm,
   },
   tile: {
-    flex:             1,
-    height:           96,
-    borderRadius:     Radius.xl,
-    borderWidth:      1,
+    flex: 1,
+    height: 94,
+    borderRadius: Radius.xl,
+    borderWidth: 1,
     paddingHorizontal: Spacing.smMd,
-    paddingVertical:  Spacing.smMd,
-    justifyContent:   'center',
-    gap:              2,
-    overflow:         'hidden',
+    paddingVertical: Spacing.sm,
+    justifyContent: 'center',
+    gap: 2,
+    overflow: 'hidden',
   },
   tileEmber: {
     backgroundColor: NocturneColors.emberMuted,
-    borderColor:     NocturneColors.emberBorder,
+    borderColor: NocturneColors.emberBorder,
   },
-  tileWine: {
-    backgroundColor: NocturneColors.wineMuted,
-    borderColor:     NocturneColors.borderSubtle,
+  tileGold: {
+    backgroundColor: 'rgba(232, 197, 116, 0.08)',
+    borderColor: 'rgba(232, 197, 116, 0.28)',
   },
   iconWrap: {
     marginBottom: 2,

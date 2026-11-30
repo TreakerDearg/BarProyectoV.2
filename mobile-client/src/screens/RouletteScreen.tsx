@@ -54,10 +54,10 @@ import { usePointsStore }   from '../stores/usePointsStore';
 import { NToast }             from '../components/shared/NToast';
 import { NButton }            from '../components/shared/NButton';
 import { RarityIcon, RARITY_ICON_COLOR } from '../components/shared/RarityIcon';
-import { MobileWheel }        from '../components/roulette/MobileWheel';
-import { GoldenTicket }       from '../components/roulette/GoldenTicket';
-import { RevealExplosion }    from '../components/roulette/RevealExplosion';
-import { ResultBottomSheet }  from '../components/roulette/ResultBottomSheet';
+import { MobileWheel }               from '../components/roulette/MobileWheel';
+import { GoldenTicket }              from '../components/roulette/GoldenTicket';
+import { RevealExplosion }           from '../components/roulette/RevealExplosion';
+import { RouletteCelebrationModal }  from '../components/roulette/RouletteCelebrationModal';
 
 import { calculateTargetAngle } from '../utils/rouletteAngle';
 import type { RouletteDrinkDTO } from '../types/api';
@@ -200,38 +200,47 @@ export const RouletteScreen: React.FC<RouletteScreenProps> = ({ onClose }) => {
     );
   };
 
-  // ── Reveal ────────────────────────────────────────────────────────────────
+  // ── Reveal sincronizado tras frenado completo ─────────────────────────────
+  const handleWheelSettled = (result: RouletteDrinkDTO) => {
+    setShowExplosion(true);
+    setTimeout(() => setShowExplosion(false), 2800);
+
+    if (result.rarity === 'EPIC' || result.rarity === 'LEGENDARY') {
+      bgTintOpacity.value = withSequence(
+        withTiming(0.22, { duration: 400 }),
+        withTiming(0,    { duration: 600 }),
+      );
+    }
+
+    if (result.rarity === 'LEGENDARY' || result.rarity === 'EPIC') {
+      try { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch {}
+    } else {
+      try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {}
+    }
+
+    // Pausa breve para que el usuario vea claramente el segmento ganador bajo la flecha antes de abrir el modal
+    setTimeout(() => {
+      setSpinState('result');
+    }, 750);
+  };
+
   const triggerReveal = (result: RouletteDrinkDTO) => {
     setSpinState('revealing');
     setSelectedDrink(result);
     isSpinRunning.current = false;
 
     const targetAngle = calculateTargetAngle(drinks, result._id, spinDeg.value);
-    spinDeg.value = withTiming(targetAngle, {
-      duration: 3800,
-      easing:   Easing.out(Easing.cubic),
-    });
+    spinDeg.value = withTiming(
+      targetAngle,
+      { duration: 3800, easing: Easing.out(Easing.cubic) },
+      (finished) => {
+        if (finished) {
+          runOnJS(handleWheelSettled)(result);
+        }
+      },
+    );
 
     try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy); } catch {}
-
-    setTimeout(() => {
-      setSpinState('result');
-      setShowExplosion(true);
-      setTimeout(() => setShowExplosion(false), 2800);
-
-      if (result.rarity === 'EPIC' || result.rarity === 'LEGENDARY') {
-        bgTintOpacity.value = withSequence(
-          withTiming(0.18, { duration: 400 }),
-          withTiming(0,    { duration: 600 }),
-        );
-      }
-
-      if (result.rarity === 'LEGENDARY') {
-        try { Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch {}
-      } else {
-        try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); } catch {}
-      }
-    }, 500);
   };
 
   // ── Spin ──────────────────────────────────────────────────────────────────
@@ -497,17 +506,16 @@ export const RouletteScreen: React.FC<RouletteScreenProps> = ({ onClose }) => {
         )}
       </SafeAreaView>
 
-      {/* ── ResultBottomSheet (fuera del SafeAreaView para posicionamiento absoluto correcto) ── */}
-      <ResultBottomSheet
+      {/* ── Modal de Celebración centrado tras ver el resultado en la rueda ── */}
+      <RouletteCelebrationModal
+        visible={spinState === 'result' && !ticketData}
         drink={selectedDrink}
-        spinState={spinState}
-        onSpin={handleSpin}
-        onAddToCart={handleAddToCart}
+        onSpinAgain={handleSpin}
         onGenerateTicket={handleGenerateTicket}
+        onAddToCart={handleAddToCart}
+        onClose={() => setSpinState('idle')}
         isGeneratingTicket={isGeneratingTicket}
         tableId={tableId}
-        history={history}
-        pityStats={pityStats}
       />
     </View>
   );

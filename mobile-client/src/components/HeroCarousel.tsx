@@ -124,18 +124,25 @@ export function HeroCarousel({ slides, height = Spacing.heroCarouselHeight }: He
     return () => clearInterval(interval);
   }, [slides.length, carouselWidth, reduceMotion]);
 
+  // Altura adaptativa: si las promos no traen foto, usamos una tarjeta editorial compacta
+  const hasAnyImage = slides.some((s) => Boolean(s.imageUri));
+  const cardHeight  = hasAnyImage ? height : 154;
+
   // If no slides, render a single placeholder
   if (slides.length === 0) {
     return (
-      <View style={{ height }} onLayout={(e) => setCarouselWidth(e.nativeEvent.layout.width)}>
-        <PlaceholderSlide height={height} width={carouselWidth} />
+      <View style={{ height: cardHeight }} onLayout={(e) => setCarouselWidth(e.nativeEvent.layout.width)}>
+        <PlaceholderSlide height={cardHeight} width={carouselWidth} />
       </View>
     );
   }
 
   return (
     <View
-      style={{ height, overflow: 'hidden', borderRadius: Radius.xl }}
+      style={[
+        styles.carouselShell,
+        { height: cardHeight },
+      ]}
       onLayout={(e) => setCarouselWidth(e.nativeEvent.layout.width)}
     >
       <FlatList
@@ -160,25 +167,34 @@ export function HeroCarousel({ slides, height = Spacing.heroCarouselHeight }: He
             accessibilityRole={item.onPress ? "button" : "image"}
             accessibilityLabel={item.onPress ? `Ver promoción: ${item.title}` : item.title}
             accessibilityHint={item.onPress ? 'Abre la carta con esta promoción' : undefined}
-            style={{ width: carouselWidth, height }}
+            style={{ width: carouselWidth, height: cardHeight }}
           >
             {item.imageUri ? (
-              <Image
-                source={{ uri: item.imageUri }}
-                style={{ width: carouselWidth, height }}
-                contentFit="cover"
-                cachePolicy="memory-disk"
-                transition={150}
-              />
+              <>
+                <Image
+                  source={{ uri: item.imageUri }}
+                  style={{ width: carouselWidth, height: cardHeight }}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={150}
+                />
+                <LinearGradient
+                  {...Gradients.heroOverlay}
+                  style={StyleSheet.absoluteFill}
+                  pointerEvents="none"
+                />
+              </>
             ) : (
-              <View style={{ width: carouselWidth, height, backgroundColor: NocturneColors.surfaceContainerLowest }} />
+              <LinearGradient
+                colors={['#2C121E', '#18101C', '#100D14']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              >
+                <View style={styles.editorialGlow} />
+              </LinearGradient>
             )}
-            {/* Overlay real: transparente → canvas (55% inferior) */}
-            <LinearGradient
-              {...Gradients.heroOverlay}
-              style={StyleSheet.absoluteFill}
-              pointerEvents="none"
-            />
             {/* Beneficio de la promo */}
             {item.benefit ? (
               <View style={styles.benefitPosition}>
@@ -191,9 +207,16 @@ export function HeroCarousel({ slides, height = Spacing.heroCarouselHeight }: He
               {item.subtitle ? (
                 <Text style={styles.slideSub} numberOfLines={2}>{item.subtitle}</Text>
               ) : null}
-              {item.validUntil ? (
-                <Text style={styles.validText}>{item.validUntil}</Text>
-              ) : null}
+              <View style={styles.slideFooterRow}>
+                {item.validUntil ? (
+                  <Text style={styles.validText}>{item.validUntil}</Text>
+                ) : (
+                  <View />
+                )}
+                {item.onPress && (
+                  <Text style={styles.ctaHint}>Ver en carta →</Text>
+                )}
+              </View>
             </View>
           </TouchableOpacity>
         )}
@@ -221,12 +244,38 @@ export function HeroCarousel({ slides, height = Spacing.heroCarouselHeight }: He
 }
 
 const styles = StyleSheet.create({
+  carouselShell: {
+    overflow:     'hidden',
+    borderRadius: Radius.xl,
+    borderWidth:  1,
+    borderColor:  NocturneColors.emberBorder,
+  },
+  editorialGlow: {
+    position:        'absolute',
+    top:             -40,
+    right:           -30,
+    width:           160,
+    height:          160,
+    borderRadius:    80,
+    backgroundColor: 'rgba(255, 122, 61, 0.14)',
+  },
   slideTextWrap: {
     position:          'absolute',
     bottom:            Spacing.md,
     left:              Spacing.md,
     right:             Spacing.md,
     gap:               4,
+  },
+  slideFooterRow: {
+    flexDirection:  'row',
+    alignItems:     'center',
+    justifyContent: 'space-between',
+    marginTop:      4,
+  },
+  ctaHint: {
+    ...Typography.labelSm,
+    color:      Colors.primary,
+    fontWeight: '700',
   },
   slideTitle: {
     ...Typography.headlineSm,

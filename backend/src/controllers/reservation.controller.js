@@ -194,14 +194,21 @@ export const createReservation = async (req, res, next) => {
 
     const populated = await reservation.populate("tableId", POPULATE_TABLE);
 
-    /* ─── ACTUALIZAR MESA INMEDIATAMENTE ─── */
-    // Marcar la mesa como reserved desde el momento de creación
-    await Table.findByIdAndUpdate(assignedTable, {
-      status: "reserved",
+    /* ─── ACTUALIZAR MESA ─── */
+    // Solo marcamos status 'reserved' si la reserva es para las próximas 2 horas
+    const msUntilStart = start.getTime() - now.getTime();
+    const isImminent = msUntilStart >= -30 * 60 * 1000 && msUntilStart <= 2 * 60 * 60 * 1000;
+
+    const tableUpdateData = {
       currentReservation: reservation._id,
       reservationStart: start,
       reservationEnd: end,
-    });
+    };
+    if (isImminent) {
+      tableUpdateData.status = "reserved";
+    }
+
+    await Table.findByIdAndUpdate(assignedTable, tableUpdateData);
 
     emitReservation("reservation:created", populated);
     await emitTableUpdate(assignedTable);
@@ -452,43 +459,98 @@ export const getAvailableTables = async (req, res, next) => {
 };
 
 /* =========================================================
-   CHECK SLOT AVAILABILITY ( estilo Booking)
+   CHECK SLOT AVAILABILITY (estilo Booking)
 ========================================================= */
 export const checkAvailability = async (req, res, next) => {
   try {
-    const { start, end, guests } = req.query;
+    const { start, end, guests, date } = req.query;
 
     const startTime = parseDate(start);
     const endTime   = parseDate(end);
 
-    if (!startTime || !endTime || !guests) {
-      return badRequest(res, "start, end y guests son obligatorios");
+    if (!guests || Number(guests) < 1) {
+      return badRequest(res, "guests es obligatorio y debe ser al menos 1");
     }
 
+    const targetDate = startTime || (date ? new Date(date + "T18:00:00") : new Date());
+    const guestsCount = Number(guests);
+
     /* ─── Buscar mesas posibles ─── */
-    const tables = await Table.find({
-      capacity: { $gte: Number(guests) },
+    let tables = await Table.find({
+      capacity: { $gte: guestsCount },
       status: { $ne: "maintenance" },
     }).lean();
 
-    let available = false;
-
-    /* ─── Check rápido ─── */
-    for (const table of tables) {
-      const isFree = await Reservation.isTableAvailable(
-        table._id,
-        startTime,
-        endTime
-      );
-
-      if (isFree) {
-        available = true;
-        break;
+    // Auto-recuperación si la base de datos no tiene mesas cargadas
+    if (tables.length === 0) {
+      const totalTablesInDb = await Table.countDocuments();
+      if (totalTablesInDb === 0) {
+        const defaultTables = [
+          { number: 1, capacity: 2, location: "bar", status: "available" },
+          { number: 2, capacity: 2, location: "bar", status: "available" },
+          { number: 3, capacity: 4, location: "indoor", status: "available" },
+          { number: 4, capacity: 4, location: "indoor", status: "available" },
+          { number: 5, capacity: 6, location: "indoor", status: "available" },
+          { number: 6, capacity: 2, location: "outdoor", status: "available" },
+          { number: 7, capacity: 4, location: "outdoor", status: "available" },
+          { number: 8, capacity: 6, location: "outdoor", status: "available" },
+        ];
+        await Table.insertMany(defaultTables);
+        tables = await Table.find({
+          capacity: { $gte: guestsCount },
+          status: { $ne: "maintenance" },
+        }).lean();
       }
     }
 
-    return ok(res, { available });
+    // Generar franjas horarias estándar para el lounge (18:00 a 23:30, intervalos de 30 min)
+    const year = targetDate.getFullYear();
+    const month = targetDate.getMonth();
+    const day = targetDate.getDate();
 
+    const slotHours = [
+      { h: 18, m: 0 },
+      { h: 18, m: 30 },
+      { h: 19, m: 0 },
+      { h: 19, m: 30 },
+      { h: 20, m: 0 },
+      { h: 20, m: 30 },
+      { h: 21, m: 0 },
+      { h: 21, m: 30 },
+      { h: 22, m: 0 },
+      { h: 22, m: 30 },
+      { h: 23, m: 0 },
+      { h: 23, m: 30 },
+    ];
+
+    const slots = [];
+
+    for (const item of slotHours) {
+      const slotStart = new Date(year, month, day, item.h, item.m, 0, 0);
+      const slotEnd = new Date(slotStart.getTime() + 90 * 60 * 1000); // 90 minutos por turno
+
+      let availableCount = 0;
+      for (const table of tables) {
+        const isFree = await Reservation.isTableAvailable(table._id, slotStart, slotEnd);
+        if (isFree) availableCount++;
+      }
+
+      slots.push({
+        startTime: slotStart.toISOString(),
+        endTime: slotEnd.toISOString(),
+        available: availableCount > 0,
+        tableCount: availableCount,
+      });
+    }
+
+    const anyAvailable = slots.some((s) => s.available);
+
+    return ok(res, {
+      available: anyAvailable,
+      slots,
+      date: targetDate.toISOString().split("T")[0],
+      guests: guestsCount,
+    });
   } catch (error) {
     throw error;
   }

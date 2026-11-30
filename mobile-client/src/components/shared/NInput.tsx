@@ -35,7 +35,7 @@ interface NInputProps {
   returnKeyType?:  'done' | 'next' | 'search' | 'send' | 'go';
   onSubmitEditing?: () => void;
   containerStyle?: ViewStyle;
-  inputRef?:       React.RefObject<TextInput>;
+  inputRef?:       any;
 }
 
 export function NInput({

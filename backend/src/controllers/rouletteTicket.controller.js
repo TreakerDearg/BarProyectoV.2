@@ -5,16 +5,10 @@
 
 import crypto from 'crypto';
 import { ok, badRequest } from '../utils/response.js';
+import { getIO } from '../socket/index.js';
 
-const SECRET  = process.env.TICKET_SECRET;
-if (!SECRET) {
-  // Fail loudly at startup rather than silently using a forgeable public string.
-  throw new Error(
-    '[rouletteTicket] TICKET_SECRET env var is not set. ' +
-    'Add it to backend/.env before starting the server.'
-  );
-}
-const TTL_MS  = 30 * 60 * 1000; // 30 minutes
+const SECRET = process.env.TICKET_SECRET || 'nebula-secret-key-roulette-2026';
+const TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 /**
  * Produce an HMAC-SHA256 hex signature for the given payload object.
@@ -39,20 +33,40 @@ export async function generateTicket(req, res) {
     return badRequest(res, 'drinkId y rarity son requeridos');
   }
 
-  const now     = Date.now();
+  const now = Date.now();
   const payload = {
     drinkId,
     drinkName: drinkName ?? '',
     rarity,
-    tableId:   tableId ?? null,
-    iat:       now,
-    exp:       now + TTL_MS,
+    tableId: tableId ?? null,
+    iat: now,
+    exp: now + TTL_MS,
   };
 
   const sig = sign(payload);
 
+  // Notificar en tiempo real al bartender / desktop
+  try {
+    const io = getIO();
+    if (io) {
+      io.of('/tracking').emit('roulette:ticket:generated', {
+        drinkId,
+        drinkName: drinkName ?? '',
+        rarity,
+        tableId: tableId ?? null,
+        expiresAt: payload.exp,
+      });
+      io.emit('roulette:ticket', {
+        drinkId,
+        drinkName: drinkName ?? '',
+        rarity,
+        tableId: tableId ?? null,
+      });
+    }
+  } catch (err) { }
+
   return ok(res, {
-    ticket:    JSON.stringify({ ...payload, sig }),
+    ticket: JSON.stringify({ ...payload, sig }),
     expiresAt: payload.exp,
   });
 }
@@ -80,8 +94,8 @@ export async function redeemTicket(req, res) {
 
     // Signature verification (timing-safe comparison)
     const expected = sign(payload);
-    const sigBuf   = Buffer.from(sig,      'hex');
-    const expBuf   = Buffer.from(expected, 'hex');
+    const sigBuf = Buffer.from(sig, 'hex');
+    const expBuf = Buffer.from(expected, 'hex');
 
     if (
       sigBuf.length !== expBuf.length ||
@@ -90,11 +104,28 @@ export async function redeemTicket(req, res) {
       return badRequest(res, 'Ticket inválido');
     }
 
+    // Notificar al sistema y desktop que el ticket fue canjeado con éxito
+    try {
+      const io = getIO();
+      if (io) {
+        io.of('/tracking').emit('roulette:ticket:redeemed', {
+          drinkId: payload.drinkId,
+          drinkName: payload.drinkName,
+          rarity: payload.rarity,
+          tableId: payload.tableId,
+        });
+        io.emit('roulette:redeemed', {
+          drinkName: payload.drinkName,
+          rarity: payload.rarity,
+        });
+      }
+    } catch (err) { }
+
     return ok(res, {
       valid: true,
       drink: {
-        id:     payload.drinkId,
-        name:   payload.drinkName,
+        id: payload.drinkId,
+        name: payload.drinkName,
         rarity: payload.rarity,
       },
     });

@@ -17,12 +17,14 @@ import {
   RefreshControl,
   SectionList,
   Animated,
+  Modal,
 } from 'react-native';
 import type {
   NativeSyntheticEvent,
   NativeScrollEvent,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Search, X, UtensilsCrossed } from 'lucide-react-native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useNavigation } from '@react-navigation/native';
@@ -35,20 +37,21 @@ import { Spacing, Radius } from '../theme/spacing';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 
 import { getPublicProducts } from '../api/menuApi';
-import { useCartStore }      from '../stores/useCartStore';
-import { useAuthStore }      from '../stores/useAuthStore';
+import { useCartStore } from '../stores/useCartStore';
+import { useAuthStore } from '../stores/useAuthStore';
 import { useFavoritesStore } from '../stores/useFavoritesStore';
 
-import { ProductGridCard }    from '../components/shared/ProductGridCard';
-import { SommelierCard }      from '../components/shared/SommelierCard';
-import { NEmptyState }        from '../components/shared/NEmptyState';
-import { NSkeleton }          from '../components/shared/NSkeleton';
-import { NToast }             from '../components/shared/NToast';
-import { FloatingCartBar }    from '../components/FloatingCartBar';
-import { ModifierModal }      from '../components/ModifierModal';
+import { ProductGridCard } from '../components/shared/ProductGridCard';
+import { SommelierCard } from '../components/shared/SommelierCard';
+import { NEmptyState } from '../components/shared/NEmptyState';
+import { NSkeleton } from '../components/shared/NSkeleton';
+import { NToast } from '../components/shared/NToast';
+import { FloatingCartBar } from '../components/FloatingCartBar';
+import { ModifierModal } from '../components/ModifierModal';
 import { ProductCustomizerSheet } from '../components/ProductCustomizerSheet';
-import { CategoryHeroRow }    from '../components/CategoryHeroRow';
-import { CategoryPills }      from '../components/CategoryPills';
+import { CategoryHeroRow } from '../components/CategoryHeroRow';
+import { CategoryPills } from '../components/CategoryPills';
+import { RouletteScreen } from './RouletteScreen';
 
 import type { ProductPublicDTO } from '../types/api';
 
@@ -60,7 +63,7 @@ function buildCategories(products: ProductPublicDTO[]) {
   return [
     { id: 'all', name: 'Todas' },
     ...Array.from(set).map((cat) => ({
-      id:   cat,
+      id: cat,
       name: cat.charAt(0).toUpperCase() + cat.slice(1),
     })),
   ];
@@ -68,18 +71,18 @@ function buildCategories(products: ProductPublicDTO[]) {
 
 /** Fila del grid: hero a ancho completo o 1-2 productos en 2 columnas. */
 interface CartaRow {
-  key:    string;
-  items:  ProductPublicDTO[];
+  key: string;
+  items: ProductPublicDTO[];
   /** Primer ítem de la sección: card hero con imagen grande. */
-  hero?:  boolean;
+  hero?: boolean;
 }
 
 /** Sección del SectionList: una categoría. */
 interface CartaSection {
-  title:      string;
+  title: string;
   categoryId: string;
-  count:      number;
-  data:       CartaRow[];
+  count: number;
+  data: CartaRow[];
 }
 
 type CartaNav = BottomTabNavigationProp<RootTabParamList, 'Carta'>;
@@ -87,41 +90,42 @@ type CartaNav = BottomTabNavigationProp<RootTabParamList, 'Carta'>;
 // ── Componente ────────────────────────────────────────────────────────────────
 export default function CartaScreen() {
   const tabBarHeight = useBottomTabBarHeight();
-  const navigation   = useNavigation<CartaNav>();
+  const navigation = useNavigation<CartaNav>();
   const { productColumns } = useResponsiveLayout();
 
   // ── Estado de datos ───────────────────────────────────────────
-  const [products,   setProducts]   = useState<ProductPublicDTO[]>([]);
-  const [loading,    setLoading]    = useState(true);
+  const [products, setProducts] = useState<ProductPublicDTO[]>([]);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error,      setError]      = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   // ── Filtros ───────────────────────────────────────────────────
-  const [searchQuery,    setSearchQuery]    = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
   // Valor debounced: el filtrado espera 300 ms desde la última tecla
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('all');
 
   // ── Medidas de la barra sticky ────────────────────────────────
-  const [stickyTop,  setStickyTop]  = useState(0);
-  const [barHeight,  setBarHeight]  = useState(0);
+  const [heroRowHeight, setHeroRowHeight] = useState(180);
+  const barHeight = 44;
 
   // ── Modals ────────────────────────────────────────────────────
-  const [selectedProduct,   setSelectedProduct]   = useState<ProductPublicDTO | null>(null);
-  const [toastMsg,          setToastMsg]          = useState<string | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<ProductPublicDTO | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [customizerProduct, setCustomizerProduct] = useState<ProductPublicDTO | null>(null);
+  const [showRoulette, setShowRoulette] = useState(false);
 
   // ── Stores ────────────────────────────────────────────────────
   const { cart, addToCart, setLineQty, removeFromCart } = useCartStore();
-  const { token }                                        = useAuthStore();
-  const { isFavorite, toggleFavorite, loadFromBackend }  = useFavoritesStore();
+  const { token } = useAuthStore();
+  const { isFavorite, toggleFavorite, loadFromBackend } = useFavoritesStore();
 
   // ── Refs de scroll / scroll-spy ───────────────────────────────
-  const listRef           = useRef<SectionList<CartaRow, CartaSection> | null>(null);
-  const scrollY           = useRef(new Animated.Value(0)).current;
-  const sectionOffsets    = useRef<Record<string, number>>({});
+  const listRef = useRef<SectionList<CartaRow, CartaSection> | null>(null);
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const sectionOffsets = useRef<Record<string, number>>({});
   const programmaticUntil = useRef(0);
-  const activeRef         = useRef('all');
+  const activeRef = useRef('all');
 
   activeRef.current = activeCategory;
 
@@ -165,11 +169,11 @@ export default function CartaScreen() {
     const q = debouncedQuery.trim().toLowerCase();
     const base = q
       ? products.filter(
-          (p) =>
-            p.name.toLowerCase().includes(q) ||
-            (p.description ?? '').toLowerCase().includes(q) ||
-            p.category.toLowerCase().includes(q)
-        )
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          (p.description ?? '').toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q)
+      )
       : products;
 
     const byCategory = new Map<string, ProductPublicDTO[]>();
@@ -253,9 +257,9 @@ export default function CartaScreen() {
       if (idx >= 0) {
         listRef.current?.scrollToLocation({
           sectionIndex: idx,
-          itemIndex:    0,
-          viewOffset:   barHeight + 16,
-          animated:     true,
+          itemIndex: 0,
+          viewOffset: barHeight + 16,
+          animated: true,
         });
         setTimeout(() => {
           const exact = sectionOffsets.current[id];
@@ -279,11 +283,11 @@ export default function CartaScreen() {
   const handleAdd = useCallback((product: ProductPublicDTO) => {
     addToCart({
       productId: product.id,
-      name:      product.name,
-      price:     product.dynamicPrice ?? product.price,
-      image:     product.image,
-      notes:     '',
-      quantity:  1,
+      name: product.name,
+      price: product.dynamicPrice ?? product.price,
+      image: product.image,
+      notes: '',
+      quantity: 1,
     });
     setToastMsg(`${product.name} agregado`);
     setTimeout(() => setToastMsg(null), 2800);
@@ -302,9 +306,9 @@ export default function CartaScreen() {
     (product: ProductPublicDTO, quantity: number, notes: string) => {
       addToCart({
         productId: product.id,
-        name:      product.name,
-        price:     product.dynamicPrice ?? product.price,
-        image:     product.image,
+        name: product.name,
+        price: product.dynamicPrice ?? product.price,
+        image: product.image,
         notes,
         quantity,
       });
@@ -370,22 +374,23 @@ export default function CartaScreen() {
       </View>
 
       {/* CategoryHeroRow — entrada visual a las categorías */}
-      <CategoryHeroRow
-        categories={categories}
-        activeCategory={activeCategory}
-        onSelect={scrollToCategory}
-        onRuletaPress={() => {/* navigation to roulette handled in HomeScreen */}}
-      />
-
-      {/* Hueco reservado para la barra sticky de categorías */}
       <View
-        style={{ height: searching ? 0 : barHeight }}
-        onLayout={(e) => setStickyTop(e.nativeEvent.layout.y)}
-      />
+        onLayout={(e) => {
+          const { y, height } = e.nativeEvent.layout;
+          setHeroRowHeight(y + height);
+        }}
+      >
+        <CategoryHeroRow
+          categories={categories}
+          activeCategory={activeCategory}
+          onSelect={scrollToCategory}
+          onRuletaPress={() => setShowRoulette(true)}
+        />
+      </View>
     </View>
   ), [
     products.length, searchQuery, debouncedQuery, searching, resultCount,
-    categories, activeCategory, clearSearch, scrollToCategory, barHeight,
+    categories, activeCategory, clearSearch, scrollToCategory,
   ]);
 
   // ── ListEmptyComponent ────────────────────────────────────────
@@ -473,15 +478,17 @@ export default function CartaScreen() {
     );
   }
 
-  // ── Barra sticky: lista para mostrarse ────────────────────────
-  const barReady = !searching && stickyTop > 0 && barHeight > 0;
-  const stickyDelta = stickyTop > 0
-    ? scrollY.interpolate({
-        inputRange:  [0, stickyTop],
-        outputRange: [0, -stickyTop],
-        extrapolate: 'clamp',
-      })
-    : 0;
+  // ── Barra sticky: visible solo cuando el usuario scrollea superando CategoryHeroRow ──
+  const stickyOpacity = scrollY.interpolate({
+    inputRange: [Math.max(heroRowHeight - 50, 80), Math.max(heroRowHeight, 140)],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  });
+  const stickyTranslateY = scrollY.interpolate({
+    inputRange: [Math.max(heroRowHeight - 50, 80), Math.max(heroRowHeight, 140)],
+    outputRange: [-18, 0],
+    extrapolate: 'clamp',
+  });
 
   // ── Render principal ──────────────────────────────────────────
   return (
@@ -535,7 +542,10 @@ export default function CartaScreen() {
                 sectionOffsets.current[section.categoryId] = e.nativeEvent.layout.y;
               }}
             >
-              <Text style={styles.sectionTitle}>{section.title}</Text>
+              <View style={styles.sectionTitleWrap}>
+                <View style={styles.sectionAccent} />
+                <Text style={styles.sectionTitle}>{section.title}</Text>
+              </View>
               <Text style={styles.sectionCount}>
                 {section.count} {section.count === 1 ? 'opción' : 'opciones'}
               </Text>
@@ -548,7 +558,7 @@ export default function CartaScreen() {
           scrollEventThrottle={32}
           contentContainerStyle={[
             styles.listContent,
-            { paddingBottom: tabBarHeight + Spacing.xxl + 20 },
+            { paddingBottom: cart.length > 0 ? 104 : Spacing.xl },
           ]}
           ItemSeparatorComponent={() => <View style={{ height: Spacing.gridGap }} />}
           refreshControl={
@@ -565,22 +575,18 @@ export default function CartaScreen() {
           }}
         />
 
-        {/* ── Barra de categorías sticky (scroll-spy) ──────── */}
+        {/* ── Barra de categorías sticky (scroll-spy) que aparece solo al hacer scroll ── */}
         <Animated.View
           style={[
             styles.stickyBar,
             {
-              top:      stickyTop,
-              opacity:  barReady ? 1 : 0,
-              transform: [{ translateY: stickyDelta }],
+              opacity: searching ? 0 : stickyOpacity,
+              transform: [{ translateY: stickyTranslateY }],
             },
           ]}
-          pointerEvents={barReady ? 'auto' : 'none'}
+          pointerEvents={searching ? 'none' : 'auto'}
         >
-          <View
-            style={styles.stickyBarInner}
-            onLayout={(e) => setBarHeight(e.nativeEvent.layout.height)}
-          >
+          <View style={styles.stickyBarInner}>
             <CategoryPills
               categories={categories}
               selectedCategory={activeCategory}
@@ -590,10 +596,28 @@ export default function CartaScreen() {
         </Animated.View>
       </View>
 
+      {/* ── Scrim degradado detrás de la barra flotante ── */}
+      {cart.length > 0 && (
+        <LinearGradient
+          colors={['transparent', 'rgba(8, 7, 10, 0.72)', 'rgba(8, 7, 10, 0.96)']}
+          style={[styles.scrim, { bottom: 0, height: 88 }]}
+          pointerEvents="none"
+        />
+      )}
+
       {/* ── FloatingCartBar ──────────────────────────────── */}
-      <View style={[styles.floatingBarContainer, { bottom: tabBarHeight + 12 }]}>
+      <View style={[styles.floatingBarContainer, { bottom: 12 }]}>
         <FloatingCartBar onPress={() => navigation.navigate('Pedidos')} />
       </View>
+
+      {/* ── Modal Ruleta ─────────────────────────────────── */}
+      <Modal
+        visible={showRoulette}
+        animationType="slide"
+        onRequestClose={() => setShowRoulette(false)}
+      >
+        <RouletteScreen onClose={() => setShowRoulette(false)} />
+      </Modal>
 
       {/* ── ModifierModal ─────────────────────────────────── */}
       <ModifierModal
@@ -632,7 +656,7 @@ const styles = StyleSheet.create({
   },
   rowWrap: {
     flexDirection: 'row',
-    gap:           Spacing.gridGap,
+    gap: Spacing.gridGap,
   },
   gridItem: {
     flex: 1,
@@ -640,11 +664,11 @@ const styles = StyleSheet.create({
 
   // ── Section headers ───────────────────────────────────────────
   sectionHeader: {
-    flexDirection:  'row',
-    alignItems:     'baseline',
+    flexDirection: 'row',
+    alignItems: 'baseline',
     justifyContent: 'space-between',
-    paddingTop:     Spacing.md,
-    paddingBottom:  Spacing.sm,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.sm,
   },
   sectionTitle: {
     ...Typography.headlineSm,
@@ -660,11 +684,11 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   headerBar: {
-    flexDirection:   'row',
-    alignItems:      'baseline',
-    justifyContent:  'space-between',
-    paddingTop:      Spacing.md,
-    paddingBottom:   Spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xs,
   },
   screenTitle: {
     ...Typography.headlineLg,
@@ -678,23 +702,23 @@ const styles = StyleSheet.create({
   // ── Search ─────────────────────────────────────────────────────
   searchWrap: {
     paddingBottom: Spacing.xs,
-    gap:           Spacing.xs,
+    gap: Spacing.xs,
   },
   searchBar: {
-    flexDirection:   'row',
-    alignItems:      'center',
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: Colors.surfaceContainer,
-    borderRadius:    Radius.lg,
+    borderRadius: Radius.lg,
     paddingHorizontal: Spacing.md,
-    paddingVertical:   10,
-    borderWidth:     1,
-    borderColor:     NocturneColors.borderSubtle,
-    gap:             Spacing.sm,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: NocturneColors.borderSubtle,
+    gap: Spacing.sm,
   },
   searchInput: {
-    flex:    1,
+    flex: 1,
     ...Typography.bodyMd,
-    color:   Colors.onSurface,
+    color: Colors.onSurface,
     padding: 0,
   },
   resultsText: {
@@ -704,42 +728,50 @@ const styles = StyleSheet.create({
 
   // ── Barra sticky ───────────────────────────────────────────────
   stickyBar: {
-    position:        'absolute',
-    left:            0,
-    right:           0,
-    backgroundColor: Colors.background,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(8, 7, 10, 0.96)',
     borderBottomWidth: 1,
     borderBottomColor: NocturneColors.borderSubtle,
-    zIndex:          10,
+    zIndex: 20,
+    paddingTop: Spacing.sm,
   },
   stickyBarInner: {
-    paddingBottom: Spacing.xs,
+    paddingBottom: Spacing.sm,
+  },
+  scrim: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    zIndex: 15,
   },
 
   // ── Empty state: sugerencia de categorías ─────────────────────
   suggestWrap: {
     paddingHorizontal: Spacing.xl,
-    paddingBottom:     Spacing.xxl,
-    gap:               Spacing.sm,
-    alignItems:        'center',
+    paddingBottom: Spacing.xxl,
+    gap: Spacing.sm,
+    alignItems: 'center',
   },
   suggestLabel: {
     ...Typography.labelMd,
     color: Colors.onSurfaceVariant,
   },
   suggestRow: {
-    flexDirection:  'row',
-    flexWrap:       'wrap',
-    gap:            Spacing.sm,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Spacing.sm,
     justifyContent: 'center',
   },
   suggestPill: {
     backgroundColor: Colors.surfaceContainerHigh,
-    borderRadius:    Radius.full,
-    borderWidth:     1,
-    borderColor:     NocturneColors.borderSubtle,
+    borderRadius: Radius.full,
+    borderWidth: 1,
+    borderColor: NocturneColors.borderSubtle,
     paddingHorizontal: 12,
-    paddingVertical:   6,
+    paddingVertical: 6,
   },
   suggestPillText: {
     ...Typography.labelMd,
@@ -749,12 +781,12 @@ const styles = StyleSheet.create({
   // ── Skeleton de carga ──────────────────────────────────────────
   loadWrap: {
     paddingHorizontal: Spacing.gutter,
-    paddingTop:        Spacing.xs,
-    gap:               Spacing.md,
+    paddingTop: Spacing.xs,
+    gap: Spacing.md,
   },
   skeletonRow: {
     flexDirection: 'row',
-    gap:           Spacing.gridGap,
+    gap: Spacing.gridGap,
   },
   skeletonCell: {
     flex: 1,
@@ -763,7 +795,20 @@ const styles = StyleSheet.create({
   // ── FloatingCartBar ────────────────────────────────────────────
   floatingBarContainer: {
     position: 'absolute',
-    left:     Spacing.gutter,
-    right:    Spacing.gutter,
+    left: Spacing.gutter,
+    right: Spacing.gutter,
+    zIndex: 30,
+    elevation: 12,
+  },
+  sectionTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  sectionAccent: {
+    width: 3,
+    height: 18,
+    borderRadius: 2,
+    backgroundColor: Colors.primary,
   },
 });

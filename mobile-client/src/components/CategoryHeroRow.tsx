@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// NEBULA — CategoryHeroRow
-// Fila horizontal de pills de categorías + pill de Ruleta.
-// Tints por categoría derivados de la paleta. Sin emojis — lucide icons.
+// NEBULA — CategoryHeroRow (v4: Nocturne Obsidian & Liquid Amber)
+// Fila horizontal de pills de categorías + acceso a Ruleta.
+// Detección semántica de categorías con Lucide icons (Martini, Wine, Utensils, etc.)
 // ─────────────────────────────────────────────────────────────────────────────
 
 import React, { useRef } from 'react';
@@ -22,41 +22,69 @@ import {
   LayoutGrid,
   Coffee,
   Utensils,
-  Circle,
+  Martini,
+  Sparkles,
 } from 'lucide-react-native';
 
 import { Colors, NocturneColors } from '../theme/colors';
 import { Typography } from '../theme/typography';
 import { Spacing, Radius } from '../theme/spacing';
 
-// ── Icono por categoría (lucide, sin emojis) ──────────────────────────────────
+// ── Icono por categoría (detección semántica sin fallbacks rotos) ─────────────
 function getCategoryIcon(name: string, color: string, size = 22) {
-  const key = name.toLowerCase();
-  if (key === 'vino' || key === 'wine')        return <Wine size={size} color={color} />;
-  if (key === 'cerveza' || key === 'beer')     return <GlassWater size={size} color={color} />;
-  if (key === 'cocktail' || key === 'cóctel')  return <FlaskConical size={size} color={color} />;
-  if (key === 'shot')                          return <FlaskConical size={size} color={color} />;
-  if (key === 'general')                       return <Star size={size} color={color} />;
-  if (key === 'todos' || key === 'all')        return <LayoutGrid size={size} color={color} />;
-  if (key === 'sin alcohol')                   return <GlassWater size={size} color={color} />;
-  if (key === 'comida' || key === 'food')      return <Utensils size={size} color={color} />;
-  if (key === 'café' || key === 'cafe')        return <Coffee size={size} color={color} />;
-  return <Circle size={size} color={color} />;
-}
+  const key = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-// ── Color de fondo por categoría ──────────────────────────────────────────────
-const CATEGORY_COLORS: Record<string, string> = {
-  cocktail:      NocturneColors.emberMuted,
-  vino:          NocturneColors.wineMuted,
-  cerveza:       NocturneColors.warningMuted,
-  comida:        NocturneColors.successMuted,
-  'sin alcohol': NocturneColors.infoMuted,
-  shot:          NocturneColors.wineGlow,
-  general:       NocturneColors.emberMuted,
-};
+  if (key.includes('vino') || key.includes('wine')) {
+    return <Wine size={size} color={color} />;
+  }
+  if (key.includes('cerveza') || key.includes('beer')) {
+    return <GlassWater size={size} color={color} />;
+  }
+  if (
+    key.includes('cocktail') ||
+    key.includes('coctel') ||
+    key.includes('clasica') ||
+    key.includes('autor') ||
+    key.includes('trago')
+  ) {
+    return <Martini size={size} color={color} />;
+  }
+  if (key.includes('shot')) {
+    return <FlaskConical size={size} color={color} />;
+  }
+  if (key.includes('general') || key.includes('destacado') || key.includes('promo')) {
+    return <Star size={size} color={color} />;
+  }
+  if (key.includes('todo') || key.includes('all')) {
+    return <LayoutGrid size={size} color={color} />;
+  }
+  if (
+    key.includes('sin alcohol') ||
+    key.includes('mocktail') ||
+    key.includes('bebida') ||
+    key.includes('gaseosa') ||
+    key.includes('agua')
+  ) {
+    return <GlassWater size={size} color={color} />;
+  }
+  if (
+    key.includes('comida') ||
+    key.includes('food') ||
+    key.includes('plato') ||
+    key.includes('tapa') ||
+    key.includes('picada') ||
+    key.includes('snack')
+  ) {
+    return <Utensils size={size} color={color} />;
+  }
+  if (key.includes('postre') || key.includes('dulce') || key.includes('torta')) {
+    return <Sparkles size={size} color={color} />;
+  }
+  if (key.includes('cafe') || key.includes('infusion') || key.includes('te')) {
+    return <Coffee size={size} color={color} />;
+  }
 
-function getCategoryColor(name: string): string {
-  return CATEGORY_COLORS[name.toLowerCase()] ?? Colors.surfaceContainerHigh;
+  return <Martini size={size} color={color} />;
 }
 
 // ── Props ─────────────────────────────────────────────────────────────────────
@@ -77,23 +105,25 @@ function CategoryPill({
   isActive: boolean;
   onPress:  () => void;
 }) {
-  const scaleAnim = useRef(new Animated.Value(isActive ? 1.08 : 1)).current;
+  const scaleAnim = useRef(new Animated.Value(isActive ? 1.05 : 1)).current;
 
   const handlePress = () => {
-    Animated.spring(scaleAnim, { toValue: 1.08, friction: 6, useNativeDriver: true }).start();
+    Animated.sequence([
+      Animated.timing(scaleAnim, { toValue: 0.95, duration: 80, useNativeDriver: true }),
+      Animated.spring(scaleAnim, { toValue: 1.05, friction: 6, useNativeDriver: true }),
+    ]).start();
     onPress();
   };
 
   React.useEffect(() => {
     Animated.spring(scaleAnim, {
-      toValue:         isActive ? 1.08 : 1,
+      toValue:         isActive ? 1.05 : 1,
       friction:        6,
       useNativeDriver: true,
     }).start();
   }, [isActive]);
 
-  const bg         = getCategoryColor(category.name);
-  const iconColor  = isActive ? Colors.primary : Colors.onSurfaceVariant;
+  const iconColor = isActive ? Colors.primary : NocturneColors.onSurfaceVariant;
 
   return (
     <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
@@ -105,12 +135,16 @@ function CategoryPill({
         activeOpacity={0.8}
         style={[
           styles.pill,
-          { backgroundColor: bg },
-          isActive && styles.pillActive,
+          isActive ? styles.pillActive : styles.pillInactive,
         ]}
       >
-        {getCategoryIcon(category.name, iconColor)}
-        <Text style={[styles.pillLabel, isActive && styles.pillLabelActive]} numberOfLines={1}>
+        <View style={[styles.iconWrap, isActive && styles.iconWrapActive]}>
+          {getCategoryIcon(category.name, iconColor, 22)}
+        </View>
+        <Text
+          style={[styles.pillLabel, isActive && styles.pillLabelActive]}
+          numberOfLines={2}
+        >
           {category.name}
         </Text>
       </TouchableOpacity>
@@ -128,7 +162,9 @@ function RuletaPill({ onPress }: { onPress: () => void }) {
       activeOpacity={0.8}
       style={[styles.pill, styles.ruletaPill]}
     >
-      <RotateCw size={20} color={Colors.primary} />
+      <View style={[styles.iconWrap, styles.ruletaIconWrap]}>
+        <RotateCw size={20} color={Colors.primary} />
+      </View>
       <Text style={[styles.pillLabel, styles.ruletaLabel]}>Ruleta</Text>
     </TouchableOpacity>
   );
@@ -162,43 +198,69 @@ export function CategoryHeroRow({
 
 const styles = StyleSheet.create({
   scrollContent: {
-    gap:              Spacing.sm,
+    gap:               Spacing.sm,
     paddingHorizontal: Spacing.gutter,
-    paddingVertical:  Spacing.xs,
+    paddingVertical:   Spacing.xs,
   },
   pill: {
-    width:          Spacing.categoryPillSize,
-    height:         Spacing.categoryPillSize,
-    borderRadius:   Radius.full,
-    justifyContent: 'center',
-    alignItems:     'center',
-    gap:            3,
-    borderWidth:    1,
-    borderColor:    'transparent',
+    width:             78,
+    height:            82,
+    borderRadius:      20,
+    justifyContent:    'center',
+    alignItems:        'center',
+    paddingHorizontal: 4,
+    paddingVertical:   6,
+    borderWidth:       1,
+  },
+  pillInactive: {
+    backgroundColor: NocturneColors.surfaceContainerLow,
+    borderColor:     NocturneColors.borderSubtle,
   },
   pillActive: {
-    borderWidth: 2,
-    borderColor: Colors.cardBorderActive,
+    backgroundColor: NocturneColors.surfaceContainerHigh,
+    borderColor:     Colors.primary,
+    shadowColor:     Colors.primary,
+    shadowOffset:    { width: 0, height: 3 },
+    shadowOpacity:   0.35,
+    shadowRadius:    8,
+    elevation:       4,
+  },
+  iconWrap: {
+    width:           38,
+    height:          38,
+    borderRadius:    19,
+    justifyContent:  'center',
+    alignItems:      'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    marginBottom:    4,
+  },
+  iconWrapActive: {
+    backgroundColor: NocturneColors.emberMuted,
   },
   pillLabel: {
     ...Typography.labelSm,
-    color:             Colors.onSurfaceVariant,
-    textTransform:     'none' as const,
-    fontSize:          9,
-    letterSpacing:     0,
-    textAlign:         'center',
-    paddingHorizontal: 4,
+    color:         NocturneColors.onSurfaceVariant,
+    textTransform: 'none' as const,
+    fontSize:      10,
+    lineHeight:    12,
+    letterSpacing: 0,
+    textAlign:     'center',
   },
   pillLabelActive: {
-    color: Colors.primary,
+    color:      Colors.primary,
+    fontWeight: '700',
   },
   ruletaPill: {
-    backgroundColor: NocturneColors.emberMuted,
+    backgroundColor: NocturneColors.surfaceContainerLow,
     borderColor:     Colors.emberBorder,
     borderWidth:     1,
   },
+  ruletaIconWrap: {
+    backgroundColor: NocturneColors.emberMuted,
+  },
   ruletaLabel: {
-    color: Colors.primary,
+    color:      Colors.primary,
+    fontWeight: '600',
   },
 });
 

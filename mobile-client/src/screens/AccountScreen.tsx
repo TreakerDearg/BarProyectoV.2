@@ -403,12 +403,12 @@ export default function AccountScreen() {
   const goToReservas  = () => navigation.navigate('Reservas');
   const goToPedidos   = () => navigation.navigate('Pedidos');
 
-  // ── Quick actions ─────────────────────────────────────────────
+  // ── Quick actions (Cohesive Liquid Amber Design) ───────────────
   const QUICK_LINKS = [
-    { label: 'Carta',    icon: <ChefHat    size={22} color={Colors.primary} />, bg: Colors.emberMuted,            onPress: () => navigation.navigate('Carta')    },
-    { label: 'Pedidos',  icon: <ShoppingBag size={22} color={Colors.success} />, bg: NocturneColors.successMuted,  onPress: goToPedidos  },
-    { label: 'Reservas', icon: <CalendarDays size={22} color={Colors.info} />,    bg: NocturneColors.infoMuted,     onPress: goToReservas },
-    { label: 'Favoritos',icon: <Heart       size={22} color={Colors.error}  />,    bg: NocturneColors.errorMuted,    onPress: goToFavorites },
+    { label: 'Carta',    icon: <ChefHat    size={20} color={Colors.primary} />, bg: NocturneColors.emberMuted, onPress: () => navigation.navigate('Carta') },
+    { label: 'Pedidos',  icon: <ShoppingBag size={20} color={Colors.primary} />, bg: NocturneColors.emberMuted, onPress: goToPedidos },
+    { label: 'Reservas', icon: <CalendarDays size={20} color={Colors.primary} />, bg: NocturneColors.emberMuted, onPress: goToReservas },
+    { label: 'Favoritos',icon: <Heart       size={20} color={Colors.primary} />, bg: NocturneColors.emberMuted, onPress: goToFavorites },
   ];
 
   return (
@@ -583,11 +583,11 @@ export default function AccountScreen() {
           {QUICK_LINKS.map((q) => (
             <TouchableOpacity
               key={q.label}
-              style={[styles.quickCard, { backgroundColor: q.bg }]}
+              style={styles.quickCard}
               onPress={q.onPress}
               activeOpacity={0.75}
             >
-              {q.icon}
+              <View style={styles.quickIconWrap}>{q.icon}</View>
               <Text style={styles.quickLabel}>{q.label}</Text>
             </TouchableOpacity>
           ))}
@@ -810,11 +810,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.sm,
   },
   quickCard: {
-    flex: 1, aspectRatio: 1,
-    borderRadius: Radius.lg, justifyContent: 'center', alignItems: 'center',
-    gap: 6, borderWidth: 1, borderColor: NocturneColors.borderSubtle,
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: Radius.xl,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: NocturneColors.borderSubtle,
+    backgroundColor: NocturneColors.surfaceContainerLow,
   },
-  quickLabel: { ...Typography.labelSm, color: Colors.onSurface, textTransform: 'none' as const, textAlign: 'center' },
+  quickIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: NocturneColors.emberMuted,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  quickLabel: { ...Typography.labelSm, color: NocturneColors.onSurface, textTransform: 'none' as const, textAlign: 'center', fontSize: 11 },
 
   // ── Section ────────────────────────────────────────────────────
   section: { gap: Spacing.sm },

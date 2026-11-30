@@ -76,8 +76,8 @@ export const ProductGridCard = memo(function ProductGridCard({
       accessibilityHint={onPress ? 'Abre el detalle del producto' : undefined}
       accessibilityState={{ disabled: !onPress || !product.available }}
     >
-      {/* ── Image ─────────────────────────────────────────── */}
-      <View style={styles.imageWrap}>
+      {/* ── Image / Compact Header ─────────────────────────── */}
+      <View style={product.image ? styles.imageWrap : styles.imageWrapCompact}>
         {product.image ? (
           <Image
             source={{ uri: product.image }}
@@ -87,9 +87,14 @@ export const ProductGridCard = memo(function ProductGridCard({
             transition={150}
           />
         ) : (
-          <View style={[styles.image, styles.imagePlaceholder]}>
-            <GlassWater size={32} color={Colors.outline} />
-          </View>
+          <LinearGradient
+            colors={['#231A29', '#15111B']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.image, styles.imagePlaceholder]}
+          >
+            <GlassWater size={18} color="rgba(255, 122, 61, 0.45)" />
+          </LinearGradient>
         )}
 
         {/* Heart button */}
@@ -212,6 +217,11 @@ const styles = StyleSheet.create({
     aspectRatio:  1,
     width:        '100%',
     position:     'relative',
+  },
+  imageWrapCompact: {
+    height:   52,
+    width:    '100%',
+    position: 'relative',
   },
   image: {
     width:        '100%',

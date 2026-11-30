@@ -21,7 +21,7 @@ import * as Haptics from 'expo-haptics';
 import { Colors, NocturneColors } from '../../theme/colors';
 import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
-import { Elevation }  from '../../theme/elevation';
+import { Elevation } from '../../theme/elevation';
 import { Gradients } from '../../theme/gradients';
 import { NBadge } from './NBadge';
 import { usePressScale } from '../../hooks/usePressScale';
@@ -31,11 +31,11 @@ import type { ProductPublicDTO } from '../../types/api';
 const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
 interface SommelierCardProps {
-  product:      ProductPublicDTO;
-  isFavorite?:  boolean;
-  onAdd:        (product: ProductPublicDTO) => void;
-  onPress:      (product: ProductPublicDTO) => void;
-  onFavorite?:  (product: ProductPublicDTO) => void;
+  product: ProductPublicDTO;
+  isFavorite?: boolean;
+  onAdd: (product: ProductPublicDTO) => void;
+  onPress: (product: ProductPublicDTO) => void;
+  onFavorite?: (product: ProductPublicDTO) => void;
   /** Badge de característica: "Ahumado en mesa", "Recomendado", etc. */
   featureBadge?: string;
   /** Rating mostrado (1-5) */
@@ -52,7 +52,7 @@ export const SommelierCard = memo(function SommelierCard({
   rating,
 }: SommelierCardProps) {
   const press = usePressScale(0.98);
-  const price     = product.dynamicPrice ?? product.price;
+  const price = product.dynamicPrice ?? product.price;
   const hasDiscount = product.dynamicPrice < product.price;
   const discountPct = hasDiscount
     ? Math.round((1 - price / product.price) * 100)
@@ -60,12 +60,12 @@ export const SommelierCard = memo(function SommelierCard({
 
   const handleAdd = () => {
     if (!product.available) return;
-    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch {}
+    try { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); } catch { }
     onAdd(product);
   };
 
   const handleFav = () => {
-    try { Haptics.selectionAsync(); } catch {}
+    try { Haptics.selectionAsync(); } catch { }
     onFavorite?.(product);
   };
 
@@ -79,28 +79,38 @@ export const SommelierCard = memo(function SommelierCard({
       accessibilityRole="button"
       accessibilityLabel={`Ver detalle de ${product.name}`}
     >
-      {/* ── Imagen 16:10 ──────────────────────────────────────── */}
-      <View style={styles.imageWrap}>
+      {/* ── Imagen 16:10 o Header Editorial compacto sin foto ────── */}
+      <View style={product.image ? styles.imageWrap : styles.editorialWrap}>
         {product.image ? (
-          <Image
-            source={{ uri: product.image }}
-            style={styles.image}
-            contentFit="cover"
-            cachePolicy="memory-disk"
-            transition={150}
-          />
+          <>
+            <Image
+              source={{ uri: product.image }}
+              style={styles.image}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              transition={150}
+            />
+            <LinearGradient
+              {...Gradients.heroOverlay}
+              style={styles.heroOverlay}
+              pointerEvents="none"
+            />
+          </>
         ) : (
-          <View style={styles.imagePlaceholder}>
-            <GlassWater size={40} color={Colors.outline} />
-          </View>
+          <LinearGradient
+            colors={['#2B141E', '#17111D', '#131018']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.editorialPlaceholder}
+          >
+            <View style={styles.editorialPill}>
+              <GlassWater size={14} color={NocturneColors.vipGold} />
+              <Text style={styles.editorialCategory}>
+                {product.category ? product.category.toUpperCase() : 'SELECCIÓN NEBULA'}
+              </Text>
+            </View>
+          </LinearGradient>
         )}
-
-        {/* Overlay real: imagen → canvas (55% inferior) */}
-        <LinearGradient
-          {...Gradients.heroOverlay}
-          style={styles.heroOverlay}
-          pointerEvents="none"
-        />
 
         {/* Badge de característica (protagonista) */}
         {featureBadge && (
@@ -208,76 +218,104 @@ const CARD_WIDTH_RATIO = 10 / 16; // 16:10 → height = width * 10/16
 const styles = StyleSheet.create({
   card: {
     backgroundColor: Colors.surfaceContainer,
-    borderRadius:    Radius.xl,
-    overflow:        'hidden',
-    borderWidth:     1,
-    borderColor:     NocturneColors.borderSubtle,
+    borderRadius: Radius.xl,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: NocturneColors.borderSubtle,
     ...(Elevation.card as object),
   },
 
   // ── Imagen ──────────────────────────────────────────────────────
   imageWrap: {
-    width:           '100%',
-    aspectRatio:     16 / 10,
+    width: '100%',
+    aspectRatio: 16 / 10,
     backgroundColor: Colors.surfaceContainerHigh,
-    position:        'relative',
+    position: 'relative',
+  },
+  editorialWrap: {
+    width: '100%',
+    height: 64,
+    position: 'relative',
+  },
+  editorialPlaceholder: {
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.md,
+  },
+  editorialPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    backgroundColor: 'rgba(232, 197, 116, 0.10)',
+    borderWidth: 1,
+    borderColor: 'rgba(232, 197, 116, 0.25)',
+    borderRadius: Radius.full,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  editorialCategory: {
+    ...Typography.labelSm,
+    color: NocturneColors.vipGold,
+    letterSpacing: 0.8,
   },
   image: {
-    width:  '100%',
+    width: '100%',
     height: '100%',
   },
   imagePlaceholder: {
-    width:           '100%',
-    height:          '100%',
-    justifyContent:  'center',
-    alignItems:      'center',
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   heroOverlay: {
     position: 'absolute',
-    bottom:   0,
-    left:     0,
-    right:    0,
-    height:   '55%',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: '55%',
   },
   featureBadgePosition: {
     position: 'absolute',
-    bottom:   Spacing.sm,
-    right:    Spacing.sm,
+    bottom: Spacing.sm,
+    right: Spacing.sm,
   },
   discountBadgePosition: {
     position: 'absolute',
-    top:      Spacing.sm,
-    left:     Spacing.sm,
+    top: Spacing.sm,
+    left: Spacing.sm,
   },
   soldOutOverlay: {
     ...StyleSheet.absoluteFill,
     backgroundColor: Colors.overlayDark,
-    justifyContent:  'center',
-    alignItems:      'center',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   soldOutText: {
     ...Typography.labelSm,
-    color:         Colors.onSurfaceVariant,
+    color: Colors.onSurfaceVariant,
     textTransform: 'none' as const,
   },
   favBtn: {
-    position:        'absolute',
-    top:             Spacing.sm,
-    right:           Spacing.sm,
+    position: 'absolute',
+    top: Spacing.sm,
+    right: Spacing.sm,
     backgroundColor: Colors.overlayDark,
-    borderRadius:    Radius.full,
-    padding:         8,
+    borderRadius: Radius.full,
+    padding: 8,
   },
 
   // ── Info ────────────────────────────────────────────────────────
   info: {
     padding: Spacing.md,
-    gap:     Spacing.xs,
+    gap: Spacing.xs,
   },
   ratingRow: {
     flexDirection: 'row',
-    alignItems:    'center',
-    gap:           4,
+    alignItems: 'center',
+    gap: 4,
   },
   ratingText: {
     ...Typography.labelMd,
@@ -289,19 +327,19 @@ const styles = StyleSheet.create({
   },
   description: {
     ...Typography.bodySm,
-    color:      Colors.onSurfaceVariant,
+    color: Colors.onSurfaceVariant,
     lineHeight: 18,
   },
   footer: {
-    flexDirection:  'row',
-    alignItems:     'center',
+    flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop:      Spacing.xs,
+    marginTop: Spacing.xs,
   },
   priceCol: {
     flexDirection: 'row',
-    alignItems:    'baseline',
-    gap:           Spacing.xs,
+    alignItems: 'baseline',
+    gap: Spacing.xs,
   },
   price: {
     ...Typography.priceLg,
@@ -309,29 +347,29 @@ const styles = StyleSheet.create({
   },
   originalPrice: {
     ...Typography.bodySm,
-    color:              Colors.outline,
+    color: Colors.outline,
     textDecorationLine: 'line-through',
   },
   addBtn: {
-    width:           44,
-    height:          44,
-    borderRadius:    Radius.full,
+    width: 44,
+    height: 44,
+    borderRadius: Radius.full,
     backgroundColor: Colors.primaryContainer,
-    justifyContent:  'center',
-    alignItems:      'center',
+    justifyContent: 'center',
+    alignItems: 'center',
     ...(Elevation.emberCTA as object),
   },
   addBtnGradient: {
-    position:     'absolute',
-    top:          0,
-    left:         0,
-    right:        0,
-    bottom:       0,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     borderRadius: Radius.full,
   },
   addBtnDisabled: {
     backgroundColor: Colors.surfaceContainerHighest,
-    shadowOpacity:   0,
-    elevation:       0,
+    shadowOpacity: 0,
+    elevation: 0,
   },
 });

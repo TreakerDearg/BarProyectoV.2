@@ -153,6 +153,9 @@ export const createReservationSchema = z.object({
   source:        z.enum(["web", "app", "admin"]).optional().default("admin"),
   isVIP:         z.boolean().optional().default(false),
   deposit:       z.number().optional().default(0),
+  date:          z.string().optional(),
+  preferredZone: z.string().optional(),
+  guestDietaryRestrictions: z.array(z.string()).optional().default([]),
   tags:          z.array(z.object({
     label: z.string().min(1),
     type: z.enum(["allergy", "diet", "preference", "vip", "other"]).optional().default("other"),

@@ -33,40 +33,40 @@ import * as Haptics from 'expo-haptics';
 import { Colors, NocturneColors } from '../theme/colors';
 import { Typography } from '../theme/typography';
 import { Spacing, Radius } from '../theme/spacing';
-import { Elevation }  from '../theme/elevation';
+import { Elevation } from '../theme/elevation';
 import { Gradients } from '../theme/gradients';
 import { Motion, Easings } from '../theme/motion';
 import { usePressScale } from '../hooks/usePressScale';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 import { useReducedMotion } from '../hooks/useReducedMotion';
 
-import { useAuthStore }    from '../stores/useAuthStore';
+import { useAuthStore } from '../stores/useAuthStore';
 import { useSessionStore } from '../stores/useSessionStore';
-import { useCartStore }    from '../stores/useCartStore';
+import { useCartStore } from '../stores/useCartStore';
 
-import { getPublicProducts }   from '../api/menuApi';
+import { getPublicProducts } from '../api/menuApi';
 import { getPublicPromotions } from '../api/promoApi';
-import { getMyOrderHistory }   from '../api/authApi';
-import { getTableDetails }     from '../api/tableApi';
+import { getMyOrderHistory } from '../api/authApi';
+import { getTableDetails } from '../api/tableApi';
 import { getPublicRouletteDrinks } from '../api/rouletteApi';
-import { socketService }       from '../socket/socketService';
+import { socketService } from '../socket/socketService';
 
-import { MesaCard }            from '../components/shared/MesaCard';
-import { PedidoActivoBanner }  from '../components/shared/PedidoActivoBanner';
-import { SommelierCard }       from '../components/shared/SommelierCard';
-import { NSkeleton }           from '../components/shared/NSkeleton';
-import { NButton }             from '../components/shared/NButton';
-import { NToast }              from '../components/shared/NToast';
-import { FulfillmentSheet }    from '../components/shared/FulfillmentSheet';
-import { ImmersiveHero }       from '../components/shared/ImmersiveHero';
-import { HeroCarousel }        from '../components/HeroCarousel';
-import { QuickAccessTiles }    from '../components/QuickAccessTiles';
-import { ProductGridCard }     from '../components/shared/ProductGridCard';
-import { RouletteScreen }      from './RouletteScreen';
-import { QRScannerScreen }     from './QRScannerScreen';
+import { MesaCard } from '../components/shared/MesaCard';
+import { PedidoActivoBanner } from '../components/shared/PedidoActivoBanner';
+import { SommelierCard } from '../components/shared/SommelierCard';
+import { NSkeleton } from '../components/shared/NSkeleton';
+import { NButton } from '../components/shared/NButton';
+import { NToast } from '../components/shared/NToast';
+import { FulfillmentSheet } from '../components/shared/FulfillmentSheet';
+import { ImmersiveHero } from '../components/shared/ImmersiveHero';
+import { HeroCarousel } from '../components/HeroCarousel';
+import { QuickAccessTiles } from '../components/QuickAccessTiles';
+import { ProductGridCard } from '../components/shared/ProductGridCard';
+import { RouletteScreen } from './RouletteScreen';
+import { QRScannerScreen } from './QRScannerScreen';
 import { ProductCustomizerSheet } from '../components/ProductCustomizerSheet';
-import { MobileWheel }         from '../components/roulette/MobileWheel';
-import { SERVICE_MODE_META }   from '../utils/status';
+import { MobileWheel } from '../components/roulette/MobileWheel';
+import { SERVICE_MODE_META } from '../utils/status';
 
 import type {
   ProductPublicDTO,
@@ -94,9 +94,9 @@ function getGreeting(): string {
 function promoBenefit(p: PromotionPublicDTO): string | undefined {
   switch (p.type) {
     case 'PERCENT': return `-${p.value}% OFF`;
-    case 'FLAT':    return `-$${p.value.toLocaleString('es-AR')} OFF`;
-    case '2X1':     return '2x1';
-    default:        return undefined;
+    case 'FLAT': return `-$${p.value.toLocaleString('es-AR')} OFF`;
+    case '2X1': return '2x1';
+    default: return undefined;
   }
 }
 
@@ -110,51 +110,51 @@ function promoValidUntil(p: PromotionPublicDTO): string | undefined {
 
 // ── HomeScreen ────────────────────────────────────────────────────────────────
 export default function HomeScreen() {
-  const navigation   = useNavigation<HomeNav>();
+  const navigation = useNavigation<HomeNav>();
   const tabBarHeight = useBottomTabBarHeight();
   const { width, productColumns, pageGutter } = useResponsiveLayout();
   const reduceMotion = useReducedMotion();
   const sommelierCardWidth = Math.min(width - pageGutter * 2, width * 0.8);
 
-  const user          = useAuthStore((s) => s.user);
+  const user = useAuthStore((s) => s.user);
   const { tableId, tableNumber, serviceMode } = useSessionStore();
-  const cartCount     = useCartStore((s) => s.cart.length);
+  const cartCount = useCartStore((s) => s.cart.length);
 
   // ── Data state ────────────────────────────────────────────────
   const [featuredProducts, setFeaturedProducts] = useState<ProductPublicDTO[]>([]);
-  const [categories,       setCategories]       = useState<{ id: string; name: string }[]>([]);
-  const [promos,           setPromos]           = useState<PromotionPublicDTO[]>([]);
-  const [activeOrder,      setActiveOrder]      = useState<OrderPublicDTO | null>(null);
-  const [tableInfo,        setTableInfo]        = useState<TablePublicDTO | null>(null);
-  const [loading,          setLoading]          = useState(true);
-  const [refreshing,       setRefreshing]       = useState(false);
-  const [loadError,        setLoadError]        = useState(false);
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+  const [promos, setPromos] = useState<PromotionPublicDTO[]>([]);
+  const [activeOrder, setActiveOrder] = useState<OrderPublicDTO | null>(null);
+  const [tableInfo, setTableInfo] = useState<TablePublicDTO | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('all');
-  const [showRoulette,     setShowRoulette]     = useState(false);
-  const [showFulfillment,  setShowFulfillment]  = useState(false);
-  const [showQR,           setShowQR]           = useState(false);
-  const [homeToast,        setHomeToast]        = useState<string | null>(null);
+  const [showRoulette, setShowRoulette] = useState(false);
+  const [showFulfillment, setShowFulfillment] = useState(false);
+  const [showQR, setShowQR] = useState(false);
+  const [homeToast, setHomeToast] = useState<string | null>(null);
   const [customizerProduct, setCustomizerProduct] = useState<ProductPublicDTO | null>(null);
-  const [idleWheelDrinks,  setIdleWheelDrinks]  = useState<RouletteDrinkDTO[]>([]);
+  const [idleWheelDrinks, setIdleWheelDrinks] = useState<RouletteDrinkDTO[]>([]);
 
   // Spin estático para la rueda idle del CTA (SharedValue para MobileWheel v4)
-  const idleSpin    = useRSharedValue(0);
+  const idleSpin = useRSharedValue(0);
   const ruletaPress = usePressScale(0.98);
 
   // ── Idle wheel drinks ─────────────────────────────────────────
   useEffect(() => {
     getPublicRouletteDrinks()
       .then((drinks) => setIdleWheelDrinks(drinks))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   // ── Stagger animations ────────────────────────────────────────
   const anim = useRef({
-    header:    new Animated.Value(0),
-    greeting:  { o: new Animated.Value(0), y: new Animated.Value(16) },
-    mesa:      { o: new Animated.Value(0), y: new Animated.Value(16) },
-    promo:     { o: new Animated.Value(0), y: new Animated.Value(16) },
-    quick:     { o: new Animated.Value(0), s: new Animated.Value(0.95) },
+    header: new Animated.Value(0),
+    greeting: { o: new Animated.Value(0), y: new Animated.Value(16) },
+    mesa: { o: new Animated.Value(0), y: new Animated.Value(16) },
+    promo: { o: new Animated.Value(0), y: new Animated.Value(16) },
+    quick: { o: new Animated.Value(0), s: new Animated.Value(0.95) },
     sommelier: Array.from({ length: 4 }, () => ({ o: new Animated.Value(0), y: new Animated.Value(16) })),
   }).current;
 
@@ -167,7 +167,7 @@ export default function HomeScreen() {
       anim.sommelier.forEach(({ o, y }) => { o.setValue(1); y.setValue(0); });
       return;
     }
-    const dur  = Motion.base;
+    const dur = Motion.base;
     const ease = Easings.decelerate;
     Animated.parallel([
       // header
@@ -226,7 +226,7 @@ export default function HomeScreen() {
       pulseLoopRef.current = Animated.loop(
         Animated.sequence([
           Animated.timing(pulseAnim, { toValue: 1.5, duration: 800, useNativeDriver: true }),
-          Animated.timing(pulseAnim, { toValue: 1,   duration: 800, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
         ])
       );
       pulseLoopRef.current.start();
@@ -245,8 +245,8 @@ export default function HomeScreen() {
 
     try {
       const [products, promotions] = await Promise.all([
-        getPublicProducts(),
-        getPublicPromotions(),
+        getPublicProducts().catch(() => []),
+        getPublicPromotions().catch(() => []),
       ]);
 
       setFeaturedProducts(
@@ -258,28 +258,51 @@ export default function HomeScreen() {
       setCategories([
         { id: 'all', name: 'Todos' },
         ...Array.from(catSet).map((c) => ({
-          id:   c,
+          id: c,
           name: c.charAt(0).toUpperCase() + c.slice(1),
         })).slice(0, 5),
       ]);
 
-      setPromos(promotions.filter((p) => p.active).slice(0, 3));
+      const activePromos = promotions.filter((p) => p.active);
+      if (activePromos.length > 0) {
+        setPromos(activePromos.slice(0, 3));
+      } else {
+        // Promociones y eventos destacados del Lounge Nebula
+        setPromos([
+          {
+            id: 'promo-happy-hour',
+            name: 'Happy Hour Nocturno',
+            description: '2x1 en cócteles clásicos seleccionados de 19:00 a 21:00 hs.',
+            type: '2X1',
+            value: 50,
+            active: true,
+          } as any,
+          {
+            id: 'promo-sommelier',
+            name: 'Selección del Sommelier',
+            description: 'Maridajes exclusivos y etiquetas de autor con 20% OFF.',
+            type: 'PERCENT',
+            value: 20,
+            active: true,
+          } as any,
+        ]);
+      }
 
       if (user) {
         try {
           const history = await getMyOrderHistory(3);
-          const active  = (history as any[]).find(
+          const active = (history as any[]).find(
             (o) => o.status === 'pending' || o.status === 'in-progress'
           );
           if (active) setActiveOrder(active as OrderPublicDTO);
-        } catch {}
+        } catch { }
       }
 
       if (tableId) {
         try {
           const tbl = await getTableDetails(tableId);
           setTableInfo(tbl);
-        } catch {}
+        } catch { }
       }
     } catch {
       setLoadError(true);
@@ -306,10 +329,10 @@ export default function HomeScreen() {
   }, [activeOrder?.id]);
 
   // ── Navegación ────────────────────────────────────────────────
-  const goToCarta    = () => navigation.navigate('Carta');
-  const goToPedidos  = () => navigation.navigate('Pedidos');
+  const goToCarta = () => navigation.navigate('Carta');
+  const goToPedidos = () => navigation.navigate('Pedidos');
   const goToReservas = () => navigation.navigate('Reservas');
-  const goToCuenta   = () => navigation.navigate('Cuenta');
+  const goToCuenta = () => navigation.navigate('Cuenta');
 
   const handleCartaCategory = (catId: string) => {
     setSelectedCategory(catId);
@@ -318,7 +341,7 @@ export default function HomeScreen() {
 
   // ── MesaCard handlers ─────────────────────────────────────────
   const handleCallWaiter = () => {
-    try { Haptics.selectionAsync(); } catch {}
+    try { Haptics.selectionAsync(); } catch { }
     setHomeToast('Se notificó al personal. En breve se acercan.');
   };
 
@@ -352,9 +375,9 @@ export default function HomeScreen() {
   ) => {
     useCartStore.getState().addToCart({
       productId: product.id,
-      name:      product.name,
-      price:     product.dynamicPrice ?? product.price,
-      image:     product.image,
+      name: product.name,
+      price: product.dynamicPrice ?? product.price,
+      image: product.image,
       notes,
       quantity,
     });
@@ -370,17 +393,17 @@ export default function HomeScreen() {
 
   const chipMeta = hasTable
     ? {
-        ...SERVICE_MODE_META.table,
-        label:  `Mesa #${tableNumber}${zoneLabel ? ` · ${zoneLabel}` : ''}`,
-        border: NocturneColors.emberBorder,
-      }
+      ...SERVICE_MODE_META.table,
+      label: `Mesa #${tableNumber}${zoneLabel ? ` · ${zoneLabel}` : ''}`,
+      border: NocturneColors.emberBorder,
+    }
     : serviceMode === 'bar'
-    ? { ...SERVICE_MODE_META.bar, border: NocturneColors.infoMuted }
-    : {
+      ? { ...SERVICE_MODE_META.bar, border: NocturneColors.infoMuted }
+      : {
         ...SERVICE_MODE_META.table,
-        label:  'Sin mesa',
-        color:  Colors.onSurfaceVariant,
-        bg:     Colors.surfaceContainerHighest,
+        label: 'Sin mesa',
+        color: Colors.onSurfaceVariant,
+        bg: Colors.surfaceContainerHighest,
         border: Colors.outlineVariant,
       };
 
@@ -431,7 +454,7 @@ export default function HomeScreen() {
           <TouchableOpacity
             style={[styles.sessionChip, { backgroundColor: chipMeta.bg, borderColor: chipMeta.border }]}
             onPress={() => {
-              try { Haptics.selectionAsync(); } catch {}
+              try { Haptics.selectionAsync(); } catch { }
               setShowFulfillment(true);
             }}
             activeOpacity={0.8}
@@ -500,7 +523,7 @@ export default function HomeScreen() {
               mesaLabel={hasTable ? chipMeta.label : undefined}
               onCTAPress={goToCarta}
               animStyle={{
-                opacity:   anim.greeting.o,
+                opacity: anim.greeting.o,
                 transform: [{ translateY: anim.greeting.y }],
               }}
               style={styles.heroBleed}
@@ -525,18 +548,18 @@ export default function HomeScreen() {
             {/* ── 2. PROMOS — HeroCarousel ──────────────────── */}
             <Animated.View
               style={{
-                opacity:   anim.promo.o,
+                opacity: anim.promo.o,
                 transform: [{ translateY: anim.promo.y }],
               }}
             >
               <HeroCarousel
                 slides={promos.map((p) => ({
-                  id:         p.id,
-                  title:      p.name,
-                  subtitle:   p.description,
-                  benefit:    promoBenefit(p),
+                  id: p.id,
+                  title: p.name,
+                  subtitle: p.description,
+                  benefit: promoBenefit(p),
                   validUntil: promoValidUntil(p),
-                  onPress:    goToCarta,
+                  onPress: goToCarta,
                 }))}
               />
             </Animated.View>
@@ -544,22 +567,22 @@ export default function HomeScreen() {
             {/* ── 3. QUICK ACCESS TILES ─────────────────────── */}
             <Animated.View
               style={{
-                opacity:   anim.quick.o,
+                opacity: anim.quick.o,
                 transform: [{ scale: anim.quick.s }],
               }}
             >
               <QuickAccessTiles
                 onCartaPress={goToCarta}
-                onRuletaPress={() => setShowRoulette(true)}
+                onReservasPress={goToReservas}
               />
             </Animated.View>
 
             {/* ── 4. PEDIDO ACTIVO + MESA ───────────────────── */}
             <Animated.View
               style={{
-                opacity:   anim.mesa.o,
+                opacity: anim.mesa.o,
                 transform: [{ translateY: anim.mesa.y }],
-                gap:       Spacing.sm,
+                gap: Spacing.sm,
               }}
             >
               {activeOrder && (
@@ -611,7 +634,7 @@ export default function HomeScreen() {
                     return (
                       <Animated.View
                         style={{
-                          width:   sommelierCardWidth,
+                          width: sommelierCardWidth,
                           opacity: s.o,
                           transform: [{ translateY: s.y }],
                         }}
@@ -661,11 +684,11 @@ export default function HomeScreen() {
                         onAdd={(p) =>
                           useCartStore.getState().addToCart({
                             productId: p.id,
-                            name:      p.name,
-                            price:     p.dynamicPrice ?? p.price,
-                            image:     p.image,
-                            notes:     '',
-                            quantity:  1,
+                            name: p.name,
+                            price: p.dynamicPrice ?? p.price,
+                            image: p.image,
+                            notes: '',
+                            quantity: 1,
                           })
                         }
                         onRemove={(p) => {
@@ -681,7 +704,7 @@ export default function HomeScreen() {
               </View>
             )}
 
-            {/* ── 7. RULETA CTA — ampliada ─────────────────────── */}
+            {/* ── 7. RULETA CTA — medallón elegante ───────────────── */}
             <AnimatedTouchable
               style={[styles.rouletteCard, ruletaPress.animatedStyle]}
               onPress={() => setShowRoulette(true)}
@@ -693,18 +716,21 @@ export default function HomeScreen() {
             >
               <View style={styles.roulettLeft}>
                 <View style={styles.rouletteIconWrap}>
-                  {idleWheelDrinks.length > 0 ? (
-                    <MobileWheel
-                      drinks={idleWheelDrinks}
-                      spinAnim={idleSpin}
-                      size={64}
-                    />
-                  ) : (
-                    <Sparkles size={32} color={Colors.primary} />
-                  )}
+                  <LinearGradient
+                    colors={['rgba(255, 122, 61, 0.25)', 'rgba(158, 45, 72, 0.22)']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={StyleSheet.absoluteFill}
+                  />
+                  <Sparkles size={26} color={NocturneColors.vipGold} />
                 </View>
                 <View style={styles.roulettTextCol}>
-                  <Text style={styles.rouletteTitle}>Ruleta Nebula</Text>
+                  <View style={styles.rouletteTitleRow}>
+                    <Text style={styles.rouletteTitle}>Ruleta Nebula</Text>
+                    <View style={styles.roulettePill}>
+                      <Text style={styles.roulettePillText}>GIRÁ Y GANÁ</Text>
+                    </View>
+                  </View>
                   <Text style={styles.rouletteSub}>
                     Girá y dejá que la noche elija por vos
                   </Text>
@@ -764,90 +790,90 @@ const styles = StyleSheet.create({
 
   // ── Aviso de error de carga ───────────────────────────────────
   loadErrorBanner: {
-    flexDirection:   'row',
-    alignItems:      'center',
-    gap:             Spacing.smMd,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.smMd,
     backgroundColor: NocturneColors.warningMuted,
-    borderWidth:     1,
-    borderColor:     NocturneColors.warningBorder,
-    borderRadius:    Radius.lg,
-    padding:         Spacing.smMd,
+    borderWidth: 1,
+    borderColor: NocturneColors.warningBorder,
+    borderRadius: Radius.lg,
+    padding: Spacing.smMd,
   },
   loadErrorText: {
     ...Typography.bodySm,
     color: Colors.onSurfaceVariant,
-    flex:  1,
+    flex: 1,
   },
 
   // ── Top bar ────────────────────────────────────────────────────
   topBar: {
-    flexDirection:     'row',
-    alignItems:        'center',
-    justifyContent:    'space-between',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: Spacing.gutter,
-    paddingVertical:   Spacing.smMd,
-    backgroundColor:   NocturneColors.surfaceElevated,
+    paddingVertical: Spacing.smMd,
+    backgroundColor: NocturneColors.surfaceElevated,
     borderBottomWidth: 1,
     borderBottomColor: NocturneColors.borderSubtle,
   },
   topLeft: {
-    flex:          1,
+    flex: 1,
     flexDirection: 'row',
-    alignItems:    'center',
-    gap:           Spacing.sm,
-    marginRight:   Spacing.sm,
+    alignItems: 'center',
+    gap: Spacing.sm,
+    marginRight: Spacing.sm,
   },
   brandDot: {
-    width:           28,
-    height:          28,
-    borderRadius:    Radius.full,
+    width: 28,
+    height: 28,
+    borderRadius: Radius.full,
     backgroundColor: NocturneColors.emberMuted,
-    justifyContent:  'center',
-    alignItems:      'center',
-    borderWidth:     1,
-    borderColor:     NocturneColors.emberBorder,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: NocturneColors.emberBorder,
   },
   brandName: {
     ...Typography.headlineSm,
-    color:         Colors.primary,
+    color: Colors.primary,
     letterSpacing: 1,
   },
   sessionChip: {
-    flexShrink:        1,
-    flexDirection:     'row',
-    alignItems:        'center',
-    gap:               5,
-    borderRadius:      Radius.full,
+    flexShrink: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: Radius.full,
     paddingHorizontal: 8,
-    paddingVertical:   4,
-    borderWidth:       1,
+    paddingVertical: 4,
+    borderWidth: 1,
   },
   sessionChipText: {
     ...Typography.labelSm,
     textTransform: 'none' as const,
-    flexShrink:    1,
+    flexShrink: 1,
   },
   pulsingDot: {
-    width:           8,
-    height:          8,
-    borderRadius:    4,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: Colors.success,
   },
   avatarBtn: {
-    width:           36,
-    height:          36,
-    borderRadius:    Radius.full,
-    overflow:        'hidden',
-    borderWidth:     2,
-    borderColor:     NocturneColors.emberBorder,
+    width: 36,
+    height: 36,
+    borderRadius: Radius.full,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: NocturneColors.emberBorder,
     backgroundColor: Colors.surfaceContainerHigh,
   },
   avatarImg: { width: '100%', height: '100%' },
   avatarInitials: {
-    width:           '100%',
-    height:          '100%',
-    justifyContent:  'center',
-    alignItems:      'center',
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
     backgroundColor: Colors.primaryContainer,
   },
   avatarInitialsText: {
@@ -858,62 +884,81 @@ const styles = StyleSheet.create({
   // ── Scroll ─────────────────────────────────────────────────────
   scroll: {
     paddingHorizontal: Spacing.gutter,
-    paddingTop:        0,
-    gap:               Spacing.md,
+    paddingTop: 0,
+    gap: Spacing.md,
   },
 
   // ── Hero: sangrando el gutter del scroll ──────────────────────
   heroBleed: {
     marginHorizontal: -Spacing.gutter,
-    marginTop:        0,
+    marginTop: 0,
   },
 
   // ── Sections ───────────────────────────────────────────────────
   section: { gap: Spacing.sm },
   sectionHeaderRow: {
-    flexDirection:  'row',
-    alignItems:     'flex-start',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
   },
   sectionTitle: { ...Typography.headlineSm, color: Colors.onSurface },
-  sectionSub:   { ...Typography.bodySm, color: Colors.onSurfaceVariant },
+  sectionSub: { ...Typography.bodySm, color: Colors.onSurfaceVariant },
   seeAllBtn: { paddingTop: 2 },
   seeAllText: { ...Typography.labelMd, color: Colors.primary },
-  sommelierCarousel:        { marginHorizontal: -Spacing.gutter },
+  sommelierCarousel: { marginHorizontal: -Spacing.gutter },
   sommelierCarouselContent: { paddingHorizontal: Spacing.gutter, gap: Spacing.gridGap },
 
   // ── Ruleta CTA (ampliada) ──────────────────────────────────────
   rouletteCard: {
-    flexDirection:   'row',
-    alignItems:      'center',
-    justifyContent:  'space-between',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
     backgroundColor: Colors.surfaceContainerHigh,
-    borderRadius:    Radius.xl,
-    padding:         Spacing.lg,
-    borderWidth:     1.5,
-    borderColor:     Colors.primary,
+    borderRadius: Radius.xl,
+    padding: Spacing.lg,
+    borderWidth: 1.5,
+    borderColor: Colors.primary,
     ...(Elevation.card as object),
   },
   roulettLeft: {
     flexDirection: 'row',
-    alignItems:    'center',
-    gap:           Spacing.smMd,
-    flex:          1,
+    alignItems: 'center',
+    gap: Spacing.smMd,
+    flex: 1,
   },
   roulettTextCol: {
     flex: 1,
-    gap:  2,
+    gap: 2,
   },
   rouletteIconWrap: {
-    width:           72,
-    height:          72,
-    borderRadius:    Radius.full,
-    backgroundColor: NocturneColors.emberMuted,
+    width:           54,
+    height:          54,
+    borderRadius:    27,
+    overflow:        'hidden',
     justifyContent:  'center',
     alignItems:      'center',
     borderWidth:     1,
-    borderColor:     NocturneColors.emberBorder,
+    borderColor:     'rgba(232, 197, 116, 0.45)',
+  },
+  rouletteTitleRow: {
+    flexDirection: 'row',
+    alignItems:    'center',
+    gap:           8,
+  },
+  roulettePill: {
+    backgroundColor:   'rgba(255, 122, 61, 0.16)',
+    borderWidth:       1,
+    borderColor:       'rgba(255, 122, 61, 0.40)',
+    borderRadius:      Radius.full,
+    paddingHorizontal: 7,
+    paddingVertical:   2,
+  },
+  roulettePillText: {
+    fontSize:      9,
+    fontWeight:    '700',
+    color:         Colors.primary,
+    letterSpacing: 0.6,
   },
   rouletteTitle: { ...Typography.headlineLg, color: Colors.onSurface },
-  rouletteSub:   { ...Typography.bodyMd, color: Colors.onSurfaceVariant },
+  rouletteSub: { ...Typography.bodyMd, color: Colors.onSurfaceVariant },
 });

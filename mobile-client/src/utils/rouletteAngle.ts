@@ -24,33 +24,23 @@ export function calculateTargetAngle(
   winnerId:   string,
   currentDeg: number,
 ): number {
-  const total = drinks.reduce((s, d) => s + (d.probability ?? 1), 0) || 1;
+  const count = drinks.length;
+  if (count === 0) return currentDeg + 6 * 360;
 
-  let cursor        = 0;
-  let centerOfSlice = 0;
-  let found         = false;
+  const idx = drinks.findIndex((d) => d._id === winnerId);
+  const winnerIndex = idx >= 0 ? idx : 0;
 
-  for (const d of drinks) {
-    const sweep = ((d.probability ?? 1) / total) * 360;
-    if (d._id === winnerId) {
-      centerOfSlice = cursor + sweep / 2;
-      found = true;
-      break;
-    }
-    cursor += sweep;
-  }
+  const sweep = 360 / count;
+  // En MobileWheel el segmento 0 empieza en -90° (debajo del pointer superior).
+  // El centro del segmento ganador está desplazado `(winnerIndex + 0.5) * sweep` grados.
+  const centerOffset = (winnerIndex + 0.5) * sweep;
 
-  // Fallback al centro del primer drink si no se encuentra el ID
-  if (!found && drinks.length > 0) {
-    const sweep = ((drinks[0].probability ?? 1) / total) * 360;
-    centerOfSlice = sweep / 2;
-  }
+  // Ángulo módulo 360 necesario para alinear el centro del ganador con el pointer (-90° / 270°)
+  const desiredMod = (360 - (centerOffset % 360)) % 360;
+  const currentMod = ((currentDeg % 360) + 360) % 360;
+  const deltaMod   = (desiredMod - currentMod + 360) % 360;
 
-  // 270° = posición del pointer en coordenadas SVG (top, igual que desktop ADR-005)
-  const baseOffset = (270 - centerOfSlice + 360) % 360;
-
-  // 6–8 vueltas en mobile (desktop usa 8–12)
+  // 6–8 vueltas completas desde el ángulo actual + delta exacto
   const laps = 6 + Math.floor(Math.random() * 3);
-
-  return currentDeg + laps * 360 + baseOffset;
+  return currentDeg + laps * 360 + deltaMod;
 }

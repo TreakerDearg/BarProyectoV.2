@@ -32,7 +32,8 @@ export function CategoryPills({
   onSelectCategory,
 }: CategoryPillsProps) {
   const { width }   = useWindowDimensions();
-  const scrollRef   = useRef<ScrollView>(null);
+  // @ts-ignore — RN 0.88 ScrollView ref type
+  const scrollRef   = useRef<any>(null);
   const pillLayouts = useRef<Record<string, { x: number; w: number }>>({});
 
   // Auto-centrado de la pill activa (taps y scroll-spy)
