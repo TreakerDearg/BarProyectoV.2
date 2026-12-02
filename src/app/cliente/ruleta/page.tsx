@@ -1,23 +1,6 @@
 "use client";
 
-// ─────────────────────────────────────────────────────────────────
-// RulettePage — página principal de la Ruleta del cliente
-//
-// Layout global (Navbar + Footer) lo provee ClienteShell.
-// Esta página solo orquesta la experiencia de la ruleta.
-//
-// Arquitectura:
-//   RulettePage (composición)
-//     → useRoulette (estado + lógica + llamadas a API)
-//       → RouletteHero   (introducción compacta)
-//       → RouletteWheel  (rueda premium + animación determinística)
-//       → RouletteStatus (feedback contextual por fase)
-//       → RouletteSpinButton (CTA principal)
-//       → RouletteResultModal (resultado: bottom-sheet mobile / modal desktop)
-//       → RouletteEmptyState (sin tragos configurados)
-//       → RouletteErrorState (error de red)
-// ─────────────────────────────────────────────────────────────────
-
+import { Sparkles, History, Award } from "lucide-react";
 import { useRoulette } from "@/hooks/useRoulette";
 import { RouletteHero } from "@/components/cliente/roulette/RouletteHero";
 import { RouletteWheel } from "@/components/cliente/roulette/RouletteWheel";
@@ -28,9 +11,19 @@ import { RouletteEmptyState } from "@/components/cliente/roulette/RouletteEmptyS
 import { RouletteErrorState } from "@/components/cliente/roulette/RouletteErrorState";
 import styles from "./Ruleta.module.css";
 
-// ─────────────────────────────────────────────────────────────────
-// Skeleton de carga — mientras se obtienen los tragos
-// ─────────────────────────────────────────────────────────────────
+const RARITY_LABELS: Record<string, string> = {
+  COMMON: "Clásico",
+  RARE: "Raro",
+  EPIC: "Épico",
+  LEGENDARY: "Legendario",
+};
+
+const RARITY_STYLE: Record<string, string> = {
+  COMMON: styles.rarityCOMMON,
+  RARE: styles.rarityRARE,
+  EPIC: styles.rarityEPIC,
+  LEGENDARY: styles.rarityLEGENDARY,
+};
 
 function RuletteLoadingSkeleton() {
   return (
@@ -43,16 +36,12 @@ function RuletteLoadingSkeleton() {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────
-// Página principal
-// ─────────────────────────────────────────────────────────────────
-
 export default function RulettePage() {
   const {
     phase,
     drinks,
     result,
-    error: _error,
+    history,
     isAddingToCart,
     spin,
     onAnimationComplete,
@@ -62,7 +51,6 @@ export default function RulettePage() {
     dismissResult,
   } = useRoulette();
 
-  // ── Carga inicial ────────────────────────────────────────────
   if (phase === "loading") {
     return (
       <main className={styles.page}>
@@ -71,7 +59,6 @@ export default function RulettePage() {
     );
   }
 
-  // ── Sin tragos configurados ──────────────────────────────────
   if (phase === "empty") {
     return (
       <main className={styles.page}>
@@ -80,7 +67,6 @@ export default function RulettePage() {
     );
   }
 
-  // ── Error de carga ───────────────────────────────────────────
   if (phase === "error" && drinks.length === 0) {
     return (
       <main className={styles.page}>
@@ -89,48 +75,125 @@ export default function RulettePage() {
     );
   }
 
-  // ── Experiencia principal ────────────────────────────────────
   const isModalOpen = phase === "result";
   const isSpinDisabled = phase === "spinning" || phase === "revealing";
 
   return (
     <main className={styles.page}>
-      {/* Fondo decorativo con gradiente radial sutil */}
-      <div className={styles.pageBackground} aria-hidden="true" />
+      <div className={styles.splitContainer}>
+        {/* Columna Izquierda: Escenario de la Rueda */}
+        <section className={styles.wheelColumn}>
+          <RouletteHero totalDrinks={drinks.length} />
 
-      <div className={styles.experience}>
-        {/* ── Hero — introducción concisa ──────────────────────*/}
-        <RouletteHero totalDrinks={drinks.length} />
+          <div className={styles.wheelSection}>
+            <RouletteWheel
+              drinks={drinks}
+              phase={phase}
+              targetAngle={result?.targetAngle ?? null}
+              onAnimationComplete={onAnimationComplete}
+            />
+          </div>
 
-        {/* ── Rueda — elemento protagonista ───────────────────*/}
-        <div className={styles.wheelSection}>
-          <RouletteWheel
-            drinks={drinks}
-            phase={phase}
-            targetAngle={result?.targetAngle ?? null}
-            onAnimationComplete={onAnimationComplete}
-          />
-        </div>
+          <div className={styles.controls}>
+            <RouletteStatus
+              phase={phase}
+              winnerName={result?.drink?.name}
+              winnerRarity={result?.drink?.rarity}
+            />
+            <RouletteSpinButton
+              phase={phase}
+              onSpin={spin}
+            />
+          </div>
+        </section>
 
-        {/* ── Status + CTA ─────────────────────────────────────*/}
-        <div className={styles.controls}>
-          <RouletteStatus
-            phase={phase}
-            winnerName={result?.drink?.name}
-            winnerRarity={result?.drink?.rarity}
-          />
+        {/* Columna Derecha: Premios Disponibles e Historial */}
+        <aside className={styles.infoColumn}>
+          {/* Premios en esta ruleta */}
+          <div className={styles.panelCard}>
+            <div className={styles.panelHeader}>
+              <div className={styles.panelTitleWrap}>
+                <div className={styles.panelIcon}>
+                  <Award size={17} />
+                </div>
+                <div>
+                  <h2 className={styles.panelTitle}>Premios de esta Noche</h2>
+                  <span className={styles.panelSub}>
+                    {drinks.length} tragos activos en juego
+                  </span>
+                </div>
+              </div>
+              <Sparkles size={16} className="text-[#F0B429]" />
+            </div>
 
-          <RouletteSpinButton
-            phase={phase}
-            onSpin={isSpinDisabled ? () => {} : spin}
-          />
-        </div>
+            <div className={styles.drinksList}>
+              {drinks.map((drink) => {
+                const rarity = (drink.rarity ?? "COMMON").toUpperCase();
+                return (
+                  <div key={drink._id} className={styles.drinkRow}>
+                    <div className={styles.drinkRowLeft}>
+                      <span className={styles.drinkName}>{drink.name}</span>
+                      {drink.category && (
+                        <span className={styles.drinkCat}>{drink.category}</span>
+                      )}
+                    </div>
+                    <div className={styles.drinkRowRight}>
+                      {typeof drink.probability === "number" && (
+                        <span className={styles.probTag}>
+                          {drink.probability.toFixed(0)}%
+                        </span>
+                      )}
+                      <span className={`${styles.rarityPill} ${RARITY_STYLE[rarity] ?? styles.rarityCOMMON}`}>
+                        {RARITY_LABELS[rarity] ?? rarity}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Historial de tiradas de la sesión */}
+          <div className={styles.panelCard}>
+            <div className={styles.panelHeader}>
+              <div className={styles.panelTitleWrap}>
+                <div className={styles.panelIcon}>
+                  <History size={17} />
+                </div>
+                <div>
+                  <h2 className={styles.panelTitle}>Tus Últimas Tiradas</h2>
+                  <span className={styles.panelSub}>
+                    {history.length === 0
+                      ? "Girá para registrar tu primer trago"
+                      : `${history.length} ${history.length === 1 ? "giro" : "giros"} en esta sesión`}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {history.length > 0 && (
+              <div className={styles.historyList}>
+                {history.map((item) => {
+                  const rarity = (item.rarity ?? "COMMON").toUpperCase();
+                  return (
+                    <div key={item.id} className={styles.historyItem}>
+                      <span className={styles.historyName}>{item.name}</span>
+                      <span className={`${styles.rarityPill} ${RARITY_STYLE[rarity] ?? styles.rarityCOMMON}`}>
+                        {RARITY_LABELS[rarity] ?? rarity}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </aside>
       </div>
 
-      {/* ── Modal de resultado (portal a body implícito via position:fixed) ─*/}
+      {/* Modal de celebración */}
       <RouletteResultModal
-        isOpen={isModalOpen}
         result={result?.drink ?? null}
+        isOpen={isModalOpen}
         isAdding={isAddingToCart}
         onAddToCart={addToCart}
         onSpinAgain={spinAgain}

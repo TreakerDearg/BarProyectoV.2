@@ -26,10 +26,18 @@ export interface SpinResult {
   targetAngle: number; // ángulo en grados al que debe parar la rueda
 }
 
+export interface RouletteHistoryItem {
+  id: string;
+  name: string;
+  rarity: string;
+  timestamp: number;
+}
+
 export interface RouletteState {
   phase: RoulettePhase;
   drinks: RouletteDrinkRow[];
   result: SpinResult | null;
+  history: RouletteHistoryItem[];
   error: string | null;
   isAddingToCart: boolean;
 }
@@ -39,52 +47,25 @@ export interface RouletteState {
 // ─────────────────────────────────────────────────────────────────
 
 /**
- * Calcula el ángulo de destino para que el puntero (arriba, -90°)
- * apunte al centro del segmento ganador.
- *
- * La rueda usa conic-gradient(from -90deg), por lo tanto el segmento
- * del primer item empieza en -90° (top). El puntero está en la parte
- * superior de la rueda (posición 0°).
- *
- * Para que el puntero quede sobre el segmento winner, debemos rotar
- * la rueda de forma que el centro de ese segmento quede en la posición
- * del puntero (top = 0° real = 270° del conic).
- *
- * Fórmula:
- *   startAngle = suma de los slices anteriores (en grados desde -90°)
- *   sliceAngle = slice del segmento winner
- *   centerOfSlice = startAngle + sliceAngle / 2
- *
- * La rueda must rotate by:
- *   baseOffset = 270 - centerOfSlice  (para llevar el centro al top)
- *   totalRotation = N * 360 + baseOffset  (N vueltas + ajuste final)
- *   donde N >= 5 para que la animación se vea como "girando de verdad"
+ * Calcula el ángulo módulo 360 (0-359) necesario para que el centro
+ * del segmento ganador (en rueda SVG uniforme empezando en -90°)
+ * quede exactamente bajo el puntero superior.
  */
 export function calculateTargetAngle(
   drinks: RouletteDrinkRow[],
   winnerDrink: RouletteDrinkRow
 ): number {
-  const total = drinks.reduce((s, d) => s + (d.probability ?? 0), 0) || 1;
-  let accumulated = 0;
+  const count = drinks.length;
+  if (count === 0) return 6 * 360;
 
-  for (const drink of drinks) {
-    const pct = ((drink.probability ?? 0) / total) * 100;
-    const sliceDeg = (pct / 100) * 360;
+  const idx = drinks.findIndex((d) => d._id === winnerDrink._id);
+  const winnerIndex = idx >= 0 ? idx : 0;
+  const sweep = 360 / count;
+  const centerOffset = (winnerIndex + 0.5) * sweep;
 
-    if (drink._id === winnerDrink._id) {
-      const centerOfSlice = accumulated + sliceDeg / 2;
-      // 270 grados: la posición top en el conic-gradient (from -90deg)
-      const baseOffset = (270 - centerOfSlice + 360) % 360;
-      // Siempre al menos 5 vueltas completas para que se vea dramático
-      const fullRotations = 5 + Math.floor(Math.random() * 3); // 5-7 vueltas
-      return fullRotations * 360 + baseOffset;
-    }
-
-    accumulated += sliceDeg;
-  }
-
-  // Fallback: solo vueltas sin segmento específico
-  return 6 * 360;
+  const desiredMod = (360 - (centerOffset % 360)) % 360;
+  const fullRotations = 5 + Math.floor(Math.random() * 3); // 5-7 vueltas
+  return fullRotations * 360 + desiredMod;
 }
 
 // ─────────────────────────────────────────────────────────────────
@@ -96,6 +77,7 @@ export function useRoulette() {
     phase: "loading",
     drinks: [],
     result: null,
+    history: [],
     error: null,
     isAddingToCart: false,
   });
@@ -177,12 +159,25 @@ export function useRoulette() {
     }
   }, []);
 
-  // ── Cuando la animación termina → mostrar resultado ─────────────
+  // ── Cuando la animación termina → breve pausa celebrando y abrir modal ──
   const onAnimationComplete = useCallback(() => {
-    setState((s) => {
-      if (s.phase !== "revealing") return s;
-      return { ...s, phase: "result" };
-    });
+    setTimeout(() => {
+      setState((s) => {
+        if (s.phase !== "revealing") return s;
+        const nextHistory = s.result?.drink
+          ? [
+              {
+                id: `${s.result.drink._id}-${Date.now()}`,
+                name: s.result.drink.name,
+                rarity: s.result.drink.rarity ?? "COMMON",
+                timestamp: Date.now(),
+              },
+              ...s.history,
+            ].slice(0, 6)
+          : s.history;
+        return { ...s, phase: "result", history: nextHistory };
+      });
+    }, 650);
   }, []);
 
   // ── Agregar al carrito ──────────────────────────────────────────
@@ -196,14 +191,14 @@ export function useRoulette() {
       const store = getStore.getState();
       const drink = state.result?.drink;
 
-      if (drink?.product) {
-        const price =
-          (drink.product.dynamicPrice ?? drink.product.price) ?? 0;
+      if (drink) {
+        const prod = drink.product;
+        const price = prod ? (prod.dynamicPrice ?? prod.price ?? 0) : 0;
         store.addToCart({
-          productId: drink.product._id,
-          name: drink.product.name,
+          productId: prod?._id ?? drink._id,
+          name: prod?.name ?? drink.name,
           quantity: 1,
-          notes: "",
+          notes: `Ruleta Nebula (${drink.rarity ?? "COMMON"})`,
           price,
         });
       }

@@ -25,30 +25,95 @@ interface UseFavoritesReturn {
  * La normalización se hace en getMyFavorites() dentro de bartender.ts.
  * Aquí solo asumimos que todos los objetos tienen `id: string` válido.
  */
+// Caché de módulo compartida para evitar N peticiones simultáneas (1 por ProductCard)
+let cachedToken: string | null = null;
+let cachedFavoritesList: ProductPublicDTO[] | null = null;
+let cachedPromise: Promise<ProductPublicDTO[]> | null = null;
+let authRejectedForToken = false;
+const listeners = new Set<(list: ProductPublicDTO[]) => void>();
+
+function broadcastFavorites(list: ProductPublicDTO[]) {
+  cachedFavoritesList = list;
+  listeners.forEach((fn) => fn(list));
+}
+
 export function useFavorites(): UseFavoritesReturn {
   const user  = useClienteStore((s) => s.user);
   const token = useClienteStore((s) => s.token);
 
-  const [favorites, setFavorites] = useState<ProductPublicDTO[]>([]);
-  const [loading,   setLoading]   = useState(false);
+  const [favorites, setFavorites] = useState<ProductPublicDTO[]>(
+    () => (token && cachedToken === token && cachedFavoritesList ? cachedFavoritesList : [])
+  );
+  const [loading, setLoading] = useState(false);
 
   const isAuthenticated = !!token && !!user;
 
-  // ── Cargar favoritos cuando hay sesión activa ─────────────────
   useEffect(() => {
-    if (!isAuthenticated) {
+    listeners.add(setFavorites);
+    return () => {
+      listeners.delete(setFavorites);
+    };
+  }, []);
+
+  // ── Cargar favoritos una única vez por token activo ───────────
+  useEffect(() => {
+    if (!isAuthenticated || !token) {
+      cachedToken = null;
+      cachedFavoritesList = null;
+      cachedPromise = null;
+      authRejectedForToken = false;
       setFavorites([]);
       return;
     }
+
+    if (cachedToken !== token) {
+      cachedToken = token;
+      cachedFavoritesList = null;
+      cachedPromise = null;
+      authRejectedForToken = false;
+    }
+
+    if (authRejectedForToken) {
+      setFavorites([]);
+      return;
+    }
+
+    if (cachedFavoritesList !== null) {
+      setFavorites(cachedFavoritesList);
+      return;
+    }
+
+    let active = true;
     setLoading(true);
-    getMyFavorites()
-      .then((data) => {
-        // Filtrar entradas sin id válido (guardia defensiva)
-        setFavorites(data.filter((f) => !!f?.id));
-      })
-      .catch(() => setFavorites([]))
-      .finally(() => setLoading(false));
-  }, [isAuthenticated]);
+
+    if (!cachedPromise) {
+      cachedPromise = getMyFavorites()
+        .then((data) => {
+          const clean = Array.isArray(data) ? data.filter((f) => !!f?.id) : [];
+          broadcastFavorites(clean);
+          return clean;
+        })
+        .catch(() => {
+          authRejectedForToken = true;
+          broadcastFavorites([]);
+          return [];
+        })
+        .finally(() => {
+          cachedPromise = null;
+        });
+    }
+
+    cachedPromise.then((list) => {
+      if (active) {
+        setFavorites(list);
+        setLoading(false);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, token]);
 
   // Memoizar el Set para evitar recalcular en cada render
   const favoriteIds = useMemo(

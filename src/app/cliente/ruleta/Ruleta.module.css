@@ -1,169 +1,262 @@
-/* ===================================================================
-   RulettePage — layout y composición
-   Mobile-first. La rueda es el protagonista.
-   =================================================================== */
-
-/* ── Página ──────────────────────────────────────────────────────*/
+/* ================================================================
+   RuletaPage — Casino Lounge Split 55 / 45
+   Paleta: #090C10 / #0F141C / #F0B429
+================================================================ */
 
 .page {
   position: relative;
-  min-height: calc(100vh - 64px); /* descontar el Navbar */
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 24px 16px 24px; /* el shell ya aplica padding-bottom para el dock */
-  overflow: hidden;
-}
-
-/* ── Fondo decorativo ────────────────────────────────────────────*/
-
-.pageBackground {
-  position: absolute;
-  inset: 0;
+  min-height: calc(100vh - 72px);
   background:
-    radial-gradient(
-      ellipse 60% 40% at 50% 0%,
-      rgba(212, 175, 55, 0.05) 0%,
-      transparent 70%
-    );
-  pointer-events: none;
-  z-index: 0;
+    radial-gradient(circle at 25% 25%, rgba(240, 180, 41, 0.08) 0%, transparent 55%),
+    radial-gradient(circle at 80% 75%, rgba(124, 34, 59, 0.08) 0%, transparent 50%),
+    #090C10;
+  padding: 2rem 1.25rem 4rem;
 }
 
-/* ── Experiencia — columna central ──────────────────────────────*/
+@media (min-width: 960px) {
+  .page {
+    padding: 2.75rem 2rem 4.5rem;
+  }
+}
 
-.experience {
-  position: relative;
-  z-index: 1;
+.splitContainer {
+  max-width: 1240px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2rem;
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .splitContainer {
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 2.75rem;
+    align-items: center;
+  }
+}
+
+/* ── Columna Izquierda: Escenario de la Rueda ─────────────────── */
+.wheelColumn {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 28px;
-  width: 100%;
-  max-width: 640px;
+  text-align: center;
+  gap: 1.25rem;
 }
-
-/* ── Sección de la rueda ─────────────────────────────────────────*/
 
 .wheelSection {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   width: 100%;
+  display: flex;
+  justify-content: center;
 }
-
-/* ── Controles (status + botón) ──────────────────────────────────*/
 
 .controls {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 0.75rem;
   width: 100%;
+  max-width: 340px;
 }
 
-/* ── Skeleton de carga ───────────────────────────────────────────*/
+/* ── Columna Derecha: Panel de Premios e Historial ────────────── */
+.infoColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
 
+.panelCard {
+  background: #0F141C;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 1.15rem;
+  padding: 1.25rem 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.35);
+}
+
+.panelHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.panelTitleWrap {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.panelIcon {
+  width: 32px;
+  height: 32px;
+  border-radius: 0.6rem;
+  background: rgba(240, 180, 41, 0.12);
+  border: 1px solid rgba(240, 180, 41, 0.3);
+  color: #F0B429;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.panelTitle {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #F8FAFC;
+  margin: 0;
+}
+
+.panelSub {
+  font-size: 0.75rem;
+  color: #94A3B8;
+}
+
+.drinksList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-height: 330px;
+  overflow-y: auto;
+  padding-right: 0.25rem;
+}
+
+.drinkRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 0.75rem;
+  background: #131922;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.drinkRowLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.drinkName {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #F8FAFC;
+  text-transform: capitalize;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drinkCat {
+  font-size: 0.7rem;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.drinkRowRight {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+
+.probTag {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #94A3B8;
+}
+
+.rarityPill {
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 0.2rem 0.55rem;
+  border-radius: 9999px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.rarityCOMMON {
+  background: rgba(148, 163, 184, 0.12);
+  color: #CBD5E1;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.rarityRARE {
+  background: rgba(56, 189, 248, 0.12);
+  color: #38BDF8;
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.rarityEPIC {
+  background: rgba(244, 63, 94, 0.12);
+  color: #FB7185;
+  border: 1px solid rgba(244, 63, 94, 0.3);
+}
+
+.rarityLEGENDARY {
+  background: rgba(240, 180, 41, 0.16);
+  color: #F0B429;
+  border: 1px solid rgba(240, 180, 41, 0.45);
+}
+
+.historyList {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.historyItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.65rem;
+  background: rgba(255, 255, 255, 0.03);
+  font-size: 0.8rem;
+}
+
+.historyName {
+  color: #E2E8F0;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+/* ── Skeleton de carga ────────────────────────────────────────── */
 .loadingWrapper {
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 4rem 1.5rem;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
-  padding: 48px 24px;
+  gap: 1.5rem;
 }
 
 .skeletonWheel {
-  width: 280px;
-  height: 280px;
+  width: 320px;
+  height: 320px;
   border-radius: 50%;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.04) 0%,
-    rgba(255, 255, 255, 0.07) 50%,
-    rgba(255, 255, 255, 0.04) 100%
-  );
-  animation: shimmer 1.6s ease-in-out infinite;
+  background: #131922;
 }
 
 .skeletonLine {
-  width: 180px;
+  width: 240px;
   height: 20px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.05);
-  animation: shimmer 1.6s ease-in-out infinite 0.2s;
+  border-radius: 8px;
+  background: #131922;
 }
 
 .skeletonButton {
   width: 200px;
-  height: 54px;
+  height: 48px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.05);
-  animation: shimmer 1.6s ease-in-out infinite 0.4s;
-}
-
-@keyframes shimmer {
-  0%, 100% { opacity: 0.5; }
-  50%       { opacity: 1; }
-}
-
-/* ── Responsive — tablet ─────────────────────────────────────────*/
-
-@media (min-width: 768px) {
-  .page {
-    padding: 40px 24px 48px;
-    min-height: calc(100vh - 72px);
-  }
-
-  .experience {
-    gap: 36px;
-  }
-
-  .skeletonWheel {
-    width: 360px;
-    height: 360px;
-  }
-}
-
-/* ── Responsive — desktop ────────────────────────────────────────*/
-
-@media (min-width: 1024px) {
-  .page {
-    padding: 48px 32px 64px;
-  }
-
-  .experience {
-    gap: 40px;
-    max-width: 720px;
-  }
-
-  .skeletonWheel {
-    width: 440px;
-    height: 440px;
-  }
-}
-
-/* ── Reduced motion ──────────────────────────────────────────────*/
-
-@media (prefers-reduced-motion: reduce) {
-  .skeletonWheel,
-  .skeletonLine,
-  .skeletonButton {
-    animation: none;
-    opacity: 0.6;
-  }
-}
-
-/* ── Accessibility ───────────────────────────────────────────────*/
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border-width: 0;
+  background: #131922;
 }

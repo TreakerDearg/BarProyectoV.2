@@ -158,15 +158,36 @@ export const createOrder = async (req, res, next) => {
     const { items, table, sessionId, notes = "", priority = "normal" } = req.body;
 
     /* ─── Validaciones básicas ─── */
-    if (!table)         return badRequest(res, "La mesa es requerida");
-    if (!sessionId)     return badRequest(res, "El sessionId es requerido");
-    if (!items?.length) return badRequest(res, "Debes agregar al menos un producto o menú");
+    if (!items?.length) {
+      if (session.inTransaction()) await session.abortTransaction();
+      return badRequest(res, "Debes agregar al menos un producto o menú");
+    }
 
-    /* ─── Validar mesa ─── */
-    const tableValidation = await validateActiveTableSession(table, sessionId, session);
-    if (tableValidation.error) {
-      if (tableValidation.code === "notFound") return notFound(res, tableValidation.error);
-      return badRequest(res, tableValidation.error);
+    let resolvedTable = table;
+    let resolvedSessionId = sessionId;
+
+    /* ─── Soporte Retiro en Barra (sin mesa asignada) ─── */
+    if (!resolvedTable) {
+      const barTable = await Table.findOne({ location: "bar" }).session(session)
+        || await Table.findOne().session(session);
+      if (!barTable) {
+        if (session.inTransaction()) await session.abortTransaction();
+        return badRequest(res, "No hay mesas ni barra configuradas en el sistema");
+      }
+      resolvedTable = barTable._id;
+      resolvedSessionId = resolvedSessionId || `bar-${Date.now()}`;
+    } else {
+      if (!resolvedSessionId) {
+        if (session.inTransaction()) await session.abortTransaction();
+        return badRequest(res, "El sessionId es requerido");
+      }
+      /* ─── Validar mesa ─── */
+      const tableValidation = await validateActiveTableSession(resolvedTable, resolvedSessionId, session);
+      if (tableValidation.error) {
+        if (session.inTransaction()) await session.abortTransaction();
+        if (tableValidation.code === "notFound") return notFound(res, tableValidation.error);
+        return badRequest(res, tableValidation.error);
+      }
     }
 
     /* ─── Separar productos y menús ─── */
@@ -247,8 +268,8 @@ export const createOrder = async (req, res, next) => {
 const [order] = await Order.create(
   [{
     items: orderItems,
-    table,
-    sessionId,
+    table: resolvedTable,
+    sessionId: resolvedSessionId,
     notes,
     priority,
     sessionStatus: "open",
@@ -269,15 +290,26 @@ const [order] = await Order.create(
         userName: userLog?.name || "Sistema",
         userRole: userLog?.role || "waiter",
         activityType: "order_created",
-        description: `Creó orden ${order._id} en mesa ${table}`,
+        description: `Creó orden ${order._id} en mesa ${resolvedTable}`,
         metadata: { itemsCount: orderItems.length, priority },
-        sessionId: sessionId,
+        sessionId: resolvedSessionId,
         orderId: order._id,
-        tableId: table,
+        tableId: resolvedTable,
       }], { session });
     }
 
+    // Actualizar la mesa ANTES del commit para mantener la transacción válida
+    const updatedTable = await Table.findById(resolvedTable).session(session);
+    if (updatedTable) {
+      await updatedTable.save({ session });
+    }
+
     await session.commitTransaction();
+
+    if (updatedTable) {
+      io.emit("table:update", updatedTable);
+      io.to(`table:${resolvedTable}`).emit("table:update", updatedTable);
+    }
 
     // Award points for placing an order (fire-and-forget, non-blocking)
     if (order.userId || req.user?.id) {
@@ -287,21 +319,18 @@ const [order] = await Order.create(
         .catch(err => console.warn('[points] order addPoints failed:', err.message));
     }
 
-    // Actualizar la mesa para reflejar la nueva orden
-    const updatedTable = await Table.findById(table).session(session);
-    if (updatedTable) {
-      await updatedTable.save({ session });
-      io.emit("table:update", updatedTable);
-      io.to(`table:${table}`).emit("table:update", updatedTable);
-    }
-
-    logger.info(`[Order] Nueva orden creada: ${order._id} → mesa ${table}`);
+    logger.info(`[Order] Nueva orden creada: ${order._id} → mesa ${resolvedTable}`);
     emitOrderCreate(order);
 
     return created(res, toOrderDTO(order), "Orden creada correctamente");
 
   } catch (error) {
-    await session.abortTransaction();
+    try {
+      if (session.inTransaction()) await session.abortTransaction();
+    } catch {}
+    if (error?.message === "Producto inválido" || error?.message === "Menú no encontrado") {
+      return badRequest(res, error.message);
+    }
     throw error;
   } finally {
     session.endSession();

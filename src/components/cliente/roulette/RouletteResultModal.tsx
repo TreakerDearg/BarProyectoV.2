@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { Sparkles, GlassWater } from "lucide-react";
 import type { RouletteDrinkRow } from "@/lib/types/api";
 import styles from "./RouletteResultModal.module.css";
 
@@ -266,11 +267,11 @@ export const RouletteResultModal = memo(function RouletteResultModal({
               transition={{ delay: 0.12 }}
             >
               <div className={styles.sparkleRow} aria-hidden="true">
-                <span className={styles.sparkle}>{rarityEmoji}</span>
+                <Sparkles size={15} className="text-[#F0B429]" />
                 <span className={`${styles.resultLabel} ${isHighRarity ? styles.resultLabelGold : ""}`}>
-                  Tu resultado
+                  {isHighRarity ? "¡Premio Especial Nebula!" : "¡Tu Trago de la Noche!"}
                 </span>
-                <span className={styles.sparkle}>{rarityEmoji}</span>
+                <Sparkles size={15} className="text-[#F0B429]" />
               </div>
             </motion.div>
 
@@ -281,14 +282,14 @@ export const RouletteResultModal = memo(function RouletteResultModal({
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: 0.18, type: "spring", stiffness: 200 }}
             >
-              {/* Imagen / placeholder */}
+              {/* Imagen / emblema elegante */}
               <div className={`${styles.imageWrapper} ${isHighRarity ? styles.imageWrapperGlow : ""}`}>
                 {productImage ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={productImage} alt={result.name} className={styles.image} />
                 ) : (
                   <div className={styles.imagePlaceholder} aria-hidden="true">
-                    <span className={styles.placeholderEmoji}>{rarityEmoji}</span>
+                    <GlassWater size={32} className="text-[#F0B429]" />
                   </div>
                 )}
               </div>
@@ -336,30 +337,28 @@ export const RouletteResultModal = memo(function RouletteResultModal({
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.34 }}
             >
-              {hasProduct && (
-                <button
-                  type="button"
-                  className={styles.primaryAction}
-                  onClick={onAddToCart}
-                  disabled={isAdding}
-                  aria-busy={isAdding}
-                >
-                  {isAdding ? (
-                    <>
-                      <span className={styles.actionSpinner} aria-hidden="true" />
-                      Agregando…
-                    </>
-                  ) : (
-                    <>
-                      <svg viewBox="0 0 24 24" fill="none" className={styles.actionIcon} aria-hidden="true">
-                        <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                        <path d="M3 6h18M16 10a4 4 0 01-8 0" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                      Pedir este trago
-                    </>
-                  )}
-                </button>
-              )}
+              <button
+                type="button"
+                className={styles.primaryAction}
+                onClick={onAddToCart}
+                disabled={isAdding}
+                aria-busy={isAdding}
+              >
+                {isAdding ? (
+                  <>
+                    <span className={styles.actionSpinner} aria-hidden="true" />
+                    Agregando…
+                  </>
+                ) : (
+                  <>
+                    <svg viewBox="0 0 24 24" fill="none" className={styles.actionIcon} aria-hidden="true">
+                      <path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      <path d="M3 6h18M16 10a4 4 0 01-8 0" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    {hasProduct ? "Pedir este trago" : "Agregar a mi pedido"}
+                  </>
+                )}
+              </button>
 
               <button
                 type="button"
