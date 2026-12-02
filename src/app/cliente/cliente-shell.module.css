@@ -11,14 +11,17 @@
 }
 
 /* ── Main — compensa navbar fijo ────────────────────────────────*/
+/* ── Main — full-bleed horizontal para evitar cortes/líneas laterales ── */
 .main {
   width: 100%;
   min-height: 100dvh;
   margin: 0;
   padding-top: 72px;
   padding-right: max(1rem, env(safe-area-inset-right));
+  padding-right: 0;
   padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
   padding-left: max(1rem, env(safe-area-inset-left));
+  padding-left: 0;
 }
 
 .appUtilityBar {
@@ -38,10 +41,13 @@
   text-transform: uppercase;
 }
 
+/* El padding horizontal lo manejan los contenedores internos (1200px) */
 @media (min-width: 768px) {
   .main {
     padding-right: clamp(2rem, 5vw, 5rem);
     padding-left: clamp(2rem, 5vw, 5rem);
+    padding-right: 0;
+    padding-left: 0;
   }
 }
 
@@ -49,6 +55,8 @@
   .main {
     padding-right: clamp(2.5rem, 4vw, 5rem);
     padding-left: clamp(2.5rem, 4vw, 5rem);
+    padding-right: 0;
+    padding-left: 0;
   }
 }
 

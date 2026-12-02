@@ -20,6 +20,7 @@ import { SkeletonGrid }        from "./components/SkeletonGrid";
 import { MenuEmptyState }      from "./components/MenuEmptyState";
 import { MenuErrorState }      from "./components/MenuErrorState";
 import { TableCodeGate }       from "./components/TableCodeGate";
+import { MenusShowcase }       from "./components/MenusShowcase";
 import styles from "./Carta.module.css";
 
 // ── Helpers ───────────────────────────────────────────────────────
@@ -174,61 +175,67 @@ function CartaContent() {
         </section>
       )}
 
-      {/* Controles: búsqueda + sort */}
-      <div className={styles.controls}>
-        <SearchBar
-          query={menu.searchQuery}
-          onQueryChange={menu.setSearchQuery}
-          sortBy={menu.sortBy}
-          onSortChange={menu.setSortBy}
-          resultCount={menu.filteredProducts.length}
-        />
-      </div>
+      {/* Menús creados en el sistema de menús */}
+      <MenusShowcase />
 
-      {/* Categorías + filtro favoritos */}
-      <div className={styles.categories}>
-        <CategoryScroller
-          categories={menu.categories}
-          activeCategory={showFavs ? "__favs__" : menu.activeCategory}
-          onSelect={(cat) => {
-            setShowFavs(false);
-            menu.setActiveCategory(cat);
-          }}
-          totalCount={menu.totalCount}
-        />
+      {/* Barra unificada sticky: búsqueda + sort + categorías + favoritos */}
+      <div className={styles.toolbarSticky}>
+        <div className={styles.toolbarInner}>
+          <div className={styles.controls}>
+            <SearchBar
+              query={menu.searchQuery}
+              onQueryChange={menu.setSearchQuery}
+              sortBy={menu.sortBy}
+              onSortChange={menu.setSortBy}
+              resultCount={menu.filteredProducts.length}
+            />
+          </div>
 
-        {/* Pill de favoritos — solo si hay sesión */}
-        {isLoggedIn ? (
-          <button
-            type="button"
-            onClick={() => {
-              setShowFavs((v) => !v);
-              if (!showFavs) {
-                menu.setActiveCategory("all");
-                menu.setSearchQuery("");
-              }
-            }}
-            className={`${styles.favPill} ${showFavs ? styles.favPillActive : ""}`}
-            aria-pressed={showFavs}
-            aria-label="Mostrar mis favoritos"
-          >
-            <Heart size={13} className={showFavs ? styles.favHeartFilled : styles.favHeart} />
-            <span>Mis favoritos</span>
-            {favorites.length > 0 && (
-              <span className={styles.favCount}>{favorites.length}</span>
+          <div className={styles.categories}>
+            <CategoryScroller
+              categories={menu.categories}
+              activeCategory={showFavs ? "__favs__" : menu.activeCategory}
+              onSelect={(cat) => {
+                setShowFavs(false);
+                menu.setActiveCategory(cat);
+              }}
+              totalCount={menu.totalCount}
+            />
+
+            {/* Pill de favoritos — solo si hay sesión */}
+            {isLoggedIn ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowFavs((v) => !v);
+                  if (!showFavs) {
+                    menu.setActiveCategory("all");
+                    menu.setSearchQuery("");
+                  }
+                }}
+                className={`${styles.favPill} ${showFavs ? styles.favPillActive : ""}`}
+                aria-pressed={showFavs}
+                aria-label="Mostrar mis favoritos"
+              >
+                <Heart size={13} className={showFavs ? styles.favHeartFilled : styles.favHeart} />
+                <span>Mis favoritos</span>
+                {favorites.length > 0 && (
+                  <span className={styles.favCount}>{favorites.length}</span>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={styles.favPill}
+                onClick={() => setShowFavs(false)}
+                aria-label="Iniciar sesión para usar favoritos"
+              >
+                <Heart size={13} className={styles.favHeart} />
+                <span>Favoritos al iniciar sesión</span>
+              </button>
             )}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={styles.favPill}
-            onClick={() => setShowFavs(false)}
-            aria-label="Iniciar sesión para usar favoritos"
-          >
-            <Heart size={13} className={styles.favHeart} />
-            <span>Favoritos al iniciar sesión</span>
-          </button>
-        )}
+          </div>
+        </div>
       </div>
 
       {/* Productos */}
@@ -269,10 +276,11 @@ function CartaContent() {
                   <section key={category} className={styles.categorySection}>
                     <h2 className={styles.categoryHeading}>{category}</h2>
                     <div className={styles.grid}>
-                      {products.map((product) => (
+                      {products.map((product, idx) => (
                         <ProductCard
                           key={product.id}
                           product={product}
+                          panoramic={idx === 0}
                           promotion={promos.getProductPromotion(
                             product.id,
                             product.dynamicPrice ?? product.price

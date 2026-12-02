@@ -20,31 +20,47 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-/* ── Controles (búsqueda + sort) ─────────────────────────────────*/
+/* ── Barra unificada sticky (búsqueda + sort + categorías + favs) ── */
 
-.controls {
-  padding: 16px 0 8px;
+.toolbarSticky {
   position: sticky;
   top: 72px;
   z-index: 50;
-  background: rgba(9, 9, 11, 0.94);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(9, 12, 16, 0.96);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
   border-bottom: 1px solid var(--border);
+  padding: 12px 0 8px;
 }
 
-/* ── Categorías ──────────────────────────────────────────────────*/
+.toolbarInner {
+  max-width: 1200px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.controls {
+  width: 100%;
+}
 
 .categories {
-  padding: 10px 0 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 /* ── Sección de productos ────────────────────────────────────────*/
 
 .productsSection {
   flex: 1;
-  padding: 20px 0 0;
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 0 32px;
 }
 
 /* ── Skeleton ────────────────────────────────────────────────────*/
@@ -95,20 +111,21 @@
   margin: 0;
 }
 
-/* ── Grid de productos ───────────────────────────────────────────*/
+/* ── Grid de productos (Bento Editorial Asimétrico) ────────────────*/
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 12px;
+  grid-template-columns: 1fr;
+  grid-auto-flow: dense;
+  gap: 14px;
 }
 
 /* ── Responsive ──────────────────────────────────────────────────*/
 
 @media (min-width: 640px) {
   .grid {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 14px;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
   }
 
   .groupedView,
@@ -129,8 +146,8 @@
 
 @media (min-width: 1024px) {
   .grid {
-    grid-template-columns: repeat(4, 1fr);
-    gap: 16px;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
   }
 
   .groupedView,
