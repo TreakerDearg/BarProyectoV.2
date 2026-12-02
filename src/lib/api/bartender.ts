@@ -218,6 +218,13 @@ export async function getAvailableReservationTables(params: {
   }
 }
 
+export interface ReservationSlotDTO {
+  startTime: string;
+  endTime: string;
+  available: boolean;
+  tableCount: number;
+}
+
 export async function createReservation(body: {
   customerName: string;
   customerPhone: string;
@@ -225,6 +232,8 @@ export async function createReservation(body: {
   startTime: string;
   endTime: string;
   guests: number;
+  date?: string;
+  preferredZone?: "indoor" | "outdoor" | "bar";
   tableId?: string;
   notes?: string;
   source?: "web" | "app" | "admin";
@@ -246,20 +255,27 @@ export async function createReservation(body: {
 }
 
 export async function checkReservationAvailability(params: {
-  start: string;
-  end: string;
+  start?: string;
+  end?: string;
+  date?: string;
   guests: number;
 }) {
   try {
     const res = await api.get("/reservations/check-availability", {
       params: {
-        start: params.start,
-        end: params.end,
+        ...(params.start ? { start: params.start } : {}),
+        ...(params.end ? { end: params.end } : {}),
+        ...(params.date ? { date: params.date } : {}),
         guests: params.guests,
       },
     });
 
-    return extractData<{ available: boolean }>(res);
+    return extractData<{
+      available: boolean;
+      slots?: ReservationSlotDTO[];
+      date?: string;
+      guests?: number;
+    }>(res);
   } catch (e) {
     throw new Error(errMessage(e));
   }

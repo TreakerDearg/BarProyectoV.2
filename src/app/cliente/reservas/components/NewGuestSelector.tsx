@@ -1,64 +1,154 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Users, Plus, Minus } from "lucide-react";
-import ui from "../../cliente-ui.module.css";
+import {
+  Users,
+  Plus,
+  Minus,
+  Armchair,
+  Sparkles,
+  Wine,
+  Sun,
+  Check,
+} from "lucide-react";
+import type { PreferredZone } from "@/hooks/useReservationLogic";
+import styles from "../Reservas.module.css";
 
 interface NewGuestSelectorProps {
   value: number;
+  preferredZone: PreferredZone;
   onChange: (value: number) => void;
+  onZoneChange: (zone: PreferredZone) => void;
   min?: number;
   max?: number;
 }
 
-export function NewGuestSelector({ value, onChange, min = 1, max = 20 }: NewGuestSelectorProps) {
-  const handleIncrement = () => {
-    onChange(Math.min(max, value + 1));
-  };
+const QUICK_PRESETS = [2, 4, 6, 8];
 
-  const handleDecrement = () => {
-    onChange(Math.max(min, value - 1));
-  };
+const ZONES: Array<{
+  id: PreferredZone;
+  name: string;
+  desc: string;
+  icon: typeof Armchair;
+}> = [
+  {
+    id: "indoor",
+    name: "Salón Interior",
+    desc: "Ambiente íntimo, iluminación cálida y lounge",
+    icon: Armchair,
+  },
+  {
+    id: "outdoor",
+    name: "Terraza Exterior",
+    desc: "Mesas al aire libre ideales para la noche",
+    icon: Sun,
+  },
+  {
+    id: "bar",
+    name: "Barra VIP",
+    desc: "Frente a nuestros bartenders de autor",
+    icon: Wine,
+  },
+];
 
+export function NewGuestSelector({
+  value,
+  preferredZone,
+  onChange,
+  onZoneChange,
+  min = 1,
+  max = 20,
+}: NewGuestSelectorProps) {
   return (
-    <div className={ui.newGuestSelector}>
-      <div className={ui.newGuestSelectorTitle}>
-        <Users className="inline-block w-5 h-5 mr-2" />
-        ¿Cuántas personas?
-      </div>
-      <p className={ui.newGuestSelectorSubtitle}>
-        Seleccioná la cantidad de personas para tu reserva
-      </p>
-
-      <div className={ui.newGuestCounter}>
-        <motion.button
-          type="button"
-          onClick={handleDecrement}
-          disabled={value <= min}
-          className={ui.newGuestButton}
-          whileHover={value > min ? { scale: 1.1 } : {}}
-          whileTap={value > min ? { scale: 0.9 } : {}}
-        >
-          <Minus className="w-5 h-5" />
-        </motion.button>
-
-        <div>
-          <div className={ui.newGuestValue}>{value}</div>
-          <div className={ui.newGuestLabel}>
-            {value === 1 ? "persona" : "personas"}
-          </div>
+    <div className={styles.guestsAndZoneBlock}>
+      {/* Stepper de comensales */}
+      <div className={styles.guestControlBar}>
+        <div className={styles.guestMeta}>
+          <h4>
+            <Users size={16} className="text-[#F0B429]" />
+            Cantidad de personas
+          </h4>
+          <p>Ajustá comensales para calcular las mesas disponibles</p>
         </div>
 
-        <motion.button
-          type="button"
-          onClick={handleIncrement}
-          disabled={value >= max}
-          className={ui.newGuestButton}
-          whileHover={value < max ? { scale: 1.1 } : {}}
-          whileTap={value < max ? { scale: 0.9 } : {}}
-        >
-          <Plus className="w-5 h-5" />
-        </motion.button>
+        <div className={styles.guestControlsRight}>
+          <div className={styles.guestQuickPresets} aria-label="Accesos rápidos">
+            {QUICK_PRESETS.map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => onChange(preset)}
+                className={`${styles.presetBtn} ${
+                  value === preset ? styles.presetBtnActive : ""
+                }`}
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+
+          <div className={styles.guestStepper}>
+            <button
+              type="button"
+              onClick={() => onChange(Math.max(min, value - 1))}
+              disabled={value <= min}
+              className={styles.stepperBtn}
+              aria-label="Restar una persona"
+            >
+              <Minus size={16} />
+            </button>
+
+            <span className={styles.stepperCount}>{value}</span>
+
+            <button
+              type="button"
+              onClick={() => onChange(Math.min(max, value + 1))}
+              disabled={value >= max}
+              className={styles.stepperBtn}
+              aria-label="Sumar una persona"
+            >
+              <Plus size={16} />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Selector visual de Zona Preferida */}
+      <div>
+        <div className={styles.zoneHeading}>
+          <span className={styles.zoneHeadingTitle}>
+            <Sparkles size={15} className="text-[#F0B429]" />
+            Ambiente / Zona preferida
+          </span>
+          <span className={styles.zoneHeadingHint}>Sujeto a disponibilidad</span>
+        </div>
+
+        <div className={styles.zoneGrid}>
+          {ZONES.map((zone) => {
+            const Icon = zone.icon;
+            const selected = preferredZone === zone.id;
+            return (
+              <button
+                key={zone.id}
+                type="button"
+                onClick={() => onZoneChange(zone.id)}
+                className={`${styles.zoneCard} ${
+                  selected ? styles.zoneCardSelected : ""
+                }`}
+              >
+                <div className={styles.zoneCardTop}>
+                  <span className={styles.zoneIconBox}>
+                    <Icon size={16} />
+                  </span>
+                  <span className={styles.zoneCheckDot}>
+                    <Check size={11} strokeWidth={3} />
+                  </span>
+                </div>
+                <span className={styles.zoneName}>{zone.name}</span>
+                <span className={styles.zoneDesc}>{zone.desc}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

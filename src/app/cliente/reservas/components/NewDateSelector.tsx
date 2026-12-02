@@ -1,86 +1,133 @@
 "use client";
 
-import { useMemo } from "react";
-import { motion } from "framer-motion";
-import { Calendar } from "lucide-react";
-import ui from "../../cliente-ui.module.css";
+import { Calendar as CalendarIcon, CalendarDays } from "lucide-react";
+import { getTodayLocalDate } from "@/hooks/useReservationLogic";
+import styles from "../Reservas.module.css";
 
 interface NewDateSelectorProps {
-  value: string;
-  onChange: (date: string) => void;
-  minDate?: string;
+  selectedDate: string;
+  onSelectDate: (date: string) => void;
 }
 
-export function NewDateSelector({ value, onChange, minDate }: NewDateSelectorProps) {
-  const quickDates = useMemo(() => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
-    const dates = [];
-    for (let i = 0; i < 7; i++) {
-      const date = new Date(today);
-      date.setDate(today.getDate() + i);
-      dates.push(date);
-    }
-    return dates;
-  }, []);
+interface DayOption {
+  dateStr: string;
+  dayName: string;
+  dayNum: string;
+  month: string;
+}
 
-  const formatDate = (date: Date) => {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(today.getDate() + 1);
-    
-    if (date.toDateString() === today.toDateString()) return "Hoy";
-    if (date.toDateString() === tomorrow.toDateString()) return "Mañana";
-    
-    return date.toLocaleDateString("es-AR", { weekday: "long" });
-  };
+function getNext7Days(): DayOption[] {
+  const days: DayOption[] = [];
+  const base = new Date();
+  base.setHours(12, 0, 0, 0);
 
-  const getISODate = (date: Date) => {
-    return date.toISOString().split("T")[0];
-  };
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(base);
+    d.setDate(base.getDate() + i);
 
-  const selectedDate = value ? new Date(value + "T00:00:00") : null;
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    const dateStr = `${y}-${m}-${day}`;
+
+    const dayName =
+      i === 0
+        ? "Hoy"
+        : i === 1
+        ? "Mañana"
+        : d.toLocaleDateString("es-AR", { weekday: "short" });
+
+    days.push({
+      dateStr,
+      dayName,
+      dayNum: String(d.getDate()),
+      month: d.toLocaleDateString("es-AR", { month: "short" }).replace(".", ""),
+    });
+  }
+
+  return days;
+}
+
+export function NewDateSelector({
+  selectedDate,
+  onSelectDate,
+}: NewDateSelectorProps) {
+  const days = getNext7Days();
+  const todayStr = getTodayLocalDate();
+  const isSelectedInNext7 = days.some((d) => d.dateStr === selectedDate);
+
+  const formattedCustomDate =
+    selectedDate && !isSelectedInNext7
+      ? new Date(`${selectedDate}T12:00:00`).toLocaleDateString("es-AR", {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+        })
+      : null;
 
   return (
-    <div className={ui.newDateSelector}>
-      <div className={ui.newDateSelectorTitle}>
-        <Calendar className="inline-block w-5 h-5 mr-2" />
-        ¿Cuándo querés venir?
-      </div>
-      <p className={ui.newDateSelectorSubtitle}>
-        Seleccioná una fecha para ver disponibilidad
-      </p>
+    <div>
+      <div className={styles.dateRowHeader}>
+        <div className={styles.sectionTitleGroup}>
+          <span className={styles.sectionStepBadge}>01</span>
+          <div>
+            <h2 className={styles.sectionTitle}>
+              <CalendarIcon size={18} className="text-[#F0B429]" />
+              ¿Cuándo querés venir?
+            </h2>
+            <p className={styles.sectionSubtitle}>
+              Elegí una fecha para ver disponibilidad en vivo
+            </p>
+          </div>
+        </div>
 
-      <div className={ui.newDateQuickGrid}>
-        {quickDates.map((date, index) => {
-          const isoDate = getISODate(date);
-          const isSelected = selectedDate?.toDateString() === date.toDateString();
-          
+        <label className={styles.customDateLabel} title="Elegir otra fecha en calendario">
+          <CalendarDays size={15} className="text-[#F0B429]" />
+          <span>Otra fecha</span>
+          <input
+            type="date"
+            min={todayStr}
+            value={selectedDate || todayStr}
+            onChange={(e) => {
+              if (e.target.value) onSelectDate(e.target.value);
+            }}
+            className={styles.customDateInputHidden}
+          />
+        </label>
+      </div>
+
+      <div className={styles.dateGrid}>
+        {days.map((day) => {
+          const isSelected = selectedDate === day.dateStr;
           return (
-            <motion.button
-              key={isoDate}
+            <button
+              key={day.dateStr}
               type="button"
-              onClick={() => onChange(isoDate)}
-              className={`${ui.newDateQuickCard} ${
-                isSelected ? ui.newDateQuickCardSelected : ""
+              onClick={() => onSelectDate(day.dateStr)}
+              className={`${styles.dateCard} ${
+                isSelected ? styles.dateCardSelected : ""
               }`}
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.05 }}
             >
-              <span className={ui.newDateQuickDay}>{formatDate(date)}</span>
-              <span className={ui.newDateQuickNumber}>{date.getDate()}</span>
-              <span className={ui.newDateQuickMonth}>
-                {date.toLocaleDateString("es-AR", { month: "short" })}
-              </span>
-            </motion.button>
+              <span className={styles.dateWeekday}>{day.dayName}</span>
+              <span className={styles.dateNumber}>{day.dayNum}</span>
+              <span className={styles.dateMonth}>{day.month}</span>
+            </button>
           );
         })}
       </div>
+
+      {formattedCustomDate && (
+        <div className={styles.customDateSelectedBanner}>
+          <span>Fecha personalizada seleccionada: {formattedCustomDate}</span>
+          <button
+            type="button"
+            onClick={() => onSelectDate(todayStr)}
+            className={styles.editActionBtn}
+          >
+            Volver a hoy
+          </button>
+        </div>
+      )}
     </div>
   );
 }

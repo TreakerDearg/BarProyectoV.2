@@ -1,13 +1,21 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import {
   createReservation,
   getAvailableReservationTables,
   checkReservationAvailability,
+  type ReservationSlotDTO,
 } from "@/lib/api/bartender";
 import type { GuestDietaryEntry } from "@/lib/types/reservation";
 
 export type AvailabilityStatus = "available" | "limited" | "unavailable" | "loading";
 export type AvailabilityMap = Record<string, AvailabilityStatus>;
+export type PreferredZone = "indoor" | "outdoor" | "bar";
+
+export interface CreatedReservationInfo {
+  id?: string;
+  tableNumber?: number;
+  tableLocation?: string;
+}
 
 export interface ReservationState {
   // Selección
@@ -15,12 +23,14 @@ export interface ReservationState {
   startIso: string;
   endIso: string;
   guests: number;
+  preferredZone: PreferredZone;
   tableId?: string;
 
   // Datos del cliente
   customerName: string;
   customerPhone: string;
   customerEmail: string;
+  occasion: string;
   notes: string;
 
   // Restricciones por invitado
@@ -37,19 +47,31 @@ export interface ReservationState {
   message: string | null;
 
   // Disponibilidad
+  slots: ReservationSlotDTO[];
   availability: AvailabilityMap;
-  availableTables: any[];
+  availableTables: Array<{ _id?: string; number?: number; capacity?: number; location?: string }>;
+  createdReservation: CreatedReservationInfo | null;
+}
+
+export function getTodayLocalDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 const INITIAL_STATE: ReservationState = {
-  date: "",
+  date: getTodayLocalDate(),
   startIso: "",
   endIso: "",
   guests: 2,
+  preferredZone: "indoor",
   tableId: undefined,
   customerName: "",
   customerPhone: "",
   customerEmail: "",
+  occasion: "",
   notes: "",
   guestDietaryRestrictions: [],
   currentStep: 0,
@@ -60,8 +82,10 @@ const INITIAL_STATE: ReservationState = {
   error: null,
   success: false,
   message: null,
+  slots: [],
   availability: {},
   availableTables: [],
+  createdReservation: null,
 };
 
 function normalizeGuestDietaryEntries(value: unknown): GuestDietaryEntry[] {
@@ -78,13 +102,129 @@ function normalizeGuestDietaryEntries(value: unknown): GuestDietaryEntry[] {
   });
 }
 
+function buildFallbackSlots(date: string, available: boolean): ReservationSlotDTO[] {
+  const hours = [
+    { h: 18, m: 0 },
+    { h: 18, m: 30 },
+    { h: 19, m: 0 },
+    { h: 19, m: 30 },
+    { h: 20, m: 0 },
+    { h: 20, m: 30 },
+    { h: 21, m: 0 },
+    { h: 21, m: 30 },
+    { h: 22, m: 0 },
+    { h: 22, m: 30 },
+    { h: 23, m: 0 },
+    { h: 23, m: 30 },
+  ];
+
+  return hours.map(({ h, m }) => {
+    const start = new Date(
+      `${date}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`
+    );
+    const end = new Date(start.getTime() + 90 * 60 * 1000);
+    return {
+      startTime: start.toISOString(),
+      endTime: end.toISOString(),
+      available,
+      tableCount: available ? 2 : 0,
+    };
+  });
+}
+
+function mapSlotsToAvailabilityMap(slots: ReservationSlotDTO[]): AvailabilityMap {
+  const map: AvailabilityMap = {};
+  for (const s of slots) {
+    if (!s.available) map[s.startTime] = "unavailable";
+    else if (s.tableCount <= 2) map[s.startTime] = "limited";
+    else map[s.startTime] = "available";
+  }
+  return map;
+}
+
 export function useReservationLogic() {
   const [state, setState] = useState<ReservationState>(INITIAL_STATE);
+  const requestSeqRef = useRef(0);
+
+  // ── Disponibilidad en 1 sola consulta ──────────────────────────
+
+  const loadAvailabilitySlots = useCallback(
+    async (dateValue: string, guestsValue: number) => {
+      if (!dateValue) return;
+      const reqId = ++requestSeqRef.current;
+
+      setState((prev) => ({
+        ...prev,
+        loadingAvailability: true,
+        error: null,
+      }));
+
+      try {
+        const noonLocal = new Date(`${dateValue}T18:00:00`).toISOString();
+        const data = await checkReservationAvailability({
+          date: dateValue,
+          start: noonLocal,
+          guests: guestsValue,
+        });
+
+        if (requestSeqRef.current !== reqId) return;
+
+        const rawSlots =
+          Array.isArray(data.slots) && data.slots.length > 0
+            ? data.slots
+            : buildFallbackSlots(dateValue, Boolean(data.available));
+
+        const nowMs = Date.now();
+        const normalizedSlots = rawSlots.map((slot) => {
+          const startMs = new Date(slot.startTime).getTime();
+          const isPast = Number.isFinite(startMs) && startMs < nowMs - 5 * 60 * 1000;
+          return {
+            ...slot,
+            available: !isPast && Boolean(slot.available),
+            tableCount: isPast ? 0 : slot.tableCount,
+          };
+        });
+
+        setState((prev) => ({
+          ...prev,
+          slots: normalizedSlots,
+          availability: mapSlotsToAvailabilityMap(normalizedSlots),
+          loadingAvailability: false,
+        }));
+      } catch (e) {
+        if (requestSeqRef.current !== reqId) return;
+        setState((prev) => ({
+          ...prev,
+          loadingAvailability: false,
+          slots: buildFallbackSlots(dateValue, false),
+          error: e instanceof Error ? e.message : "Error al verificar disponibilidad",
+        }));
+      }
+    },
+    []
+  );
+
+  // Cargar disponibilidad inicial al montar y refrescar cada 45s sin saturar red
+  useEffect(() => {
+    void loadAvailabilitySlots(state.date, state.guests);
+    const interval = setInterval(() => {
+      void loadAvailabilitySlots(state.date, state.guests);
+    }, 45000);
+    return () => clearInterval(interval);
+  }, [state.date, state.guests, loadAvailabilitySlots]);
 
   // ── Selectores ────────────────────────────────────────────────
 
   const setDate = useCallback((date: string) => {
-    setState((prev) => ({ ...prev, date, startIso: "", endIso: "", currentStep: 0, completedSteps: [] }));
+    setState((prev) => ({
+      ...prev,
+      date,
+      startIso: "",
+      endIso: "",
+      tableId: undefined,
+      availableTables: [],
+      error: null,
+    }));
   }, []);
 
   const setGuests = useCallback((guests: number) => {
@@ -95,16 +235,42 @@ export function useReservationLogic() {
       guests: safeGuests,
       startIso: "",
       endIso: "",
-      currentStep: 0,
-      completedSteps: [],
-      // Sincronizar cantidad de entradas de restricciones si ya había
-      guestDietaryRestrictions: normalizeGuestDietaryEntries(prev.guestDietaryRestrictions).slice(0, safeGuests),
+      tableId: undefined,
+      availableTables: [],
+      error: null,
+      guestDietaryRestrictions: normalizeGuestDietaryEntries(
+        prev.guestDietaryRestrictions
+      ).slice(0, safeGuests),
     }));
   }, []);
 
-  const setFormValue = useCallback((field: string, value: string) => {
-    setState((prev) => ({ ...prev, [field]: value }));
+  const setPreferredZone = useCallback((preferredZone: PreferredZone) => {
+    setState((prev) => {
+      const matchingTable = prev.availableTables.find(
+        (t) => t.location === preferredZone
+      );
+      return {
+        ...prev,
+        preferredZone,
+        tableId: matchingTable?._id,
+      };
+    });
   }, []);
+
+  const setFormValue = useCallback(
+    (
+      field:
+        | "customerName"
+        | "customerPhone"
+        | "customerEmail"
+        | "notes"
+        | "occasion",
+      value: string
+    ) => {
+      setState((prev) => ({ ...prev, [field]: value, error: null }));
+    },
+    []
+  );
 
   const setStep = useCallback((step: number) => {
     setState((prev) => ({ ...prev, currentStep: step }));
@@ -116,12 +282,15 @@ export function useReservationLogic() {
 
   // ── Restricciones dietéticas ──────────────────────────────────
 
-  const setGuestDietaryRestrictions = useCallback((restrictions: GuestDietaryEntry[]) => {
-    setState((prev) => ({
-      ...prev,
-      guestDietaryRestrictions: normalizeGuestDietaryEntries(restrictions),
-    }));
-  }, []);
+  const setGuestDietaryRestrictions = useCallback(
+    (restrictions: GuestDietaryEntry[]) => {
+      setState((prev) => ({
+        ...prev,
+        guestDietaryRestrictions: normalizeGuestDietaryEntries(restrictions),
+      }));
+    },
+    []
+  );
 
   const updateGuestDietary = useCallback(
     (index: number, entry: GuestDietaryEntry) => {
@@ -134,13 +303,15 @@ export function useReservationLogic() {
     []
   );
 
-  // ── Disponibilidad ────────────────────────────────────────────
-
   const checkAvailability = useCallback(
     async (start: string, end: string) => {
       try {
         setState((prev) => ({ ...prev, loadingAvailability: true, error: null }));
-        const data = await checkReservationAvailability({ start, end, guests: state.guests });
+        const data = await checkReservationAvailability({
+          start,
+          end,
+          guests: state.guests,
+        });
         return data.available;
       } catch (e) {
         setState((prev) => ({
@@ -164,6 +335,8 @@ export function useReservationLogic() {
         loadingTables: true,
         availableTables: [],
         tableId: undefined,
+        currentStep: 2,
+        completedSteps: [0, 1],
         error: null,
       }));
 
@@ -175,16 +348,23 @@ export function useReservationLogic() {
         });
         const tables = Array.isArray(tablesResponse) ? tablesResponse : [];
 
-        setState((prev) => ({
-          ...prev,
-          availableTables: tables,
-          currentStep: tables.length === 0 ? 2 : 1,
-          completedSteps: tables.length === 0 ? [0, 1] : [0],
-        }));
+        setState((prev) => {
+          const zoneMatch = tables.find(
+            (t: { location?: string }) => t.location === prev.preferredZone
+          );
+          return {
+            ...prev,
+            availableTables: tables,
+            tableId: zoneMatch?._id ?? tables[0]?._id,
+          };
+        });
       } catch (e) {
         setState((prev) => ({
           ...prev,
-          error: e instanceof Error ? e.message : "Error al cargar mesas disponibles",
+          error:
+            e instanceof Error
+              ? e.message
+              : "Error al cargar mesas disponibles",
         }));
       } finally {
         setState((prev) => ({ ...prev, loadingTables: false }));
@@ -197,39 +377,73 @@ export function useReservationLogic() {
 
   const submitReservation = useCallback(async () => {
     if (!state.startIso || !state.endIso) {
-      setState((prev) => ({ ...prev, error: "Debes seleccionar un horario antes de continuar" }));
+      setState((prev) => ({
+        ...prev,
+        error: "Elegí un horario disponible antes de confirmar tu mesa.",
+      }));
       return;
     }
-    if (!state.customerName || !state.customerPhone) {
-      setState((prev) => ({ ...prev, error: "Debes completar nombre y teléfono" }));
+    if (!state.customerName.trim() || !state.customerPhone.trim()) {
+      setState((prev) => ({
+        ...prev,
+        error: "Completá tu nombre completo y teléfono para confirmar.",
+      }));
       return;
     }
 
     setState((prev) => ({ ...prev, loading: true, error: null, message: null }));
 
+    const zoneLabels: Record<PreferredZone, string> = {
+      indoor: "Salón Interior",
+      outdoor: "Terraza Exterior",
+      bar: "Barra VIP",
+    };
+
+    const noteParts: string[] = [];
+    if (state.occasion.trim()) noteParts.push(`Ocasión: ${state.occasion.trim()}`);
+    noteParts.push(`Zona preferida: ${zoneLabels[state.preferredZone]}`);
+    if (state.notes.trim()) noteParts.push(state.notes.trim());
+
     try {
-      await createReservation({
-        customerName:              state.customerName,
-        customerPhone:             state.customerPhone,
-        customerEmail:             state.customerEmail,
-        startTime:                 state.startIso,
-        endTime:                   state.endIso,
-        guests:                    state.guests,
-        tableId:                   state.tableId,
-        notes:                     state.notes || undefined,
-        guestDietaryRestrictions: normalizeGuestDietaryEntries(state.guestDietaryRestrictions)
-          .filter((g) => g.guestName.trim() && g.restrictions.length > 0)
-          .map((g) => ({
-            guestName: g.guestName.trim(),
+      const response = (await createReservation({
+        customerName: state.customerName.trim(),
+        customerPhone: state.customerPhone.trim(),
+        customerEmail: state.customerEmail.trim() || undefined,
+        startTime: state.startIso,
+        endTime: state.endIso,
+        guests: state.guests,
+        date: state.date,
+        preferredZone: state.preferredZone,
+        tableId: state.tableId,
+        notes: noteParts.join(" · "),
+        guestDietaryRestrictions: normalizeGuestDietaryEntries(
+          state.guestDietaryRestrictions
+        )
+          .map((g, idx) => ({
+            guestName: g.guestName.trim() || `Invitado ${idx + 1}`,
             restrictions: g.restrictions,
             notes: g.notes?.trim() || undefined,
-          })),
-      });
+          }))
+          .filter((g) => g.restrictions.length > 0),
+      })) as {
+        _id?: string;
+        tableId?: { number?: number; location?: string } | string;
+      } | null;
+
+      const populatedTable =
+        response && typeof response.tableId === "object" && response.tableId !== null
+          ? response.tableId
+          : null;
 
       setState((prev) => ({
         ...prev,
         success: true,
         message: "¡Reserva confirmada! Te esperamos en Nebula.",
+        createdReservation: {
+          id: response?._id,
+          tableNumber: populatedTable?.number,
+          tableLocation: populatedTable?.location ?? prev.preferredZone,
+        },
       }));
     } catch (e) {
       setState((prev) => ({
@@ -241,10 +455,10 @@ export function useReservationLogic() {
     }
   }, [state]);
 
-  // ── Reset ─────────────────────────────────────────────────────
+  // ── Reset & Edit ──────────────────────────────────────────────
 
   const resetReservation = useCallback(() => {
-    setState(INITIAL_STATE);
+    setState({ ...INITIAL_STATE, date: getTodayLocalDate() });
   }, []);
 
   const editStep = useCallback((step: number) => {
@@ -259,11 +473,13 @@ export function useReservationLogic() {
     state,
     setDate,
     setGuests,
+    setPreferredZone,
     setFormValue,
     setStep,
     setTableId,
     setGuestDietaryRestrictions,
     updateGuestDietary,
+    loadAvailabilitySlots,
     checkAvailability,
     selectTimeSlot,
     submitReservation,

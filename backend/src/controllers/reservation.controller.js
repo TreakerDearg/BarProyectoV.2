@@ -1,19 +1,19 @@
 import mongoose from "mongoose";
 import Reservation from "../models/Reservation.js";
-import Table       from "../models/Table.js";
-import { io }      from "../server.js";
-import { logger }  from "../config/logger.js";
+import Table from "../models/Table.js";
+import { io } from "../server.js";
+import { logger } from "../config/logger.js";
 import { startServiceSession } from "../services/tableSession.service.js";
 import {
   ok, created, badRequest, notFound,
 } from "../utils/response.js";
 import { toReservationDTO, toReservationListDTO } from "../mappers/reservation.mapper.js";
 
-const isValidId   = (id)    => mongoose.Types.ObjectId.isValid(id);
-const parseDate   = (value) => { const d = new Date(value); return isNaN(d.getTime()) ? null : d; };
+const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
+const parseDate = (value) => { const d = new Date(value); return isNaN(d.getTime()) ? null : d; };
 
-const ACTIVE_STATUSES  = ["pending", "confirmed", "seated"];
-const VALID_STATUSES   = ["pending", "confirmed", "seated", "completed", "cancelled", "no-show"];
+const ACTIVE_STATUSES = ["pending", "confirmed", "seated"];
+const VALID_STATUSES = ["pending", "confirmed", "seated", "completed", "cancelled", "no-show"];
 
 const POPULATE_TABLE = "number capacity status location";
 
@@ -40,10 +40,10 @@ export const getReservations = async (req, res, next) => {
 
     const filter = {};
     if (status) filter.status = status;
-    
+
     if (date) {
       const start = new Date(date); start.setHours(0, 0, 0, 0);
-      const end   = new Date(date); end.setHours(23, 59, 59, 999);
+      const end = new Date(date); end.setHours(23, 59, 59, 999);
       filter.startTime = { $gte: start, $lte: end };
     }
 
@@ -95,13 +95,14 @@ export const createReservation = async (req, res, next) => {
   try {
     const now = new Date();
 
-    const { 
-      customerName, customerPhone, customerEmail, startTime, endTime, 
-      guests, tableId, notes, source, isVIP, deposit, guestDietaryRestrictions
+    const {
+      customerName, customerPhone, customerEmail, startTime, endTime,
+      guests, tableId, notes, source, isVIP, deposit, guestDietaryRestrictions,
+      preferredZone
     } = req.body;
 
     const start = parseDate(startTime);
-    const end   = parseDate(endTime);
+    const end = parseDate(endTime);
 
     if (!start || !end) return badRequest(res, "startTime y endTime deben ser fechas válidas");
     if (!guests || guests < 1) return badRequest(res, "guests debe ser al menos 1");
@@ -126,7 +127,7 @@ export const createReservation = async (req, res, next) => {
       /* ─── Auto-asignación MEJORADA ─── */
       const tables = await Table.find({
         capacity: { $gte: guests },
-        status:   { $ne: "maintenance" },
+        status: { $ne: "maintenance" },
       }).sort({ capacity: 1 }).lean();
 
       // Scoring system para selección óptima
@@ -145,8 +146,9 @@ export const createReservation = async (req, res, next) => {
         else if (capacityDiff <= 2) score += 30; // Close fit
         else if (capacityDiff <= 4) score += 10; // Acceptable fit
 
-        // 2. Preferencia de ubicación (interior > outdoor > bar para reservas)
-        if (table.location === "indoor") score += 20;
+        // 2. Preferencia de ubicación (priorizar preferredZone si el cliente eligió una)
+        if (preferredZone && table.location === preferredZone) score += 45;
+        else if (table.location === "indoor") score += 20;
         else if (table.location === "outdoor") score += 10;
         else if (table.location === "bar") score += 5;
 
@@ -179,8 +181,8 @@ export const createReservation = async (req, res, next) => {
     const reservation = await Reservation.create({
       customerName, customerPhone,
       customerEmail: customerEmail || "",
-      guests: Number(guests), 
-      startTime: start, 
+      guests: Number(guests),
+      startTime: start,
       endTime: end,
       tableId: assignedTable,
       notes: notes || "",
@@ -223,7 +225,7 @@ export const createReservation = async (req, res, next) => {
 ========================================================= */
 export const updateReservationStatus = async (req, res, next) => {
   try {
-    const { id }     = req.params;
+    const { id } = req.params;
     const { status } = req.body;
 
     if (!isValidId(id)) return badRequest(res, "ID inválido");
@@ -313,8 +315,8 @@ export const updateReservation = async (req, res, next) => {
     const { id } = req.params;
     if (!isValidId(id)) return badRequest(res, "ID inválido");
 
-    const { 
-      customerName, customerPhone, customerEmail, startTime, endTime, 
+    const {
+      customerName, customerPhone, customerEmail, startTime, endTime,
       guests, tableId, notes, source, isVIP, deposit, status, tags, guestDietaryRestrictions
     } = req.body;
 
@@ -397,7 +399,7 @@ export const updateReservation = async (req, res, next) => {
     const populated = await Reservation.findById(id).populate("tableId", POPULATE_TABLE).lean();
     emitReservation("reservation:update", populated);
     logger.info(`[Reservation] Editada: ${customerName} → Mesa ${assignedTable} → ${new Date(start).toLocaleString()}`);
-    
+
     return ok(res, toReservationDTO(populated), "Reserva actualizada correctamente");
   } catch (error) { throw error; }
 };
@@ -422,7 +424,7 @@ export const deleteReservation = async (req, res, next) => {
     }
 
     // Emitir ID directamente para consistencia con frontend
-    emitReservation("reservation:delete", id); 
+    emitReservation("reservation:delete", id);
     logger.info(`[Reservation] Eliminada: ${id}`);
 
     return ok(res, { id }, "Reserva eliminada correctamente");
@@ -437,7 +439,7 @@ export const getAvailableTables = async (req, res, next) => {
     const { startTime, endTime, guests } = req.query;
 
     const start = parseDate(startTime);
-    const end   = parseDate(endTime);
+    const end = parseDate(endTime);
 
     if (!start || !end || !guests) {
       return badRequest(res, "startTime, endTime y guests son obligatorios");
@@ -445,7 +447,7 @@ export const getAvailableTables = async (req, res, next) => {
 
     const tables = await Table.find({
       capacity: { $gte: Number(guests) },
-      status:   { $ne: "maintenance" },
+      status: { $ne: "maintenance" },
     }).sort({ capacity: 1 }).lean();
 
     const available = [];
@@ -466,7 +468,7 @@ export const checkAvailability = async (req, res, next) => {
     const { start, end, guests, date } = req.query;
 
     const startTime = parseDate(start);
-    const endTime   = parseDate(end);
+    const endTime = parseDate(end);
 
     if (!guests || Number(guests) < 1) {
       return badRequest(res, "guests es obligatorio y debe ser al menos 1");

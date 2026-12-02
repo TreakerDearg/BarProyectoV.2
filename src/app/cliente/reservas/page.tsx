@@ -1,6 +1,11 @@
 "use client";
 
-import { useReservationLogic } from "@/hooks/useReservationLogic";
+import { useState } from "react";
+import { Calendar, Clock, Users, MapPin, Pencil } from "lucide-react";
+import {
+  useReservationLogic,
+  type PreferredZone,
+} from "@/hooks/useReservationLogic";
 import { NewReservationHero } from "./components/NewReservationHero";
 import { NewDateSelector } from "./components/NewDateSelector";
 import { NewGuestSelector } from "./components/NewGuestSelector";
@@ -8,116 +13,239 @@ import { NewTimeSlotSelector } from "./components/NewTimeSlotSelector";
 import { NewReservationForm } from "./components/NewReservationForm";
 import { NewReservationSummary } from "./components/NewReservationSummary";
 import { NewReservationSuccess } from "./components/NewReservationSuccess";
-import ui from "../cliente-ui.module.css";
+import styles from "./Reservas.module.css";
+
+const ZONE_LABELS: Record<PreferredZone, string> = {
+  indoor: "Salón Interior",
+  outdoor: "Terraza Exterior",
+  bar: "Barra VIP",
+};
 
 export default function NewReservasPage() {
   const {
     state,
     setDate,
     setGuests,
+    setPreferredZone,
     setFormValue,
     setStep,
     selectTimeSlot,
     submitReservation,
     resetReservation,
     updateGuestDietary,
-    setGuestDietaryRestrictions,
   } = useReservationLogic();
 
-  const { date, startIso, endIso, guests, success, loading, error, guestDietaryRestrictions } = state;
+  const [editingSchedule, setEditingSchedule] = useState(false);
+
+  const {
+    date,
+    startIso,
+    endIso,
+    guests,
+    preferredZone,
+    slots,
+    loadingAvailability,
+    success,
+    loading,
+    error,
+    guestDietaryRestrictions,
+    createdReservation,
+  } = state;
+
+  const hasSlot = Boolean(startIso && endIso);
+  const showSelectors = !hasSlot || editingSchedule;
+
+  const dietaryCount = Array.isArray(guestDietaryRestrictions)
+    ? guestDietaryRestrictions.reduce(
+        (acc, g) => acc + (Array.isArray(g?.restrictions) ? g.restrictions.length : 0),
+        0
+      )
+    : 0;
+
+  const handleSelectTomorrow = () => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const y = tomorrow.getFullYear();
+    const m = String(tomorrow.getMonth() + 1).padStart(2, "0");
+    const d = String(tomorrow.getDate()).padStart(2, "0");
+    setDate(`${y}-${m}-${d}`);
+  };
+
+  const handleStepClick = (stepId: number) => {
+    setStep(stepId);
+    if (stepId < 2) {
+      setEditingSchedule(true);
+    } else if (hasSlot) {
+      setEditingSchedule(false);
+    }
+  };
+
+  const formattedDateChip = date
+    ? new Date(`${date}T12:00:00`).toLocaleDateString("es-AR", {
+        weekday: "short",
+        day: "numeric",
+        month: "short",
+      })
+    : "";
+
+  const formattedTimeChip = startIso
+    ? new Date(startIso).toLocaleTimeString("es-AR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      })
+    : "";
 
   if (success) {
     return (
-      <NewReservationSuccess
-        date={date}
-        time={startIso}
-        guests={guests}
-        guestDietaryRestrictions={guestDietaryRestrictions}
-        onReset={resetReservation}
-      />
+      <div className={styles.pageShell}>
+        <div className={styles.ambientGlow} />
+        <NewReservationHero
+          currentStep={2}
+          hasSlot={true}
+          hasCustomerInfo={true}
+        />
+        <NewReservationSuccess
+          date={date}
+          time={startIso}
+          guests={guests}
+          preferredZone={preferredZone}
+          customerName={state.customerName}
+          createdReservation={createdReservation}
+          guestDietaryRestrictions={guestDietaryRestrictions}
+          onReset={() => {
+            setEditingSchedule(false);
+            resetReservation();
+          }}
+        />
+      </div>
     );
   }
 
-  const showHero = !date && !startIso && !endIso;
-
   return (
-    <>
-      {showHero && <NewReservationHero />}
+    <div className={styles.pageShell}>
+      <div className={styles.ambientGlow} />
 
-      <div className={ui.newReservationLayout}>
-        <div className={ui.newReservationMain}>
-          {/* Paso 1: Fecha + Comensales */}
-          {!startIso && (
+      <NewReservationHero
+        currentStep={editingSchedule || !hasSlot ? (state.currentStep < 2 ? state.currentStep : 1) : 2}
+        hasSlot={hasSlot}
+        hasCustomerInfo={Boolean(state.customerName.trim() && state.customerPhone.trim())}
+        onStepClick={handleStepClick}
+      />
+
+      <main className={styles.splitContainer}>
+        {/* Columna izquierda (60%): Flujo editable no destructivo */}
+        <div className={styles.flowColumn}>
+          {hasSlot && !editingSchedule && (
+            <div className={styles.compactEditBar}>
+              <div className={styles.compactEditChips}>
+                <span className={styles.compactChip}>
+                  <Calendar size={14} className="text-[#F0B429]" />
+                  {formattedDateChip}
+                </span>
+                <span className={`${styles.compactChip} ${styles.compactChipAccent}`}>
+                  <Clock size={14} />
+                  {formattedTimeChip} hs
+                </span>
+                <span className={styles.compactChip}>
+                  <Users size={14} className="text-[#F0B429]" />
+                  {guests} {guests === 1 ? "pers." : "pers."}
+                </span>
+                <span className={styles.compactChip}>
+                  <MapPin size={14} className="text-[#F0B429]" />
+                  {ZONE_LABELS[preferredZone]}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setEditingSchedule(true)}
+                className={styles.editActionBtn}
+              >
+                <Pencil size={13} />
+                <span>Cambiar fecha / turno</span>
+              </button>
+            </div>
+          )}
+
+          {showSelectors && (
             <>
-              <NewDateSelector
-                value={date}
-                onChange={setDate}
-                minDate={new Date().toISOString().split("T")[0]}
-              />
+              <section className={styles.sectionCard}>
+                <NewDateSelector
+                  selectedDate={date}
+                  onSelectDate={(newDate) => {
+                    setDate(newDate);
+                    setStep(1);
+                  }}
+                />
 
-              {date && (
+                <div className={styles.subSectionDivider} />
+
                 <NewGuestSelector
                   value={guests}
-                  onChange={setGuests}
+                  preferredZone={preferredZone}
+                  onChange={(newGuests) => setGuests(newGuests)}
+                  onZoneChange={(zone) => setPreferredZone(zone)}
                   min={1}
                   max={20}
                 />
-              )}
+              </section>
+
+              <section className={styles.sectionCard}>
+                <NewTimeSlotSelector
+                  date={date}
+                  guests={guests}
+                  slots={slots}
+                  loading={loadingAvailability}
+                  selectedStartIso={startIso}
+                  onSelectSlot={(start, end) => {
+                    setEditingSchedule(false);
+                    void selectTimeSlot(start, end);
+                  }}
+                  onSelectTomorrow={handleSelectTomorrow}
+                />
+              </section>
             </>
           )}
 
-          {/* Paso 2: Horario */}
-          {date && !startIso && (
-            <NewTimeSlotSelector
-              date={date}
-              guests={guests}
-              onSelect={selectTimeSlot}
-            />
-          )}
-
-          {/* Paso 3: Datos del cliente + restricciones */}
-          {startIso && endIso && !success && (
-            <NewReservationForm
-              values={{
-                customerName:  state.customerName,
-                customerPhone: state.customerPhone,
-                customerEmail: state.customerEmail,
-                notes:         state.notes,
-              }}
-              guests={guests}
-              guestDietaryRestrictions={guestDietaryRestrictions}
-              onChange={setFormValue}
-              onDietaryChange={updateGuestDietary}
-              onSubmit={() => setStep(3)}
-              loading={loading}
-            />
-          )}
-
-          {error && (
-            <div className={ui.statePanelError}>
-              <p>{error}</p>
-            </div>
+          {hasSlot && (
+            <section className={`${styles.sectionCard} ${styles.sectionCardHighlight}`}>
+              <NewReservationForm
+                values={{
+                  customerName: state.customerName,
+                  customerPhone: state.customerPhone,
+                  customerEmail: state.customerEmail,
+                  occasion: state.occasion,
+                  notes: state.notes,
+                }}
+                guests={guests}
+                guestDietaryRestrictions={guestDietaryRestrictions}
+                onChange={setFormValue}
+                onDietaryChange={updateGuestDietary}
+                onSubmit={submitReservation}
+              />
+            </section>
           )}
         </div>
 
-        {/* Sidebar: resumen + confirmación */}
-        <div className={ui.newReservationSidebar}>
+        {/* Columna derecha (40% sticky): Pase VIP de Reserva */}
+        <div className={styles.sidebarColumn}>
           <NewReservationSummary
             date={date}
-            time={startIso}
+            startIso={startIso}
+            endIso={endIso}
             guests={guests}
+            preferredZone={preferredZone}
             customerName={state.customerName}
-            onConfirm={submitReservation}
+            customerPhone={state.customerPhone}
+            occasion={state.occasion}
+            dietaryCount={dietaryCount}
             loading={loading}
-            canConfirm={
-              !!startIso &&
-              !!endIso &&
-              !!state.customerName &&
-              !!state.customerPhone
-            }
+            error={error}
+            onConfirm={submitReservation}
           />
         </div>
-      </div>
-    </>
+      </main>
+    </div>
   );
 }

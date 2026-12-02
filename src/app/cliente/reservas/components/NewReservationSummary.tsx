@@ -1,93 +1,217 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Calendar, Clock, Users } from "lucide-react";
-import ui from "../../cliente-ui.module.css";
+import {
+  Calendar,
+  Clock,
+  Users,
+  User,
+  MapPin,
+  Sparkles,
+  CheckCircle2,
+  ArrowRight,
+  Loader2,
+  AlertCircle,
+} from "lucide-react";
+import type { PreferredZone } from "@/hooks/useReservationLogic";
+import styles from "../Reservas.module.css";
 
 interface NewReservationSummaryProps {
   date: string;
-  time: string;
+  startIso: string;
+  endIso: string;
   guests: number;
-  customerName?: string;
-  onConfirm: () => void;
+  preferredZone: PreferredZone;
+  customerName: string;
+  customerPhone: string;
+  occasion: string;
+  dietaryCount: number;
   loading: boolean;
-  canConfirm: boolean;
+  error: string | null;
+  onConfirm: () => void;
 }
+
+const ZONE_LABELS: Record<PreferredZone, string> = {
+  indoor: "Salón Interior",
+  outdoor: "Terraza Exterior",
+  bar: "Barra VIP",
+};
 
 export function NewReservationSummary({
   date,
-  time,
+  startIso,
+  endIso,
   guests,
+  preferredZone,
   customerName,
-  onConfirm,
+  customerPhone,
+  occasion,
+  dietaryCount,
   loading,
-  canConfirm,
+  error,
+  onConfirm,
 }: NewReservationSummaryProps) {
-  const formatDate = (dateStr: string) => {
-    if (!dateStr) return "Seleccionar fecha";
-    const date = new Date(dateStr + "T00:00:00");
-    return date.toLocaleDateString("es-AR", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-    });
-  };
+  const formattedDate = date
+    ? new Date(`${date}T12:00:00`).toLocaleDateString("es-AR", {
+        weekday: "short",
+        day: "numeric",
+        month: "long",
+      })
+    : "Sin seleccionar";
 
-  const formatTime = (timeStr: string) => {
-    if (!timeStr) return "Seleccionar horario";
-    const date = new Date(timeStr);
-    return date.toLocaleTimeString("es-AR", {
+  const formatTime = (iso: string) => {
+    if (!iso) return "";
+    return new Date(iso).toLocaleTimeString("es-AR", {
       hour: "2-digit",
       minute: "2-digit",
+      hour12: false,
     });
   };
 
+  const formattedRange = startIso
+    ? endIso
+      ? `${formatTime(startIso)} – ${formatTime(endIso)} hs`
+      : `${formatTime(startIso)} hs`
+    : null;
+
+  const hasSlot = Boolean(startIso && endIso);
+  const hasContact = Boolean(customerName.trim() && customerPhone.trim());
+  const canConfirm = hasSlot && hasContact;
+
+  const missingHint = !hasSlot
+    ? "Paso pendiente: elegí un horario disponible"
+    : !hasContact
+    ? "Paso pendiente: completá nombre completo y teléfono"
+    : null;
+
   return (
-    <div className={ui.newReservationSummary}>
-      <div className={ui.newReservationSummaryTitle}>Tu Reserva</div>
-
-      <div className={ui.newReservationSummaryItem}>
-        <div className={ui.newReservationSummaryLabel}>
-          <Calendar className="inline-block w-4 h-4 mr-2" />
-          Fecha
+    <aside className={styles.vipPassCard} aria-label="Pase de reserva en vivo">
+      <div className={styles.vipPassTopStrip} />
+      <div className={styles.vipPassBody}>
+        <div className={styles.vipPassHeader}>
+          <span className={styles.vipPassEyebrow}>Pase de Reserva</span>
+          <span className={styles.vipPassLiveTag}>En vivo</span>
         </div>
-        <div className={ui.newReservationSummaryValue}>{formatDate(date)}</div>
-      </div>
 
-      <div className={ui.newReservationSummaryItem}>
-        <div className={ui.newReservationSummaryLabel}>
-          <Clock className="inline-block w-4 h-4 mr-2" />
-          Horario
+        <div className={styles.vipRows}>
+          <div className={styles.vipRow}>
+            <span className={styles.vipRowLabel}>
+              <Calendar size={14} className="text-[#F0B429]" />
+              Fecha
+            </span>
+            <span className={styles.vipRowValue}>{formattedDate}</span>
+          </div>
+
+          <div className={styles.vipRow}>
+            <span className={styles.vipRowLabel}>
+              <Clock size={14} className="text-[#F0B429]" />
+              Horario
+            </span>
+            <span
+              className={`${styles.vipRowValue} ${
+                !formattedRange ? styles.vipRowPending : ""
+              }`}
+            >
+              {formattedRange ?? "Elegir horario"}
+            </span>
+          </div>
+
+          <div className={styles.vipRow}>
+            <span className={styles.vipRowLabel}>
+              <Users size={14} className="text-[#F0B429]" />
+              Comensales
+            </span>
+            <span className={styles.vipRowValue}>
+              {guests} {guests === 1 ? "persona" : "personas"}
+            </span>
+          </div>
+
+          <div className={styles.vipRow}>
+            <span className={styles.vipRowLabel}>
+              <MapPin size={14} className="text-[#F0B429]" />
+              Zona
+            </span>
+            <span className={styles.vipRowValue}>
+              {ZONE_LABELS[preferredZone]}
+            </span>
+          </div>
+
+          {customerName.trim() && (
+            <div className={styles.vipRow}>
+              <span className={styles.vipRowLabel}>
+                <User size={14} className="text-[#F0B429]" />
+                Titular
+              </span>
+              <span className={styles.vipRowValue}>{customerName.trim()}</span>
+            </div>
+          )}
+
+          {occasion && (
+            <div className={styles.vipRow}>
+              <span className={styles.vipRowLabel}>
+                <Sparkles size={14} className="text-[#F0B429]" />
+                Ocasión
+              </span>
+              <span className={styles.vipRowValue}>{occasion}</span>
+            </div>
+          )}
+
+          {dietaryCount > 0 && (
+            <div className={styles.vipRow}>
+              <span className={styles.vipRowLabel}>Alergias / Dieta</span>
+              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-[#F0B429] border border-amber-500/30">
+                {dietaryCount} aviso{dietaryCount > 1 ? "s" : ""} a cocina
+              </span>
+            </div>
+          )}
         </div>
-        <div className={ui.newReservationSummaryValue}>{formatTime(time)}</div>
-      </div>
 
-      <div className={ui.newReservationSummaryItem}>
-        <div className={ui.newReservationSummaryLabel}>
-          <Users className="inline-block w-4 h-4 mr-2" />
-          Personas
+        <div className={styles.ticketDivider} />
+
+        <div className={styles.perksList}>
+          <div className={styles.perkItem}>
+            <CheckCircle2 size={14} className={styles.perkIcon} />
+            <span>Confirmación inmediata sin seña</span>
+          </div>
+          <div className={styles.perkItem}>
+            <CheckCircle2 size={14} className={styles.perkIcon} />
+            <span>15 min de tolerancia en tu llegada</span>
+          </div>
+          <div className={styles.perkItem}>
+            <CheckCircle2 size={14} className={styles.perkIcon} />
+            <span>Preferencias y alergias notificadas al bar</span>
+          </div>
         </div>
-        <div className={ui.newReservationSummaryValue}>{guests}</div>
-      </div>
 
-      {customerName && (
-        <div className={ui.newReservationSummaryItem}>
-          <div className={ui.newReservationSummaryLabel}>Nombre</div>
-          <div className={ui.newReservationSummaryValue}>{customerName}</div>
-        </div>
-      )}
+        {error && (
+          <div className={styles.errorAlert} role="alert">
+            <AlertCircle size={15} className="inline mr-1.5 -mt-0.5" />
+            {error}
+          </div>
+        )}
 
-      <div className={ui.newReservationSummaryCTA}>
-        <motion.button
+        <button
+          type="button"
           onClick={onConfirm}
           disabled={!canConfirm || loading}
-          className={ui.newReservationSummaryButton}
-          whileHover={canConfirm && !loading ? { scale: 1.02 } : {}}
-          whileTap={canConfirm && !loading ? { scale: 0.98 } : {}}
+          className={styles.confirmBtn}
         >
-          {loading ? "Confirmando..." : "Confirmar reserva"}
-        </motion.button>
+          {loading ? (
+            <>
+              <Loader2 size={18} className="animate-spin" />
+              <span>Confirmando reserva…</span>
+            </>
+          ) : (
+            <>
+              <span>Confirmar Reserva</span>
+              <ArrowRight size={17} />
+            </>
+          )}
+        </button>
+
+        {missingHint && !loading && (
+          <p className={styles.missingHint}>{missingHint}</p>
+        )}
       </div>
-    </div>
+    </aside>
   );
 }
