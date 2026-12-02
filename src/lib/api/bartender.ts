@@ -225,6 +225,35 @@ export interface ReservationSlotDTO {
   tableCount: number;
 }
 
+export interface HeatmapTableDTO {
+  tableId: string;
+  tableNumber: number;
+  location: string;
+  capacity: number;
+  status: string;
+  slots: Array<{
+    timeSlot: string;
+    available: boolean;
+  }>;
+}
+
+export interface AvailabilityHeatmapDTO {
+  date: string;
+  timeSlots: string[];
+  tables: HeatmapTableDTO[];
+}
+
+export async function getReservationAvailabilityHeatmap(date: string) {
+  try {
+    const res = await api.get("/reservations/availability-heatmap", {
+      params: { date },
+    });
+    return extractData<AvailabilityHeatmapDTO>(res);
+  } catch (e) {
+    throw new Error(errMessage(e));
+  }
+}
+
 export async function createReservation(body: {
   customerName: string;
   customerPhone: string;

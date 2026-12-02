@@ -3,6 +3,7 @@ import {
   createReservation,
   getAvailableReservationTables,
   checkReservationAvailability,
+  getReservationAvailabilityHeatmap,
   type ReservationSlotDTO,
 } from "@/lib/api/bartender";
 import type { GuestDietaryEntry } from "@/lib/types/reservation";
@@ -160,19 +161,68 @@ export function useReservationLogic() {
       }));
 
       try {
-        const noonLocal = new Date(`${dateValue}T18:00:00`).toISOString();
+        const sampleStartDate = new Date(`${dateValue}T20:00:00`);
+        const sampleEndDate = new Date(sampleStartDate.getTime() + 90 * 60 * 1000);
+
         const data = await checkReservationAvailability({
           date: dateValue,
-          start: noonLocal,
+          start: sampleStartDate.toISOString(),
+          end: sampleEndDate.toISOString(),
           guests: guestsValue,
         });
 
         if (requestSeqRef.current !== reqId) return;
 
-        const rawSlots =
-          Array.isArray(data.slots) && data.slots.length > 0
-            ? data.slots
-            : buildFallbackSlots(dateValue, Boolean(data.available));
+        let rawSlots: ReservationSlotDTO[] = [];
+
+        if (Array.isArray(data.slots) && data.slots.length > 0) {
+          rawSlots = data.slots;
+        } else {
+          // Compatibilidad con backend sin campo `slots`: obtener mapa real por mesa/horario en 1 llamada
+          try {
+            const heatmap = await getReservationAvailabilityHeatmap(dateValue);
+            if (requestSeqRef.current !== reqId) return;
+
+            const matchingTables = (heatmap.tables ?? []).filter(
+              (t) => t.capacity >= guestsValue && t.status !== "maintenance"
+            );
+            const timeList =
+              Array.isArray(heatmap.timeSlots) && heatmap.timeSlots.length > 0
+                ? heatmap.timeSlots
+                : [
+                    "18:00",
+                    "18:30",
+                    "19:00",
+                    "19:30",
+                    "20:00",
+                    "20:30",
+                    "21:00",
+                    "21:30",
+                    "22:00",
+                    "22:30",
+                    "23:00",
+                    "23:30",
+                  ];
+
+            rawSlots = timeList.map((hhmm) => {
+              const slotStart = new Date(`${dateValue}T${hhmm}:00`);
+              const slotEnd = new Date(slotStart.getTime() + 90 * 60 * 1000);
+              const freeCount = matchingTables.reduce((count, table) => {
+                const entry = table.slots?.find((s) => s.timeSlot === hhmm);
+                return entry ? (entry.available ? count + 1 : count) : count + 1;
+              }, 0);
+
+              return {
+                startTime: slotStart.toISOString(),
+                endTime: slotEnd.toISOString(),
+                available: freeCount > 0,
+                tableCount: freeCount,
+              };
+            });
+          } catch {
+            rawSlots = buildFallbackSlots(dateValue, Boolean(data.available));
+          }
+        }
 
         const nowMs = Date.now();
         const normalizedSlots = rawSlots.map((slot) => {
