@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { Heart } from "lucide-react";
+import { Heart, Sparkles, Tag } from "lucide-react";
 
 import { useMenu }       from "@/hooks/useMenu";
 import { usePromotions } from "@/hooks/usePromotions";
@@ -14,13 +14,13 @@ import { MenuHero }            from "./components/MenuHero";
 import { CategoryScroller }    from "./components/CategoryScroller";
 import { SearchBar }           from "./components/SearchBar";
 import { ProductCard }         from "./components/ProductCard";
-import { PromotionSection }    from "./components/PromotionSection";
 import { ProductDetailDrawer } from "./components/ProductDetailDrawer";
 import { SkeletonGrid }        from "./components/SkeletonGrid";
 import { MenuEmptyState }      from "./components/MenuEmptyState";
 import { MenuErrorState }      from "./components/MenuErrorState";
 import { TableCodeGate }       from "./components/TableCodeGate";
 import { MenusShowcase }       from "./components/MenusShowcase";
+import { LiveOrderSidebar }    from "./components/LiveOrderSidebar";
 import styles from "./Carta.module.css";
 
 // ── Helpers ───────────────────────────────────────────────────────
@@ -156,32 +156,61 @@ function CartaContent() {
     );
   }
 
+  const topPromo = !promos.loading && promos.promotions.length > 0 ? promos.promotions[0] : null;
+  const topPromoBadge = topPromo
+    ? topPromo.type === "PERCENT"
+      ? `-${topPromo.value}%`
+      : topPromo.type === "2X1"
+      ? "2×1"
+      : topPromo.type === "FLAT"
+      ? `-$${topPromo.value}`
+      : "PROMO"
+    : null;
+
   // ── Render ────────────────────────────────────────────────────
   return (
     <main className={styles.page}>
-      {/* Hero */}
-      <MenuHero
-        totalProducts={menu.totalCount}
-        totalCategories={menu.categories.length}
-      />
+      {/* 1. Banner Editorial: Título a la izquierda + Promo activa a la derecha */}
+      <section className={styles.heroBanner}>
+        <div className={styles.heroInner}>
+          <div className={styles.heroLeft}>
+            <span className={styles.heroEyebrow}>
+              <Sparkles size={12} /> Carta de Nebula
+            </span>
+            <h1 className={styles.heroTitle}>
+              Nuestra <span className={styles.heroTitleGold}>Carta</span>
+            </h1>
+            <p className={styles.heroSubtitle}>
+              Descubrí lo que preparamos para vos esta noche: {menu.totalCount} opciones disponibles en {menu.categories.length} categorías.
+            </p>
+          </div>
 
-      {/* Promociones activas */}
-      {!promos.loading && promos.promotions.length > 0 && (
-        <section className={styles.promoSection}>
-          <PromotionSection
-            promotions={promos.promotions}
-            onProductClick={handlePromoProductClick}
-          />
-        </section>
-      )}
+          {topPromo && (
+            <div className={styles.heroPromoCard}>
+              <div className={styles.heroPromoTop}>
+                <span className={styles.heroPromoLabel}>
+                  <Tag size={12} /> Oferta activa hoy
+                </span>
+                {topPromoBadge && (
+                  <span className={styles.heroPromoBadge}>{topPromoBadge}</span>
+                )}
+              </div>
+              <h2 className={styles.heroPromoTitle}>{topPromo.name}</h2>
+              {topPromo.description && (
+                <p className={styles.heroPromoDesc}>{topPromo.description}</p>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
 
-      {/* Menús creados en el sistema de menús */}
+      {/* 2. Menús creados en el sistema */}
       <MenusShowcase />
 
-      {/* Barra unificada sticky: búsqueda + sort + categorías + favoritos */}
-      <div className={styles.toolbarSticky}>
-        <div className={styles.toolbarInner}>
-          <div className={styles.controls}>
+      {/* 3. Barra de Filtros Limpia (2 filas separadas, sin superposición) */}
+      <div className={styles.filterBar}>
+        <div className={styles.filterInner}>
+          <div className={styles.controlsRow}>
             <SearchBar
               query={menu.searchQuery}
               onQueryChange={menu.setSearchQuery}
@@ -191,18 +220,19 @@ function CartaContent() {
             />
           </div>
 
-          <div className={styles.categories}>
-            <CategoryScroller
-              categories={menu.categories}
-              activeCategory={showFavs ? "__favs__" : menu.activeCategory}
-              onSelect={(cat) => {
-                setShowFavs(false);
-                menu.setActiveCategory(cat);
-              }}
-              totalCount={menu.totalCount}
-            />
+          <div className={styles.categoriesRow}>
+            <div className={styles.categoriesScrollerWrap}>
+              <CategoryScroller
+                categories={menu.categories}
+                activeCategory={showFavs ? "__favs__" : menu.activeCategory}
+                onSelect={(cat) => {
+                  setShowFavs(false);
+                  menu.setActiveCategory(cat);
+                }}
+                totalCount={menu.totalCount}
+              />
+            </div>
 
-            {/* Pill de favoritos — solo si hay sesión */}
             {isLoggedIn ? (
               <button
                 type="button"
@@ -238,96 +268,104 @@ function CartaContent() {
         </div>
       </div>
 
-      {/* Productos */}
-      <div className={styles.productsSection} id="menu">
-        {/* Empty de favoritos */}
-        {showFavs && displayProducts.length === 0 && (
-          <div className={styles.favsEmpty}>
-            <Heart size={32} className={styles.favsEmptyIcon} aria-hidden="true" />
-            <p className={styles.favsEmptyText}>Todavía no guardaste favoritos</p>
-            <p className={styles.favsEmptySub}>
-              Tocá el corazón en cualquier producto de la carta para guardarlo
-            </p>
-            <button
-              type="button"
-              onClick={() => setShowFavs(false)}
-              className={styles.favsEmptyBtn}
-            >
-              Ver carta completa
-            </button>
-          </div>
-        )}
+      {/* 4. Cuerpo Split 70 / 30: Catálogo izquierda + Comanda Sidebar derecha */}
+      <div className={styles.splitLayout} id="menu">
+        <div className={styles.mainColumn}>
+          {showFavs && displayProducts.length === 0 && (
+            <div className={styles.favsEmpty}>
+              <Heart size={32} className={styles.favsEmptyIcon} aria-hidden="true" />
+              <p className={styles.favsEmptyText}>Todavía no guardaste favoritos</p>
+              <p className={styles.favsEmptySub}>
+                Tocá el corazón en cualquier producto de la carta para guardarlo
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowFavs(false)}
+                className={styles.favsEmptyBtn}
+              >
+                Ver carta completa
+              </button>
+            </div>
+          )}
 
-        {!showFavs && !menu.hasResults && (
-          <MenuEmptyState
-            isFiltered={menu.isFiltered}
-            searchQuery={menu.searchQuery}
-            onClearFilters={handleClearFilters}
-            onRetry={menu.retry}
-          />
-        )}
+          {!showFavs && !menu.hasResults && (
+            <MenuEmptyState
+              isFiltered={menu.isFiltered}
+              searchQuery={menu.searchQuery}
+              onClearFilters={handleClearFilters}
+              onRetry={menu.retry}
+            />
+          )}
 
-        {(showFavs ? displayProducts.length > 0 : menu.hasResults) && (
-          <>
-            {/* Vista agrupada — solo cuando no hay filtros activos ni favoritos */}
-            {!showFavs && menu.activeCategory === "all" && !menu.searchQuery ? (
-              <div className={styles.groupedView}>
-                {grouped.map(({ category, products }) => (
-                  <section key={category} className={styles.categorySection}>
-                    <h2 className={styles.categoryHeading}>{category}</h2>
-                    <div className={styles.grid}>
-                      {products.map((product, idx) => (
-                        <ProductCard
-                          key={product.id}
-                          product={product}
-                          panoramic={idx === 0}
-                          promotion={promos.getProductPromotion(
-                            product.id,
-                            product.dynamicPrice ?? product.price
-                          )}
-                          cartQty={getCartQty(product.id)}
-                          onAdd={handleAdd}
-                          onOpenDetail={handleOpenDetail}
-                        />
-                      ))}
-                    </div>
-                  </section>
-                ))}
-              </div>
-            ) : (
-              /* Vista plana: filtrado, búsqueda o favoritos */
-              <div className={styles.flatView}>
-                {showFavs && (
-                  <p className={styles.resultCount} aria-live="polite">
-                    {displayProducts.length} favorito{displayProducts.length !== 1 ? "s" : ""}
-                  </p>
-                )}
-                {!showFavs && menu.searchQuery.trim() && (
-                  <p className={styles.resultCount} aria-live="polite">
-                    {displayProducts.length}{" "}
-                    {displayProducts.length === 1 ? "resultado" : "resultados"}
-                    {` para "${menu.searchQuery}"`}
-                  </p>
-                )}
-                <div className={styles.grid}>
-                  {displayProducts.map((product) => (
-                    <ProductCard
-                      key={product.id}
-                      product={product}
-                      promotion={promos.getProductPromotion(
-                        product.id,
-                        product.dynamicPrice ?? product.price
-                      )}
-                      cartQty={getCartQty(product.id)}
-                      onAdd={handleAdd}
-                      onOpenDetail={handleOpenDetail}
-                    />
+          {(showFavs ? displayProducts.length > 0 : menu.hasResults) && (
+            <>
+              {!showFavs && menu.activeCategory === "all" && !menu.searchQuery ? (
+                <div className={styles.groupedView}>
+                  {grouped.map(({ category, products }) => (
+                    <section key={category} className={styles.categorySection}>
+                      <div className={styles.categoryHeader}>
+                        <h2 className={styles.categoryHeading}>{category}</h2>
+                        <span className={styles.categoryCount}>
+                          {products.length} {products.length === 1 ? "opción" : "opciones"}
+                        </span>
+                      </div>
+                      <div className={styles.grid}>
+                        {products.map((product, idx) => (
+                          <ProductCard
+                            key={product.id}
+                            product={product}
+                            panoramic={idx === 0}
+                            promotion={promos.getProductPromotion(
+                              product.id,
+                              product.dynamicPrice ?? product.price
+                            )}
+                            cartQty={getCartQty(product.id)}
+                            onAdd={handleAdd}
+                            onOpenDetail={handleOpenDetail}
+                          />
+                        ))}
+                      </div>
+                    </section>
                   ))}
                 </div>
-              </div>
-            )}
-          </>
-        )}
+              ) : (
+                <div className={styles.flatView}>
+                  {showFavs && (
+                    <p className={styles.resultCount} aria-live="polite">
+                      {displayProducts.length} favorito{displayProducts.length !== 1 ? "s" : ""}
+                    </p>
+                  )}
+                  {!showFavs && menu.searchQuery.trim() && (
+                    <p className={styles.resultCount} aria-live="polite">
+                      {displayProducts.length}{" "}
+                      {displayProducts.length === 1 ? "resultado" : "resultados"}
+                      {` para "${menu.searchQuery}"`}
+                    </p>
+                  )}
+                  <div className={styles.grid}>
+                    {displayProducts.map((product) => (
+                      <ProductCard
+                        key={product.id}
+                        product={product}
+                        promotion={promos.getProductPromotion(
+                          product.id,
+                          product.dynamicPrice ?? product.price
+                        )}
+                        cartQty={getCartQty(product.id)}
+                        onAdd={handleAdd}
+                        onOpenDetail={handleOpenDetail}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        <div className={styles.sidebarColumn}>
+          <LiveOrderSidebar />
+        </div>
       </div>
 
       {/* Drawer de detalle */}
