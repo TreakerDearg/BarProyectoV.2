@@ -8,21 +8,12 @@ import {
   ChevronDown, ChevronUp, AlertCircle, Gift,
 } from "lucide-react";
 import styles from "./descargar.module.css";
-
-// ── Constantes ────────────────────────────────────────────────────
-// Al publicar una release nueva: actualizá APP_VERSION, APP_SIZE,
-// APK_URL y verificá que RELEASES_URL siga siendo válida.
-// (GitHub → Releases → clic derecho sobre el .apk → copiar enlace)
-const APP_VERSION = "1.2.0";
-const APP_SIZE    = "122 MB";
-
-const APK_URL =
-  (process.env.NEXT_PUBLIC_APK_URL as string | undefined) ??
-  "https://github.com/TreakerDearg/BarProyectoV.2/releases/download/App/nebula-cliente-v1.2.0.apk";
+import {
+  FALLBACK_APK_RELEASE,
+  type ApkReleaseInfo,
+} from "@/lib/github/latestApkRelease";
 
 const RELEASES_URL = "https://github.com/TreakerDearg/BarProyectoV.2/releases";
-
-const IS_DIRECT_APK = APK_URL.endsWith(".apk");
 
 // ── Novedades de la versión ───────────────────────────────────────
 const NEWS = [
@@ -115,13 +106,15 @@ const STEPS = [
   },
 ] as const;
 
-// ── Stats ─────────────────────────────────────────────────────────
-const STATS = [
-  { value: `v${APP_VERSION}`, label: "Versión" },
-  { value: APP_SIZE, label: "Tamaño" },
-  { value: "Android 8+", label: "Requisito" },
-  { value: "Gratis", label: "Precio" },
-] as const;
+// ── Stats dinámicas según última release ──────────────────────────
+function buildStats(version: string, sizeLabel: string) {
+  return [
+    { value: `v${version}`, label: "Versión" },
+    { value: sizeLabel, label: "Tamaño" },
+    { value: "Android 8+", label: "Requisito" },
+    { value: "Gratis", label: "Precio" },
+  ] as const;
+}
 
 // ── Paso expandible ───────────────────────────────────────────────
 function InstallStep({
@@ -168,7 +161,18 @@ function InstallStep({
 // Suscripción vacía y estable: el user-agent no cambia durante la sesión.
 const subscribeNoop = () => () => {};
 
-export function DescargarClient() {
+export function DescargarClient({
+  release = FALLBACK_APK_RELEASE,
+}: {
+  release?: ApkReleaseInfo;
+}) {
+  const APP_VERSION = release.version;
+  const APP_SIZE = release.sizeLabel;
+  const APK_URL = release.apkUrl;
+  const IS_DIRECT_APK = APK_URL.toLowerCase().endsWith(".apk");
+  const STATS = buildStats(APP_VERSION, APP_SIZE);
+  const RELEASES_LINK = release.releasesUrl || RELEASES_URL;
+
   // Snapshot del cliente evaluado post-hidratación: en el servidor devuelve
   // false (sin mismatch de hidratación) y no necesita setState en un efecto.
   const isAndroid = useSyncExternalStore(
@@ -267,11 +271,11 @@ export function DescargarClient() {
 
           <a
             className={styles.versionsLink}
-            href={RELEASES_URL}
+            href={RELEASES_LINK}
             target="_blank"
             rel="noreferrer"
           >
-            Ver todas las versiones
+            Ver todas las versiones ({release.releaseTag})
             <ArrowRight size={13} aria-hidden="true" />
           </a>
         </div>
@@ -298,9 +302,11 @@ export function DescargarClient() {
       <section className={styles.newsSection} aria-labelledby="news-title">
         <div className={styles.sectionHeader}>
           <h2 id="news-title" className={styles.sectionTitle}>
-            Novedades de la {APP_VERSION}
+            Novedades de la v{APP_VERSION}
           </h2>
-          <p className={styles.sectionSub}>Lo último que llegó a la app</p>
+          <p className={styles.sectionSub}>
+            {release.releaseNotes || "Lo último que llegó a la app"}
+          </p>
         </div>
 
         <div className={styles.newsGrid}>

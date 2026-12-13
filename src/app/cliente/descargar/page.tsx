@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { DescargarClient } from "./DescargarClient";
+import { getLatestApkRelease } from "@/lib/github/latestApkRelease";
+
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Descargar Nebula App — Android",
@@ -12,6 +15,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function DescargarPage() {
-  return <DescargarClient />;
+export default async function DescargarPage() {
+  const release = await getLatestApkRelease();
+  return <DescargarClient release={release} />;
 }

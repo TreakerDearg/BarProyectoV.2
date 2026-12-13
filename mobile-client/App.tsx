@@ -27,8 +27,9 @@ import * as SplashScreen from 'expo-splash-screen';
 import { socketService }  from './src/socket/socketService';
 import { useAuthStore }   from './src/stores/useAuthStore';
 
-// ── Navigator ─────────────────────────────────────────────────────────────────
+// ── Navigator & Updates ───────────────────────────────────────────────────────
 import AppNavigator from './src/navigation/AppNavigator';
+import { AppUpdateBanner } from './src/components/AppUpdateBanner';
 
 // ── Theme ─────────────────────────────────────────────────────────────────────
 import { Colors } from './src/theme/colors';
@@ -101,6 +102,7 @@ export default function App() {
           <NavigationContainer theme={NavigationTheme}>
             <AppNavigator />
           </NavigationContainer>
+          <AppUpdateBanner />
         </View>
       </SafeAreaProvider>
     </GestureHandlerRootView>
