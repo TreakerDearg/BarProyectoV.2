@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import type { DashboardStats } from "../services/dashboardService";
+import type { DashboardStats, UpcomingReservation } from "../types/dashboard.types";
+import { formatTime } from "../utils/formatters";
 
 export interface LiveActivityItem {
   id: string;
@@ -32,8 +33,6 @@ type DashboardState = {
   setLastSync: (iso: string) => void;
   setSocketConnected: (v: boolean) => void;
   updateKpis: (kpis: Partial<DashboardStats>) => void;
-  patchService: (patch: Partial<DashboardStats>) => void;
-  patchSales: (patch: Partial<DashboardStats>) => void;
   patchInventory: (patch: Partial<DashboardStats["inventory"]>) => void;
   patchMetrics: (metrics: {
     activeOrdersCount?: number;
@@ -41,7 +40,7 @@ type DashboardState = {
     barLoad?: number;
   }) => void;
   addActivity: (item: Omit<LiveActivityItem, "id">) => void;
-  setActivitiesFromReservations: (reservations: unknown[]) => void;
+  setActivitiesFromReservations: (reservations: UpcomingReservation[]) => void;
   pushAlert: (alert: Omit<DashboardAlert, "id">) => void;
   dismissAlert: (id: string) => void;
 };
@@ -76,18 +75,6 @@ export const useDashboardStore = create<DashboardState>((set) => ({
       lastSync: new Date().toISOString(),
     })),
 
-  patchService: (patch) =>
-    set((state) => ({
-      data: state.data ? { ...state.data, ...patch } : null,
-      lastSync: new Date().toISOString(),
-    })),
-
-  patchSales: (patch) =>
-    set((state) => ({
-      data: state.data ? { ...state.data, ...patch } : null,
-      lastSync: new Date().toISOString(),
-    })),
-
   patchInventory: (patch) =>
     set((state) => ({
       data: state.data
@@ -108,40 +95,35 @@ export const useDashboardStore = create<DashboardState>((set) => ({
   addActivity: (item) =>
     set((state) => ({
       liveActivities: [
-        { ...item, id: `${item.type}-${Date.now()}` },
+        { ...item, id: `${item.type}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` },
         ...state.liveActivities,
       ].slice(0, MAX_ACTIVITIES),
     })),
 
   setActivitiesFromReservations: (reservations) => {
     const list = Array.isArray(reservations) ? reservations : [];
-    const items: LiveActivityItem[] = list.map(
-      (
-        res: any,
-        i: number
-      ) => ({
-        id: `res-${i}-${res.startTime}`,
-        title: "Reserva",
-        desc: `${res.customerName ?? res.name ?? "Cliente"} · ${res.guests ?? res.partySize ?? "?"} personas`,
-        time: res.startTime
-          ? new Date(res.startTime).toLocaleTimeString("es-MX", {
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-          : "—",
-        type: "reservation" as const,
-      })
-    );
+    const items: LiveActivityItem[] = list.map((res, i) => ({
+      id: `res-${res.id ?? i}-${res.startTime}`,
+      title: res.isVIP ? "Reserva VIP" : "Reserva",
+      desc: `${res.name || "Cliente"} · ${res.partySize ?? "?"} personas${res.tableNumber ? ` · Mesa ${res.tableNumber}` : ""}`,
+      time: formatTime(res.startTime),
+      type: "reservation",
+    }));
     set({ liveActivities: items });
   },
 
   pushAlert: (alert) =>
-    set((state) => ({
-      alerts: [
-        { ...alert, id: `alert-${Date.now()}` },
-        ...state.alerts,
-      ].slice(0, MAX_ALERTS),
-    })),
+    set((state) => {
+      const deduped = state.alerts.filter(
+        (existing) => !(existing.type === alert.type && existing.message === alert.message)
+      );
+      return {
+        alerts: [
+          { ...alert, id: `${alert.type}-${Date.now()}` },
+          ...deduped,
+        ].slice(0, MAX_ALERTS),
+      };
+    }),
 
   dismissAlert: (id) =>
     set((state) => ({

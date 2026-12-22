@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useRef } from "react";
-
-import { fetchDashboard } from "../services/dashboardService";
+import { clearDashboardCache, fetchDashboard } from "../services/dashboardService";
 import { useDashboardStore } from "../store/dashboardStore";
+import type { DashboardStats } from "../types/dashboard.types";
 import {
   socketService,
   connectSalonSockets,
   getMainSocket,
 } from "../../../services/socket";
 import { getDashboardPermissions, filterDashboardData } from "../../../utils/permissions";
+import { formatTime } from "../utils/formatters";
 
-const POLL_MS = 60_000; // Increased from 45s to 60s to reduce server load
-const ORDER_REFRESH_DEBOUNCE_MS = 3_000; // Increased from 2.5s to 3s
+const POLL_MS = 60_000;
+const ORDER_REFRESH_DEBOUNCE_MS = 2_500;
 
-export function useDashboard(view: string = "all", range: string = "7") {
+export function useDashboard(view: string = "operation", range: string = "7") {
   const {
     setData,
     setLoading,
@@ -30,7 +31,6 @@ export function useDashboard(view: string = "all", range: string = "7") {
   const abortRef = useRef<AbortController | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const orderRefreshRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const socketsReadyRef = useRef(false);
 
   const load = useCallback(
     async (opts?: { silent?: boolean; forceRefresh?: boolean }) => {
@@ -42,15 +42,17 @@ export function useDashboard(view: string = "all", range: string = "7") {
         if (!opts?.silent) setLoading(true);
         setError(null);
 
-        const data = await fetchDashboard(controller.signal, view, range, opts?.forceRefresh);
-        
-        // Apply permission-based filtering
+        if (opts?.forceRefresh) {
+          clearDashboardCache();
+        }
+
+        const raw = await fetchDashboard(controller.signal, view, range, opts?.forceRefresh);
         const permissions = getDashboardPermissions();
-        const filteredData = filterDashboardData(data, permissions);
-        
-        setData(filteredData);
-        setActivitiesFromReservations(data.recentReservations ?? []);
-        setLastSync(data.timestamp ?? new Date().toISOString());
+        const filtered = filterDashboardData(raw, permissions) as DashboardStats;
+
+        setData(filtered);
+        setActivitiesFromReservations(filtered.recentReservations ?? []);
+        setLastSync(filtered.timestamp ?? new Date().toISOString());
       } catch (err: unknown) {
         const e = err as { name?: string; message?: string };
         if (e?.name === "AbortError" || e?.name === "CanceledError") return;
@@ -59,20 +61,15 @@ export function useDashboard(view: string = "all", range: string = "7") {
         if (!opts?.silent) setLoading(false);
       }
     },
-    [
-      view,
-      range,
-      setData,
-      setLoading,
-      setError,
-      setLastSync,
-      setActivitiesFromReservations,
-    ]
+    [view, range, setData, setLoading, setError, setLastSync, setActivitiesFromReservations]
   );
 
-  const scheduleOrderRefresh = useCallback(() => {
+  const scheduleRefresh = useCallback(() => {
     if (orderRefreshRef.current) clearTimeout(orderRefreshRef.current);
-    orderRefreshRef.current = setTimeout(() => load({ silent: true }), ORDER_REFRESH_DEBOUNCE_MS);
+    orderRefreshRef.current = setTimeout(() => {
+      clearDashboardCache();
+      load({ silent: true });
+    }, ORDER_REFRESH_DEBOUNCE_MS);
   }, [load]);
 
   useEffect(() => {
@@ -80,29 +77,30 @@ export function useDashboard(view: string = "all", range: string = "7") {
   }, [load]);
 
   useEffect(() => {
-    if (socketsReadyRef.current) return;
-    socketsReadyRef.current = true;
-
     const token = localStorage.getItem("token") || undefined;
     connectSalonSockets(token);
 
     const main = getMainSocket();
-
-    const onConnect = () => setSocketConnected(true);
-    const onDisconnect = () => setSocketConnected(false);
-
     const trackingSocket = socketService.getSocket();
+
+    const syncConnection = () => {
+      setSocketConnected(Boolean(socketService.isConnected() || main?.connected));
+    };
+
+    const onConnect = () => syncConnection();
+    const onDisconnect = () => syncConnection();
+
     trackingSocket?.on("connect", onConnect);
     trackingSocket?.on("disconnect", onDisconnect);
     main?.on("connect", onConnect);
     main?.on("disconnect", onDisconnect);
+    syncConnection();
 
-    if (socketService.isConnected() || main?.connected) {
-      setSocketConnected(true);
-    }
-
-    const onKpiUpdate = (payload: { kpis?: Record<string, unknown> }) => {
-      if (payload?.kpis) updateKpis(payload.kpis as Parameters<typeof updateKpis>[0]);
+    const onKpiUpdate = (payload: { kpis?: Partial<DashboardStats> }) => {
+      if (!payload?.kpis) return;
+      const permissions = getDashboardPermissions();
+      const filtered = filterDashboardData(payload.kpis, permissions);
+      updateKpis(filtered);
     };
 
     const onMetricsUpdate = (payload: {
@@ -123,18 +121,10 @@ export function useDashboard(view: string = "all", range: string = "7") {
       message?: string;
       type?: string;
     }) => {
-      const ts = payload.timestamp ?? new Date().toISOString();
       addActivity({
         title: payload.activityType ?? payload.type ?? "Actividad",
-        desc:
-          payload.description ??
-          payload.message ??
-          payload.userName ??
-          "Evento del sistema",
-        time: new Date(ts).toLocaleTimeString("es-MX", {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
+        desc: payload.description ?? payload.message ?? payload.userName ?? "Evento del sistema",
+        time: formatTime(payload.timestamp ?? new Date().toISOString()),
         type: "system",
       });
     };
@@ -148,16 +138,11 @@ export function useDashboard(view: string = "all", range: string = "7") {
       addActivity({
         title: "Descuento aplicado",
         desc: `${payload.reason ?? "Promoción"} · $${payload.amount ?? 0}${payload.table ? ` · Mesa ${payload.table}` : ""}`,
-        time: payload.timestamp
-          ? new Date(payload.timestamp).toLocaleTimeString("es-MX", {
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-          : "Ahora",
+        time: payload.timestamp ? formatTime(payload.timestamp) : "Ahora",
         type: "discount",
       });
-      if (view === "sales") {
-        load({ silent: true });
+      if (view === "analytics") {
+        scheduleRefresh();
       }
     };
 
@@ -166,7 +151,7 @@ export function useDashboard(view: string = "all", range: string = "7") {
       message?: string;
       severity?: "low" | "medium" | "high";
       timestamp?: string;
-      data?: { lowStock?: number; outOfStock?: number };
+      data?: Partial<DashboardStats["inventory"]>;
     }) => {
       pushAlert({
         type: payload.type ?? "system",
@@ -177,14 +162,19 @@ export function useDashboard(view: string = "all", range: string = "7") {
 
       if (payload.type === "inventory") {
         if (payload.data) patchInventory(payload.data);
-        if (view === "inventory") load({ silent: true });
+        if (view === "inventory" || view === "operation") scheduleRefresh();
       }
     };
 
-    const onOrderEvent = () => scheduleOrderRefresh();
-
+    const onOrderEvent = () => scheduleRefresh();
+    const onInventoryEvent = () => {
+      if (view === "inventory" || view === "operation") scheduleRefresh();
+    };
+    const onTableOrResEvent = () => {
+      if (view === "operation") scheduleRefresh();
+    };
     const onPricingUpdate = () => {
-      if (view === "service") load({ silent: true });
+      if (view === "operation" || view === "analytics") scheduleRefresh();
     };
 
     socketService.on("kpi:update", onKpiUpdate);
@@ -192,10 +182,16 @@ export function useDashboard(view: string = "all", range: string = "7") {
     socketService.on("activity:new", onActivityNew);
     socketService.on("discount:applied", onDiscountApplied);
     socketService.on("alert:create", onAlert);
+    socketService.on("inventory:stock_changed", onInventoryEvent);
+    socketService.on("inventory:updated", onInventoryEvent);
 
     main?.on("order:created", onOrderEvent);
     main?.on("order:updated", onOrderEvent);
     main?.on("order:deleted", onOrderEvent);
+    main?.on("table:update", onTableOrResEvent);
+    main?.on("table:updated", onTableOrResEvent);
+    main?.on("reservation:created", onTableOrResEvent);
+    main?.on("reservation:updated", onTableOrResEvent);
     main?.on("pricing:multiplier_updated", onPricingUpdate);
 
     intervalRef.current = setInterval(() => load({ silent: true }), POLL_MS);
@@ -215,13 +211,17 @@ export function useDashboard(view: string = "all", range: string = "7") {
       socketService.off("activity:new", onActivityNew);
       socketService.off("discount:applied", onDiscountApplied);
       socketService.off("alert:create", onAlert);
+      socketService.off("inventory:stock_changed", onInventoryEvent);
+      socketService.off("inventory:updated", onInventoryEvent);
 
       main?.off("order:created", onOrderEvent);
       main?.off("order:updated", onOrderEvent);
       main?.off("order:deleted", onOrderEvent);
+      main?.off("table:update", onTableOrResEvent);
+      main?.off("table:updated", onTableOrResEvent);
+      main?.off("reservation:created", onTableOrResEvent);
+      main?.off("reservation:updated", onTableOrResEvent);
       main?.off("pricing:multiplier_updated", onPricingUpdate);
-
-      socketsReadyRef.current = false;
     };
   }, [
     view,
@@ -231,11 +231,10 @@ export function useDashboard(view: string = "all", range: string = "7") {
     patchInventory,
     addActivity,
     pushAlert,
-    scheduleOrderRefresh,
+    scheduleRefresh,
     setSocketConnected,
   ]);
 
   const store = useDashboardStore();
-
   return { ...store, reload: load };
 }

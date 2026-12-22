@@ -1,21 +1,36 @@
-"use client";
-
 import { useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import {
-  LayoutDashboard, UtensilsCrossed, ClipboardList,
-  CalendarDays, Armchair, Package, Wine, LogOut,
-  BookOpen, Users, Dices, Percent, ChevronLeft,
-  Settings, ChevronDown, BarChart3, Shield, Clock,
-  Activity, Calendar, TrendingUp, Bell, FlaskConical,
-  Layers, GlassWater, Gift, ChefHat, Globe,
+  LayoutDashboard,
+  UtensilsCrossed,
+  ClipboardList,
+  CalendarDays,
+  Armchair,
+  Package,
+  Wine,
+  LogOut,
+  BookOpen,
+  Users,
+  Dices,
+  Percent,
+  ChevronLeft,
+  Settings,
+  ChevronDown,
+  BarChart3,
+  Shield,
+  Clock,
+  Bell,
+  ChefHat,
+  Globe,
+  Gift,
+  X,
 } from "lucide-react";
 
 import { useAuthStore } from "../../store/authStore";
 import { useUIStore } from "../../store/uiStore";
 import { canAccessPath } from "../../config/accessControl";
+import { useNotificationBell } from "../shared/NotificationCenter";
 
-/* ── Rutas (sin cambios) ───────────────────────────────────────── */
 const PATHS = {
   DASHBOARD: "/dashboard",
   ORDERS: "/orders",
@@ -26,15 +41,10 @@ const PATHS = {
   MENUS: "/menus",
   INVENTORY: "/inventory",
   RECIPES: "/recipes",
-  RECIPES_NEW: "/recipes/new",
   EMPLOYEES: "/employees",
   EMPLOYEES_DASHBOARD: "/employees/dashboard",
   EMPLOYEES_ROLES: "/employees/roles",
-  EMPLOYEES_PERMISSIONS: "/employees/permissions",
   EMPLOYEES_SHIFTS: "/employees/shifts",
-  EMPLOYEES_ACTIVITY: "/employees/activity",
-  EMPLOYEES_SHIFT_MANAGEMENT: "/employees/shift-management",
-  EMPLOYEES_SHIFT_METRICS: "/employees/shift-metrics",
   ROULETTE: "/roulette",
   REWARDS: "/rewards",
   WEB: "/web",
@@ -46,7 +56,6 @@ interface NavItem {
   path: string;
   icon: React.ElementType;
   submenu?: NavItem[];
-  badge?: string;
 }
 
 interface NavSection {
@@ -54,78 +63,61 @@ interface NavSection {
   items: NavItem[];
 }
 
-/* ── Tooltip para sidebar colapsado ──────────────────────────── */
-function Tooltip({ label }: { label: string }) {
-  return (
-    <span className="
-      absolute left-full ml-3 z-50 px-3 py-1.5 text-xs font-semibold
-      bg-[#1C2333] border border-[#30363D] rounded-lg
-      shadow-[0_4px_20px_rgba(0,0,0,0.5)]
-      opacity-0 group-hover:opacity-100
-      translate-x-2 group-hover:translate-x-0
-      transition-all duration-150
-      whitespace-nowrap pointer-events-none text-[#E6EDF3]
-    ">
-      {label}
-    </span>
-  );
+interface SidebarProps {
+  isMobileDrawer?: boolean;
+  onCloseDrawer?: () => void;
 }
 
-/* ── Ítem de navegación simple ───────────────────────────────── */
-function NavItemLink({ item, collapsed }: { item: NavItem; collapsed: boolean }) {
+function NavItemLink({
+  item,
+  collapsed,
+  onNavigate,
+}: {
+  item: NavItem;
+  collapsed: boolean;
+  onNavigate?: () => void;
+}) {
   return (
     <NavLink
       to={item.path}
       end={item.path === "/recipes"}
+      onClick={onNavigate}
+      title={collapsed ? item.name : undefined}
+      aria-label={collapsed ? item.name : undefined}
       className={({ isActive }) =>
-        `group relative flex items-center gap-3 px-3 py-2.5 rounded-xl
-         text-sm font-medium transition-all duration-200 cursor-pointer
-         ${isActive
-          ? "bg-[#F0B429]/15 text-[#F0B429] border border-[#F0B429]/25 shadow-[0_0_12px_rgba(240,180,41,0.08)]"
-          : "text-[#8B949E] hover:text-[#E6EDF3] hover:bg-white/5 border border-transparent"
-        }
-         ${collapsed ? "justify-center" : ""}
-        `
+        `group flex items-center gap-3 min-h-[42px] px-3 py-2 rounded-[8px] text-sm transition-colors border ${isActive
+          ? "bg-[#D98A2B]/14 text-[#F4EFEA] font-semibold border-[#D98A2B]/40"
+          : "text-[#B8B0A6] font-medium hover:text-[#F4EFEA] hover:bg-[#221F1C] border-transparent"
+        } ${collapsed ? "justify-center px-0" : ""}`
       }
     >
       {({ isActive }) => (
         <>
-          {/* Borde izquierdo indicador de activo */}
-          {isActive && (
-            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 rounded-r-full bg-[#F0B429] shadow-[0_0_8px_rgba(240,180,41,0.7)]" />
-          )}
-
           <item.icon
             size={18}
-            className={`flex-shrink-0 transition-colors ${isActive ? "text-[#F0B429]" : "text-[#566270] group-hover:text-[#E6EDF3]"
+            aria-hidden="true"
+            className={`flex-shrink-0 ${isActive ? "text-[#E59D42]" : "text-[#91887E] group-hover:text-[#F4EFEA]"
               }`}
           />
-
-          {!collapsed && (
-            <span className="truncate leading-none">{item.name}</span>
-          )}
-
-          {!collapsed && item.badge && (
-            <span className="ml-auto text-[10px] font-black px-1.5 py-0.5 rounded-md bg-[#F0B429]/15 text-[#F0B429] border border-[#F0B429]/25">
-              {item.badge}
-            </span>
-          )}
-
-          {collapsed && <Tooltip label={item.name} />}
+          {!collapsed && <span className="truncate leading-none">{item.name}</span>}
         </>
       )}
     </NavLink>
   );
 }
 
-/* ── Ítem de navegación con submenu ──────────────────────────── */
 function NavItemSubmenu({
-  item, collapsed, expanded, onToggle,
+  item,
+  collapsed,
+  expanded,
+  onToggle,
+  onNavigate,
 }: {
   item: NavItem;
   collapsed: boolean;
   expanded: boolean;
   onToggle: () => void;
+  onNavigate?: () => void;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -134,20 +126,26 @@ function NavItemSubmenu({
     <div>
       <button
         type="button"
-        onClick={() => collapsed ? navigate(item.path) : onToggle()}
-        className={`group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl
-          text-sm font-medium transition-all duration-200 cursor-pointer
-          border
-          ${expanded && !collapsed
-            ? "bg-[#F0B429]/10 text-[#F0B429] border-[#F0B429]/20"
-            : "text-[#8B949E] hover:text-[#E6EDF3] hover:bg-white/5 border-transparent"
+        onClick={() => {
+          if (collapsed) {
+            navigate(item.path);
+            onNavigate?.();
+          } else {
+            onToggle();
           }
-          ${collapsed ? "justify-center" : ""}
-        `}
+        }}
+        aria-expanded={!collapsed ? expanded : undefined}
+        aria-label={collapsed ? item.name : undefined}
+        title={collapsed ? item.name : undefined}
+        className={`group w-full flex items-center gap-3 min-h-[42px] px-3 py-2 rounded-[8px] text-sm font-medium transition-colors border ${expanded && !collapsed
+            ? "bg-[#221F1C] text-[#F4EFEA] border-[#3F3A34]"
+            : "text-[#B8B0A6] hover:text-[#F4EFEA] hover:bg-[#221F1C] border-transparent"
+          } ${collapsed ? "justify-center px-0" : ""}`}
       >
         <item.icon
           size={18}
-          className={`flex-shrink-0 transition-colors ${expanded && !collapsed ? "text-[#F0B429]" : "text-[#566270] group-hover:text-[#E6EDF3]"
+          aria-hidden="true"
+          className={`flex-shrink-0 ${expanded && !collapsed ? "text-[#E59D42]" : "text-[#91887E] group-hover:text-[#F4EFEA]"
             }`}
         />
 
@@ -156,17 +154,16 @@ function NavItemSubmenu({
             <span className="flex-1 text-left truncate leading-none">{item.name}</span>
             <ChevronDown
               size={14}
-              className={`flex-shrink-0 text-[#566270] transition-transform duration-200 ${expanded ? "rotate-180" : ""}`}
+              aria-hidden="true"
+              className={`flex-shrink-0 text-[#91887E] transition-transform duration-150 ${expanded ? "rotate-180" : ""
+                }`}
             />
           </>
         )}
-
-        {collapsed && <Tooltip label={item.name} />}
       </button>
 
-      {/* Submenu expandido */}
       {!collapsed && expanded && (
-        <div className="mt-1 ml-4 pl-3 border-l-2 border-[#30363D] space-y-0.5">
+        <div className="mt-1 ml-4 pl-3 border-l border-[#2E2A26] space-y-0.5">
           {item.submenu!.map((sub) => {
             const currentFull = location.pathname + location.search;
             const isSubActive = sub.path.includes("?")
@@ -178,18 +175,17 @@ function NavItemSubmenu({
                 key={sub.name}
                 to={sub.path}
                 end
-                className={
-                  `group flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium
-                   transition-all duration-150
-                   ${isSubActive
-                    ? "text-[#F0B429] bg-[#F0B429]/8 border border-[#F0B429]/20"
-                    : "text-[#8B949E] hover:text-[#E6EDF3] hover:bg-white/4 border border-transparent"
-                  }`
-                }
+                onClick={onNavigate}
+                className={`group flex items-center gap-2.5 min-h-[36px] px-2.5 py-1.5 rounded-[7px] text-xs transition-colors border ${isSubActive
+                    ? "bg-[#D98A2B]/14 text-[#F4EFEA] font-semibold border-[#D98A2B]/35"
+                    : "text-[#91887E] font-medium hover:text-[#F4EFEA] hover:bg-[#221F1C] border-transparent"
+                  }`}
               >
                 <sub.icon
                   size={14}
-                  className={`flex-shrink-0 ${isSubActive ? "text-[#F0B429]" : "text-[#566270] group-hover:text-[#8B949E]"}`}
+                  aria-hidden="true"
+                  className={`flex-shrink-0 ${isSubActive ? "text-[#E59D42]" : "text-[#91887E] group-hover:text-[#B8B0A6]"
+                    }`}
                 />
                 <span className="truncate leading-none">{sub.name}</span>
               </NavLink>
@@ -201,28 +197,32 @@ function NavItemSubmenu({
   );
 }
 
-/* ── Componente principal ────────────────────────────────────── */
-export default function Sidebar() {
+export default function Sidebar({ isMobileDrawer = false, onCloseDrawer }: SidebarProps) {
   const logout = useAuthStore((s) => s.logout);
   const user = useAuthStore((s) => s.user);
   const navigate = useNavigate();
 
-  const collapsed = useUIStore((s) => s.sidebarCollapsed);
-  const toggle = useUIStore((s) => s.toggleSidebar);
+  const collapsedState = useUIStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useUIStore((s) => s.toggleSidebar);
+  const collapsed = isMobileDrawer ? false : collapsedState;
 
-  const [expanded, setExpanded] = useState<string | null>("Recetario & Escandallos");
+  const { unreadCount, toggle: toggleNotifications } = useNotificationBell();
 
-  const handleLogout = () => { logout(); navigate("/", { replace: true }); };
+  const [expanded, setExpanded] = useState<string | null>(null);
+
+  const handleLogout = () => {
+    logout();
+    onCloseDrawer?.();
+    navigate("/", { replace: true });
+  };
+
   const toggleSection = (name: string) =>
     setExpanded((prev) => (prev === name ? null : name));
 
-  /* ── Secciones de menú (sin cambios en lógica) ───────────── */
   const menuSections: NavSection[] = [
     {
-      title: "General",
-      items: [
-        { name: "Dashboard", path: PATHS.DASHBOARD, icon: LayoutDashboard },
-      ],
+      title: "Inicio",
+      items: [{ name: "Dashboard", path: PATHS.DASHBOARD, icon: LayoutDashboard }],
     },
     {
       title: "Operación",
@@ -234,150 +234,105 @@ export default function Sidebar() {
       ],
     },
     {
-      title: "Gestión",
+      title: "Carta y stock",
       items: [
         { name: "Productos", path: PATHS.PRODUCTS, icon: Wine },
         { name: "Menús", path: PATHS.MENUS, icon: UtensilsCrossed },
         { name: "Inventario", path: PATHS.INVENTORY, icon: Package },
         {
-          name: "Recetario & Escandallos",
+          name: "Recetario",
           path: PATHS.RECIPES,
           icon: BookOpen,
           submenu: [
-            { name: "Recetario General", path: PATHS.RECIPES, icon: BookOpen },
-            { name: "Barra & Cócteles", path: `${PATHS.RECIPES}?type=drink`, icon: Wine },
-            { name: "Cocina & Platos", path: `${PATHS.RECIPES}?type=food`, icon: ChefHat },
-            { name: "Centro de Control", path: `${PATHS.RECIPES}?view=dashboard`, icon: BarChart3 },
+            { name: "Recetario general", path: PATHS.RECIPES, icon: BookOpen },
+            { name: "Barra y cócteles", path: `${PATHS.RECIPES}?type=drink`, icon: Wine },
+            { name: "Cocina y platos", path: `${PATHS.RECIPES}?type=food`, icon: ChefHat },
+            { name: "Escandallos", path: `${PATHS.RECIPES}?view=dashboard`, icon: BarChart3 },
           ],
         },
       ],
     },
     {
-      title: "Sistema",
+      title: "Administración",
       items: [
         {
-          name: "Empleados",
+          name: "Personal",
           path: PATHS.EMPLOYEES,
           icon: Users,
           submenu: [
-            { name: "Directorio & Plantilla", path: PATHS.EMPLOYEES, icon: Users },
-            { name: "Turnos & Asistencia", path: PATHS.EMPLOYEES_SHIFTS, icon: Clock },
-            { name: "Roles & Permisos", path: PATHS.EMPLOYEES_ROLES, icon: Shield },
-            { name: "Inteligencia Laboral", path: PATHS.EMPLOYEES_DASHBOARD, icon: BarChart3 },
+            { name: "Directorio", path: PATHS.EMPLOYEES, icon: Users },
+            { name: "Turnos y asistencia", path: PATHS.EMPLOYEES_SHIFTS, icon: Clock },
+            { name: "Roles y permisos", path: PATHS.EMPLOYEES_ROLES, icon: Shield },
+            { name: "Métricas de equipo", path: PATHS.EMPLOYEES_DASHBOARD, icon: BarChart3 },
           ],
         },
-        { name: "Portal Web", path: PATHS.WEB, icon: Globe },
+        { name: "Portal web", path: PATHS.WEB, icon: Globe },
         { name: "Ruleta", path: PATHS.ROULETTE, icon: Dices },
         { name: "Recompensas", path: PATHS.REWARDS, icon: Gift },
         { name: "Configuración", path: PATHS.SETTINGS, icon: Settings },
       ],
     },
-  ].map((section) => ({
-    ...section,
-    items: section.items.filter((item) => canAccessPath(user?.role, item.path)),
-  })).filter((section) => section.items.length > 0);
-
-  /* ── Iniciales del usuario ───────────────────────────────── */
-  const initials = user?.name
-    ? user.name.split(" ").map((w: string) => w[0]).join("").toUpperCase().slice(0, 2)
-    : "?";
+  ]
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => canAccessPath(user?.role, item.path)),
+    }))
+    .filter((section) => section.items.length > 0);
 
   return (
-    <aside
-      className={`
-        h-full flex flex-col relative overflow-hidden
-        bg-[#0D1117]
-        transition-all duration-300 ease-in-out
-        ${collapsed ? "w-[68px]" : "w-[240px]"}
-      `}
-    >
-      {/* Separador derecho visible */}
-      <div className="absolute right-0 top-0 bottom-0 w-px bg-[#30363D]" />
-
-      {/* ── Logo / Toggle ──────────────────────────────────── */}
+    <aside className="h-full w-full flex flex-col bg-[#191715] border-r border-[#2E2A26]">
+      {/* Marca y boton de colapso */}
       <div
-        className={`
-          flex items-center border-b border-[#30363D] flex-shrink-0
-          ${collapsed ? "justify-center px-3 py-4" : "justify-between px-4 py-4"}
-        `}
+        className={`flex items-center h-14 border-b border-[#2E2A26] flex-shrink-0 ${collapsed ? "justify-center px-2" : "justify-between px-4"
+          }`}
       >
         {!collapsed && (
-          <div className="min-w-0">
-            <p className="text-sm font-black tracking-[0.15em] text-[#E6EDF3] leading-none">
-              BARTENDER
-            </p>
-            <p className="text-[10px] text-[#F0B429]/70 font-bold tracking-[0.20em] uppercase mt-0.5">
-              Bar Control
-            </p>
-          </div>
+          <span className="text-sm font-bold tracking-wide text-[#F4EFEA] truncate">
+            Bartender
+          </span>
         )}
 
-        <button
-          type="button"
-          onClick={toggle}
-          className="p-2 rounded-lg hover:bg-white/8 transition-colors flex-shrink-0 group"
-          title={collapsed ? "Expandir menú" : "Colapsar menú"}
-        >
-          <ChevronLeft
-            size={16}
-            className={`text-[#566270] group-hover:text-[#E6EDF3] transition-all duration-300 ${collapsed ? "rotate-180" : ""}`}
-          />
-        </button>
+        {isMobileDrawer ? (
+          <button
+            type="button"
+            onClick={onCloseDrawer}
+            aria-label="Cerrar menú"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#B8B0A6] hover:text-[#F4EFEA] hover:bg-[#221F1C] transition-colors"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expandir barra lateral" : "Colapsar barra lateral"}
+            title={collapsed ? "Expandir menú" : "Colapsar menú"}
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#91887E] hover:text-[#F4EFEA] hover:bg-[#221F1C] transition-colors"
+          >
+            <ChevronLeft
+              size={16}
+              aria-hidden="true"
+              className={`transition-transform duration-200 ${collapsed ? "rotate-180" : ""}`}
+            />
+          </button>
+        )}
       </div>
 
-      {/* ── Perfil del usuario ─────────────────────────────── */}
-      {!collapsed && user && (
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[#30363D] flex-shrink-0 bg-[#161B22]/50">
-          {/* Avatar */}
-          <div className="relative flex-shrink-0">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#F0B429]/50 to-[#C8920F]/30 border-2 border-[#F0B429]/30 flex items-center justify-center">
-              <span className="text-xs font-black text-[#F0B429]">{initials}</span>
-            </div>
-            {/* Punto online */}
-            <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#3FB950] border-2 border-[#0D1117] shadow-[0_0_6px_#3FB950]" />
-          </div>
-
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-[#E6EDF3] truncate leading-none">
-              {user.name?.split(" ")[0] || "Usuario"}
-            </p>
-            <p className="text-xs text-[#566270] capitalize truncate mt-0.5">
-              {user.role || "staff"}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Avatar colapsado */}
-      {collapsed && user && (
-        <div className="flex justify-center py-3 border-b border-[#30363D] flex-shrink-0">
-          <div className="relative group">
-            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#F0B429]/50 to-[#C8920F]/30 border-2 border-[#F0B429]/30 flex items-center justify-center">
-              <span className="text-xs font-black text-[#F0B429]">{initials}</span>
-            </div>
-            <div className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#3FB950] border-2 border-[#0D1117]" />
-            <Tooltip label={user.name?.split(" ")[0] || "Usuario"} />
-          </div>
-        </div>
-      )}
-
-      {/* ── Navegación ─────────────────────────────────────── */}
+      {/* Navegacion */}
       <nav
-        className={`
-          flex-1 overflow-y-auto py-4 space-y-5 relative z-10
-          scrollbar-thin scrollbar-track-transparent scrollbar-thumb-[#30363D]
-          ${collapsed ? "px-2" : "px-3"}
-        `}
+        aria-label="Navegación principal"
+        className={`flex-1 overflow-y-auto py-3 space-y-4 dash-scrollbar ${collapsed ? "px-2" : "px-3"
+          }`}
       >
         {menuSections.map((section) => (
-          <div key={section.title}>
-            {/* Título de sección */}
+          <div key={section.title} className="space-y-1">
             {!collapsed ? (
-              <p className="text-[10px] font-black text-[#566270] tracking-[0.18em] uppercase mb-2 px-3">
+              <p className="text-xs font-semibold text-[#91887E] px-3 pb-1">
                 {section.title}
               </p>
             ) : (
-              <div className="h-px bg-[#30363D] my-1 mx-2" />
+              <div className="h-px bg-[#2E2A26] my-2 mx-1" />
             )}
 
             <div className="space-y-0.5">
@@ -389,12 +344,14 @@ export default function Sidebar() {
                     collapsed={collapsed}
                     expanded={expanded === item.name}
                     onToggle={() => toggleSection(item.name)}
+                    onNavigate={onCloseDrawer}
                   />
                 ) : (
                   <NavItemLink
                     key={item.name}
                     item={item}
                     collapsed={collapsed}
+                    onNavigate={onCloseDrawer}
                   />
                 )
               )}
@@ -403,51 +360,45 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      {/* ── Footer ────────────────────────────────────────── */}
-      <div className="border-t border-[#30363D] p-2 space-y-1 flex-shrink-0">
-        {/* Notificaciones */}
+      {/* Pie del sidebar con controles reales */}
+      <div className="border-t border-[#2E2A26] p-2 space-y-1 flex-shrink-0">
         <button
           type="button"
-          title="Notificaciones"
-          className={`
-            group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl
-            text-sm text-[#566270] hover:text-[#E6EDF3] hover:bg-white/5
-            transition-all duration-200 border border-transparent
-            ${collapsed ? "justify-center" : ""}
-          `}
+          onClick={() => {
+            toggleNotifications();
+            onCloseDrawer?.();
+          }}
+          aria-label={
+            unreadCount > 0
+              ? `Notificaciones (${unreadCount} sin leer)`
+              : "Notificaciones"
+          }
+          title={collapsed ? "Notificaciones" : undefined}
+          className={`w-full flex items-center gap-3 min-h-[42px] px-3 py-2 rounded-[8px] text-sm font-medium text-[#B8B0A6] hover:text-[#F4EFEA] hover:bg-[#221F1C] transition-colors ${collapsed ? "justify-center px-0" : ""
+            }`}
         >
-          <Bell size={17} className="flex-shrink-0" />
-          {!collapsed && <span className="font-medium">Notificaciones</span>}
-          {collapsed && <Tooltip label="Notificaciones" />}
+          <span className="relative flex-shrink-0">
+            <Bell size={17} aria-hidden="true" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#D98A2B] text-[#121110] text-[10px] font-bold flex items-center justify-center dash-tabular">
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
+          </span>
+          {!collapsed && <span>Notificaciones</span>}
         </button>
 
-        {/* Cerrar sesión */}
         <button
           type="button"
           onClick={handleLogout}
-          title="Cerrar sesión"
-          className={`
-            group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl
-            text-sm text-[#F85149]/60 hover:text-[#F85149] hover:bg-[#F85149]/8
-            border border-transparent hover:border-[#F85149]/20
-            transition-all duration-200
-            ${collapsed ? "justify-center" : ""}
-          `}
+          aria-label={collapsed ? "Cerrar sesión" : undefined}
+          title={collapsed ? "Cerrar sesión" : undefined}
+          className={`w-full flex items-center gap-3 min-h-[42px] px-3 py-2 rounded-[8px] text-sm font-medium text-[#EA7A77] hover:bg-[#D9534F]/12 transition-colors ${collapsed ? "justify-center px-0" : ""
+            }`}
         >
-          <LogOut size={17} className="flex-shrink-0" />
-          {!collapsed && <span className="font-medium">Cerrar sesión</span>}
-          {collapsed && <Tooltip label="Cerrar sesión" />}
+          <LogOut size={17} aria-hidden="true" className="flex-shrink-0" />
+          {!collapsed && <span>Cerrar sesión</span>}
         </button>
-
-        {/* Indicador de estado — solo expandido */}
-        {!collapsed && (
-          <div className="flex items-center gap-2 px-3 pt-2 pb-1">
-            <div className="w-2 h-2 rounded-full bg-[#3FB950] animate-pulse shadow-[0_0_6px_#3FB950]" />
-            <span className="text-[10px] font-bold text-[#566270] uppercase tracking-[0.18em]">
-              Sistema online
-            </span>
-          </div>
-        )}
       </div>
     </aside>
   );

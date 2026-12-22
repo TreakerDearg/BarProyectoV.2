@@ -221,16 +221,31 @@ export function filterDashboardData<T extends object>(
   // Clear sales data if not permitted
   if (!permissions.canViewSalesData) {
     filtered.totalSales = 0;
+    filtered.periodSales = 0;
+    filtered.todaySales = 0;
     filtered.salesData = [];
     filtered.hourlyData = [];
     filtered.discountsGiven = 0;
     filtered.avgTicket = 0;
-    filtered.trends = { salesPct: 0, ordersPct: 0, ticketPct: 0 };
+    filtered.trends = { salesPct: 0, ordersPct: 0, ticketPct: 0, profitPct: 0 };
   }
 
   // Clear inventory data if not permitted
   if (!permissions.canViewInventoryData) {
-    filtered.inventory = { lowStock: 0, outOfStock: 0, stockValue: 0, criticalItems: [] };
+    filtered.inventory = {
+      totalItems: 0,
+      optimalItems: 0,
+      lowStock: 0,
+      outOfStock: 0,
+      totalCritical: 0,
+      stockValue: 0,
+      bySector: {
+        bar: { outOfStock: 0, lowStock: 0 },
+        kitchen: { outOfStock: 0, lowStock: 0 },
+        general: { outOfStock: 0, lowStock: 0 },
+      },
+      criticalItems: [],
+    };
     filtered.topProducts = [];
     filtered.topDrinks = [];
     filtered.topFoods = [];
@@ -238,18 +253,19 @@ export function filterDashboardData<T extends object>(
 
   // Remove staff data if not permitted
   if (!permissions.canViewStaffData) {
-    // Staff data is typically loaded separately, but we filter any staff-related fields
     delete filtered.staff;
   }
 
   // Remove cost/financial data if not permitted
   if (!permissions.canViewFinancialData) {
     delete filtered.revenueByCategory;
-    delete filtered.payments;
+    filtered.payments = null;
   }
 
   // Remove cost data specifically
   if (!permissions.canViewCostData) {
+    filtered.totalProfit = undefined;
+    filtered.profitMargin = null;
     // Remove any cost-related fields from products
     const topProducts = filtered["topProducts"];
     if (Array.isArray(topProducts)) {

@@ -42,3 +42,9 @@ yarn-error.log*
 next-env.d.ts
 
 
+# Carpetas de agentes e IDEs de IA
+.agents/
+.agents/
+.cursor/
+.devin/
+.qoder/
