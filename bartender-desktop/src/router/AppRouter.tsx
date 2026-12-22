@@ -90,6 +90,7 @@ export default function AppRouter() {
             </Route>
             <Route element={<RoleRoute path="/orders" />}>
               <Route path="/orders" element={<OrdersPage />} />
+              <Route path="/orders/history" element={<OrdersPage />} />
             </Route>
             <Route element={<RoleRoute path="/discounts" />}>
               <Route path="/discounts" element={<DiscountsSuite />} />

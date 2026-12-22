@@ -15,14 +15,31 @@ export interface ApplyDiscountPayload {
   note?: string;
 }
 
+interface ApiErrorLike {
+  response?: { data?: { message?: string; error?: string } };
+  message?: string;
+}
+
+interface WindowWithSocket extends Window {
+  socket?: { emit: (event: string, payload: unknown) => void };
+}
+
+const emitClientSocket = (event: string, payload: unknown) => {
+  if (typeof window !== "undefined") {
+    const win = window as WindowWithSocket;
+    win.socket?.emit(event, payload);
+  }
+};
+
 /* ==============================
    ERROR HANDLER
 ============================== */
-const extractError = (error: any): string => {
+const extractError = (error: unknown): string => {
+  const err = error as ApiErrorLike;
   return (
-    error?.response?.data?.message ||
-    error?.response?.data?.error ||
-    error?.message ||
+    err?.response?.data?.message ||
+    err?.response?.data?.error ||
+    err?.message ||
     "Unexpected error"
   );
 };
@@ -115,12 +132,10 @@ export const createOrder = async (order: {
 
 
   const { data } = await api.post("/orders", payload);
-  
+
   // Emitir evento para actualizar la mesa en tiempo real
-  if (typeof window !== 'undefined' && (window as any).socket) {
-    (window as any).socket.emit('order:created', data);
-  }
-  
+  emitClientSocket("order:created", data);
+
   return data;
 };
 /* ==============================
@@ -138,9 +153,7 @@ export const updateOrderStatus = async (
     });
 
     // Emitir evento para actualizar la mesa en tiempo real
-    if (typeof window !== 'undefined' && (window as any).socket) {
-      (window as any).socket.emit('order:update', data);
-    }
+    emitClientSocket("order:update", data);
 
     return data;
   } catch (error) {
@@ -168,9 +181,7 @@ export const updateOrderItemStatus = async (
     );
 
     // Emitir evento para actualizar la mesa en tiempo real
-    if (typeof window !== 'undefined' && (window as any).socket) {
-      (window as any).socket.emit('order:update', data);
-    }
+    emitClientSocket("order:update", data);
 
     return data;
 
@@ -201,7 +212,7 @@ export const applyDiscount = async (
 
     return data;
 
-  } catch (error: any) {
+  } catch (error: unknown) {
     throw new Error(extractError(error));
   }
 };
@@ -245,9 +256,7 @@ export const updateOrderItems = async (
     });
 
     // Emitir evento para actualizar la mesa en tiempo real
-    if (typeof window !== 'undefined' && (window as any).socket) {
-      (window as any).socket.emit('order:update', data);
-    }
+    emitClientSocket("order:update", data);
 
     return data;
   } catch (error) {

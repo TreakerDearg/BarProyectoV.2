@@ -17,9 +17,12 @@ export default function DashboardLayout({ children }: Props) {
   const location = useLocation();
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-  const isDashboardRoute =
-    location.pathname === "/dashboard" || location.pathname.startsWith("/dashboard/");
-  const appliedTheme = isDashboardRoute ? theme : "dark";
+  const isThemedRoute =
+    location.pathname === "/dashboard" ||
+    location.pathname.startsWith("/dashboard/") ||
+    location.pathname === "/orders" ||
+    location.pathname.startsWith("/orders/");
+  const appliedTheme = isThemedRoute ? theme : "dark";
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -80,13 +83,13 @@ export default function DashboardLayout({ children }: Props) {
         <header className="flex-shrink-0">
           <Header
             menuTriggerRef={menuTriggerRef}
-            showThemeToggle={isDashboardRoute}
+            showThemeToggle={isThemedRoute}
           />
         </header>
 
         <main
           className={`flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden dash-scrollbar ${
-            isDashboardRoute ? "bg-[var(--dash-bg)]" : "bg-[#0D1117]"
+            isThemedRoute ? "bg-[var(--dash-bg)]" : "bg-[#0D1117]"
           }`}
         >
           <div className="w-full h-full p-4 sm:p-5 lg:p-6 flex flex-col">

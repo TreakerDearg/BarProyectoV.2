@@ -1,320 +1,366 @@
-/**
- * useOrders — Hook centralizado para el módulo de órdenes.
- * Extrae toda la lógica de estado de OrdersPage.
- *
- * REGLA: Solo lógica. Cero JSX ni estilos.
- */
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   getOrders,
-  deleteOrder,
   updateOrderStatus,
   updateOrderItemStatus,
+  deleteOrder,
 } from "../services/orderService";
-import type { Order } from "../types/order";
-import {
-  connectSalonSockets,
-  onOrderCreated,
-  onOrderUpdated,
-  onOrderDeleted,
-} from "../../../services/socket";
+import { socketService } from "../../../services/socket";
 import { useSalonUiStore } from "../../../store/salonUiStore";
-import { useAuthStore } from "../../../store/authStore";
+import type { Order, OrderItemStatus, SelectedOrderItemRef } from "../types/order";
+import {
+  getOrderId,
+  getOrderItemId,
+  getOrderSortScore,
+  getTableDisplay,
+} from "../utils/orderFormatters";
+import { getElapsedMinutes } from "../utils/orderTime";
 
-/* ── Tipos exportados ──────────────────────────────────────── */
-export type FilterStatus =
-  | "all"
-  | "pending"
-  | "in-progress"
-  | "completed"
-  | "cancelled";
+export type OrderTab = "pending" | "in-progress" | "history" | "all";
+export type StationFilter = "all" | "drink" | "food";
 
-export type ItemStatus = "pending" | "preparing" | "ready" | "served";
-
-export interface SelectedItem {
-  _id?: string;
-  orderId?: string;
-  status?: string;
-  quantity?: number;
-  notes?: string;
-  product?: { name?: string; category?: string; type?: string };
+export interface TableChipOption {
+  key: string;
+  label: string;
 }
 
-/* ── Helper de prioridad ───────────────────────────────────── */
-export function getOrderPriority(order: Order): number {
-  if (!order.createdAt) return 0;
-  const minutes = (Date.now() - new Date(order.createdAt).getTime()) / 60000;
-  if (minutes > 20) return 3;
-  if (minutes > 10) return 2;
-  return 1;
-}
+export function useOrders(initialTab: OrderTab = "pending") {
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<OrderTab>(initialTab);
+  const [stationFilter, setStationFilter] = useState<StationFilter>("all");
+  const [search, setSearch] = useState("");
+  const [tableFilter, setTableFilter] = useState<string | null>(null);
+  const [selectedItem, setSelectedItem] = useState<SelectedOrderItemRef | null>(null);
+  const [actionLoadingKey, setActionLoadingKey] = useState<string | null>(null);
 
-/* ── Hook principal ────────────────────────────────────────── */
-export function useOrders() {
-  const [orders, setOrders]                   = useState<Order[]>([]);
-  const [loading, setLoading]                 = useState(false);
-  const [error, setError]                     = useState<string | null>(null);
-  const [filter, setFilter]                   = useState<FilterStatus>("pending");
-  const [searchQuery, setSearchQuery]         = useState("");
-  const [tableNumberFilter, setTableNumberFilter] = useState<number | null>(null);
-  const [activeFilters, setActiveFilters]     = useState<Record<string, string[]>>({});
-  const [selectedItem, setSelectedItem]       = useState<SelectedItem | null>(null);
-  const [itemStatusLoading, setItemStatusLoading] = useState(false);
-  const [editingOrder, setEditingOrder]       = useState<Order | null>(null);
-
-  const salonMode   = useSalonUiStore((s) => s.mode);
+  const salonMode = useSalonUiStore((s) => s.mode);
   const setSalonMode = useSalonUiStore((s) => s.setMode);
-  const token = useAuthStore((s) => s.token);
+  const abortRef = useRef<AbortController | null>(null);
 
-  /* ── Fetch ─────────────────────────────────────────────────── */
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async (silent = false) => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    if (!silent) setLoading(true);
+    setError(null);
+
     try {
-      setLoading(true);
-      const data = await getOrders();
-      setOrders(Array.isArray(data) ? data : []);
-    } catch {
-      setError("No se pudieron cargar las comandas");
+      const data = await getOrders({ signal: controller.signal });
+      const list = Array.isArray(data) ? data : [];
+      setOrders(list);
+
+      setSelectedItem((prev) => {
+        if (!prev) return null;
+        const freshOrder = list.find((o) => getOrderId(o) === prev.orderId);
+        if (!freshOrder) return null;
+        const freshItem = freshOrder.items?.find(
+          (i) => getOrderItemId(i) === prev.itemId
+        );
+        if (!freshItem) return null;
+        return {
+          orderId: prev.orderId,
+          itemId: prev.itemId,
+          order: freshOrder,
+          item: freshItem,
+        };
+      });
+    } catch (err: unknown) {
+      const e = err as { name?: string; message?: string };
+      if (e.name !== "AbortError" && e.name !== "CanceledError") {
+        setError(e.message || "No se pudieron cargar las comandas");
+      }
     } finally {
       setLoading(false);
     }
   }, []);
 
-  /* ── Socket real-time ──────────────────────────────────────── */
   useEffect(() => {
     fetchOrders();
-    connectSalonSockets(token || undefined);
-
-    const unwrapOrder = (payload: { order?: Order } | Order): Order =>
-      (payload as { order?: Order }).order ?? (payload as Order);
-
-    const upsert = (payload: { order?: Order } | Order) => {
-      const order = unwrapOrder(payload);
-      const orderId = order._id ?? (order as Order & { id?: string }).id;
-      if (!orderId) return;
-      setOrders((prev) => {
-        const idx = prev.findIndex((o) => o._id === orderId);
-        const normalized = { ...order, _id: orderId };
-        if (idx >= 0) {
-          const next = [...prev];
-          next[idx] = normalized;
-          return next;
-        }
-        return [normalized, ...prev];
-      });
-    };
-
-    const handleDeleteOrder = (
-      payload: Order | string | { id: string }
-    ) => {
-      const id =
-        typeof payload === "string"
-          ? payload
-          : "id" in payload
-          ? payload.id
-          : payload._id;
-      if (id) setOrders((prev) => prev.filter((o) => o._id !== id));
-    };
-
-    const cleanups = [
-      onOrderCreated((p) => upsert(p.order as unknown as Order)),
-      onOrderUpdated((p) => upsert(p.order as unknown as Order)),
-      onOrderDeleted((p) => handleDeleteOrder(p.order?.id ?? "")),
-    ];
-
-    return () => cleanups.forEach((fn) => fn());
+    return () => abortRef.current?.abort();
   }, [fetchOrders]);
 
-  /* ── Handlers ──────────────────────────────────────────────── */
-  const handleDelete = useCallback(async (id: string) => {
-    try {
-      await deleteOrder(id);
-    } catch {
-      setError("No se pudo anular la comanda");
-    }
+  useEffect(() => {
+    const upsertOrder = (updated: Order) => {
+      const targetId = getOrderId(updated);
+      if (!targetId) return;
+
+      setOrders((prev) => {
+        const exists = prev.some((o) => getOrderId(o) === targetId);
+        if (!exists) return [updated, ...prev];
+        return prev.map((o) => (getOrderId(o) === targetId ? updated : o));
+      });
+
+      setSelectedItem((prev) => {
+        if (!prev || prev.orderId !== targetId) return prev;
+        const freshItem = updated.items?.find(
+          (i) => getOrderItemId(i) === prev.itemId
+        );
+        if (!freshItem) return null;
+        return {
+          orderId: targetId,
+          itemId: prev.itemId,
+          order: updated,
+          item: freshItem,
+        };
+      });
+    };
+
+    const onCreated = (order: Order) => {
+      const id = getOrderId(order);
+      if (!id) return;
+      setOrders((prev) =>
+        prev.some((o) => getOrderId(o) === id) ? prev : [order, ...prev]
+      );
+    };
+
+    const onDeleted = (payload: Order | { _id?: string; id?: string }) => {
+      const targetId = getOrderId(payload);
+      if (!targetId) return;
+      setOrders((prev) => prev.filter((o) => getOrderId(o) !== targetId));
+      setSelectedItem((prev) => (prev?.orderId === targetId ? null : prev));
+    };
+
+    socketService.on("order:created", onCreated);
+    socketService.on("order:updated", upsertOrder);
+    socketService.on("order:update", upsertOrder);
+    socketService.on("order:deleted", onDeleted);
+
+    return () => {
+      socketService.off("order:created", onCreated);
+      socketService.off("order:updated", upsertOrder);
+      socketService.off("order:update", upsertOrder);
+      socketService.off("order:deleted", onDeleted);
+    };
   }, []);
 
-  const handleStatusChange = useCallback(
-    async (id: string, status: Order["status"]) => {
-      try {
-        const updated = await updateOrderStatus(id, status);
-        setOrders((prev) => prev.map((o) => (o._id === id ? updated : o)));
-      } catch {
-        setError("Error al cambiar el estado de la comanda");
-      }
-    },
-    []
-  );
-
-  const handleItemStatusChange = useCallback(
-    async (orderId: string, itemId: string, status: ItemStatus) => {
-      try {
-        setItemStatusLoading(true);
-        const updated = await updateOrderItemStatus(orderId, itemId, status);
-        setOrders((prev) =>
-          prev.map((o) => (o._id === orderId ? updated : o))
-        );
-        const item = updated.items.find((i) => i._id === itemId);
-        if (item) {
-          setSelectedItem({
-            _id:      item._id,
-            orderId,
-            status:   item.status,
-            quantity: item.quantity,
-            notes:    (item as { notes?: string }).notes,
-            product:
-              typeof item.product === "object" && item.product !== null
-                ? {
-                    name:     (item.product as { name?: string }).name,
-                    category: (item.product as { category?: string }).category,
-                    type:     (item.product as { type?: string }).type,
-                  }
-                : undefined,
-          });
-        }
-      } catch {
-        setError("No se pudo actualizar el ítem");
-      } finally {
-        setItemStatusLoading(false);
-      }
-    },
-    []
-  );
-
-  const handleEditOrder = useCallback(
-    (orderId: string) => {
-      const order = orders.find((o) => o._id === orderId);
-      if (order) setEditingOrder(order);
-    },
-    [orders]
-  );
-
-  /* ── Órdenes derivadas (filtrado + ordenamiento) ───────────── */
-  const processedOrders = useMemo(() => {
-    let list = orders.filter((o) =>
-      filter === "all" ? true : o.status === filter
-    );
-
-    if (salonMode === "simple") {
-      list = list.filter(
-        (o) => o.status === "pending" || o.status === "in-progress"
-      );
-    }
-
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim();
-      list = list.filter(
-        (o) =>
-          (o.table as { number?: number })?.number
-            ?.toString()
-            .includes(q) ||
-          o.items.some((i) =>
-            (i.product as { name?: string })?.name
-              ?.toLowerCase()
-              .includes(q)
-          )
-      );
-    }
-
-    if (tableNumberFilter !== null) {
-      list = list.filter(
-        (o) =>
-          (o.table as { number?: number })?.number === tableNumberFilter
-      );
-    }
-
-    if (activeFilters["status"]?.length > 0) {
-      list = list.filter((o) =>
-        activeFilters["status"]!.includes(o.status)
-      );
-    }
-
-    if (activeFilters["priority"]?.length > 0) {
-      list = list.filter((o) => {
-        const priority = getOrderPriority(o);
-        const filters  = activeFilters["priority"]!;
-        if (filters.includes("critical") && priority !== 3) return false;
-        if (filters.includes("high") && priority !== 2 && priority !== 3)
-          return false;
-        if (filters.includes("normal") && priority !== 1) return false;
-        return true;
-      });
-    }
-
-    return list.sort((a, b) => {
-      const pa = getOrderPriority(a);
-      const pb = getOrderPriority(b);
-      if (pb !== pa) return pb - pa;
-      const tA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-      const tB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-      return tA - tB;
-    });
-  }, [orders, filter, searchQuery, salonMode, activeFilters, tableNumberFilter]);
-
-  /* ── Stats ─────────────────────────────────────────────────── */
-  const stats = useMemo(
+  const counts = useMemo(
     () => ({
-      total:      orders.length,
-      pending:    orders.filter((o) => o.status === "pending").length,
+      pending: orders.filter((o) => o.status === "pending").length,
       inProgress: orders.filter((o) => o.status === "in-progress").length,
-      critical:   orders.filter(
-        (o) => getOrderPriority(o) === 3 && o.status !== "completed"
+      history: orders.filter(
+        (o) => o.status === "completed" || o.status === "cancelled"
       ).length,
+      all: orders.length,
     }),
     [orders]
   );
 
-  /* ── Números de mesa disponibles para los chips ────────────── */
-  const availableTableNumbers = useMemo(() => {
-    const active = orders.filter(
-      (o) => o.status !== "completed" && o.status !== "cancelled"
-    );
-    const nums = active
-      .map((o) => (o.table as { number?: number })?.number)
-      .filter((n): n is number => n != null);
-    return [...new Set(nums)].sort((a, b) => a - b);
+  const availableTables = useMemo<TableChipOption[]>(() => {
+    const map = new Map<string, string>();
+    orders
+      .filter((o) => o.status === "pending" || o.status === "in-progress")
+      .forEach((o) => {
+        const display = getTableDisplay(o);
+        if (!map.has(display.filterKey)) {
+          map.set(display.filterKey, display.title);
+        }
+      });
+
+    return Array.from(map.entries())
+      .map(([key, label]) => ({ key, label }))
+      .sort((a, b) => a.label.localeCompare(b.label, "es", { numeric: true }));
   }, [orders]);
 
-  /* ── Return ─────────────────────────────────────────────────── */
+  const filteredOrders = useMemo(() => {
+    const nowMs = Date.now();
+    const query = search.trim().toLowerCase();
+
+    return orders
+      .filter((order) => {
+        if (activeTab === "pending" && order.status !== "pending") return false;
+        if (activeTab === "in-progress" && order.status !== "in-progress") return false;
+        if (
+          activeTab === "history" &&
+          order.status !== "completed" &&
+          order.status !== "cancelled"
+        ) {
+          return false;
+        }
+
+        if (stationFilter === "drink") {
+          const hasDrink = order.items?.some((i) => i.type === "drink");
+          if (!hasDrink) return false;
+        }
+        if (stationFilter === "food") {
+          const hasFood = order.items?.some((i) => i.type === "food");
+          if (!hasFood) return false;
+        }
+
+        const tableInfo = getTableDisplay(order);
+        if (tableFilter && tableInfo.filterKey !== tableFilter) {
+          return false;
+        }
+
+        if (query) {
+          const matchTable =
+            tableInfo.title.toLowerCase().includes(query) ||
+            tableInfo.zoneLabel.toLowerCase().includes(query) ||
+            tableInfo.shortCode.toLowerCase().includes(query);
+          const matchItem = order.items?.some((i) => {
+            const name =
+              (typeof i.product === "object" ? i.product?.name : i.name) || "";
+            return (
+              name.toLowerCase().includes(query) ||
+              (i.variantName || "").toLowerCase().includes(query) ||
+              (i.notes || "").toLowerCase().includes(query)
+            );
+          });
+          if (!matchTable && !matchItem) return false;
+        }
+
+        return true;
+      })
+      .sort((a, b) => getOrderSortScore(b, nowMs) - getOrderSortScore(a, nowMs));
+  }, [orders, activeTab, stationFilter, tableFilter, search]);
+
+  const stats = useMemo(() => {
+    const nowMs = Date.now();
+    const activeOrders = orders.filter(
+      (o) => o.status === "pending" || o.status === "in-progress"
+    );
+    const liveRecentOrders = activeOrders.filter(
+      (o) => getElapsedMinutes(o.createdAt, nowMs) < 24 * 60
+    );
+    const avgWaitMinutes =
+      liveRecentOrders.length > 0
+        ? Math.round(
+            liveRecentOrders.reduce(
+              (acc, o) => acc + getElapsedMinutes(o.createdAt, nowMs),
+              0
+            ) / liveRecentOrders.length
+          )
+        : 0;
+
+    let barItemsCount = 0;
+    let kitchenItemsCount = 0;
+    let readyItemsCount = 0;
+
+    activeOrders.forEach((order) => {
+      order.items?.forEach((item) => {
+        if (item.status === "ready") readyItemsCount += item.quantity || 1;
+        if (item.status === "pending" || item.status === "preparing") {
+          if (item.type === "drink") barItemsCount += item.quantity || 1;
+          if (item.type === "food") kitchenItemsCount += item.quantity || 1;
+        }
+      });
+    });
+
+    const pendingOrders = activeOrders
+      .filter((o) => o.status === "pending")
+      .sort((a, b) => getOrderSortScore(b, nowMs) - getOrderSortScore(a, nowMs));
+
+    return {
+      totalActive: activeOrders.length,
+      pendingCount: counts.pending,
+      inProgressCount: counts.inProgress,
+      avgWaitMinutes,
+      hasLiveWaitSample: liveRecentOrders.length > 0,
+      barItemsCount,
+      kitchenItemsCount,
+      readyItemsCount,
+      nextPendingOrder: pendingOrders[0] || null,
+    };
+  }, [orders, counts.pending, counts.inProgress]);
+
+  const handleOrderStatus = useCallback(
+    async (orderId: string, status: Order["status"]) => {
+      const key = `order:${orderId}`;
+      setActionLoadingKey(key);
+      try {
+        const updated = await updateOrderStatus(orderId, status);
+        const updatedId = getOrderId(updated) || orderId;
+        setOrders((prev) =>
+          prev.map((o) => (getOrderId(o) === updatedId ? updated : o))
+        );
+        await fetchOrders(true);
+      } catch (err: unknown) {
+        const e = err as Error;
+        setError(e.message || "Error al actualizar la comanda");
+      } finally {
+        setActionLoadingKey(null);
+      }
+    },
+    [fetchOrders]
+  );
+
+  const handleItemStatus = useCallback(
+    async (
+      orderId: string,
+      itemId: string,
+      status: Exclude<OrderItemStatus, "cancelled">
+    ) => {
+      const key = `item:${itemId}`;
+      setActionLoadingKey(key);
+      try {
+        const updated = await updateOrderItemStatus(orderId, itemId, status);
+        const updatedId = getOrderId(updated) || orderId;
+        setOrders((prev) =>
+          prev.map((o) => (getOrderId(o) === updatedId ? updated : o))
+        );
+        setSelectedItem((prev) => {
+          if (!prev || prev.orderId !== orderId || prev.itemId !== itemId) {
+            return prev;
+          }
+          const freshItem = updated.items?.find(
+            (i) => getOrderItemId(i) === itemId
+          );
+          return freshItem
+            ? { orderId, itemId, order: updated, item: freshItem }
+            : prev;
+        });
+      } catch (err: unknown) {
+        const e = err as Error;
+        setError(e.message || "Error al actualizar el ítem");
+      } finally {
+        setActionLoadingKey(null);
+      }
+    },
+    []
+  );
+
+  const handleDeleteOrder = useCallback(async (orderId: string) => {
+    const key = `delete:${orderId}`;
+    setActionLoadingKey(key);
+    try {
+      await deleteOrder(orderId);
+      setOrders((prev) => prev.filter((o) => getOrderId(o) !== orderId));
+      setSelectedItem((prev) => (prev?.orderId === orderId ? null : prev));
+    } catch (err: unknown) {
+      const e = err as Error;
+      setError(e.message || "Error al eliminar la comanda");
+    } finally {
+      setActionLoadingKey(null);
+    }
+  }, []);
+
   return {
-    // Estado
     orders,
+    filteredOrders,
+    counts,
+    stats,
     loading,
     error,
-    setError,
-
-    // Filtros
-    filter,
-    setFilter,
-    searchQuery,
-    setSearchQuery,
-    tableNumberFilter,
-    setTableNumberFilter,
-    activeFilters,
-    setActiveFilters,
-
-    // Ítem seleccionado
-    selectedItem,
-    setSelectedItem,
-    itemStatusLoading,
-
-    // Orden en edición
-    editingOrder,
-    setEditingOrder,
-
-    // Datos derivados
-    processedOrders,
-    stats,
-    availableTableNumbers,
-
-    // Handlers
-    fetchOrders,
-    handleDelete,
-    handleStatusChange,
-    handleItemStatusChange,
-    handleEditOrder,
-
-    // Salon mode
+    clearError: () => setError(null),
+    activeTab,
+    setActiveTab,
+    stationFilter,
+    setStationFilter,
+    search,
+    setSearch,
+    tableFilter,
+    setTableFilter,
+    availableTables,
     salonMode,
     setSalonMode,
+    selectedItem,
+    setSelectedItem,
+    actionLoadingKey,
+    refresh: () => fetchOrders(false),
+    handleOrderStatus,
+    handleItemStatus,
+    handleDeleteOrder,
   };
 }

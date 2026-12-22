@@ -1,55 +1,70 @@
 import type { Product } from "../../../types/product";
 
-/* ==============================
-   ORDER ITEM (BACKEND SAFE)
-============================== */
-export interface OrderItem {
-  _id?: string;
+export type OrderStatus = "pending" | "in-progress" | "completed" | "cancelled";
+export type OrderItemStatus = "pending" | "preparing" | "ready" | "served" | "cancelled";
+export type OrderItemStation = "drink" | "food" | "menu";
+export type TableLocation = "indoor" | "outdoor" | "bar";
 
-  product?: Product | string;
-  // puede venir populated o solo ID
-
-  menu?: string;
-  // referencia a menú
-
-  name?: string;
-  // snapshot del nombre para auditoría
-
-  quantity: number;
-
-  price: number;
-
-  type: "drink" | "food" | "menu";
-
-  status: "pending" | "preparing" | "ready" | "served" | "cancelled";
-
-  notes?: string;
-
-  menuItems?: string[];
-  // IDs de productos si es un menú
+export interface OrderTableRef {
+  _id: string;
+  number: number | null;
+  status?: string;
+  location?: TableLocation | string;
+  capacity?: number;
 }
 
-/* ==============================
-   ORDER (POS READY)
-============================== */
+export interface OrderProductRef {
+  _id: string;
+  name: string;
+  type?: "drink" | "food";
+  price?: number;
+}
+
+export interface OrderItem {
+  _id?: string;
+  id?: string;
+  product?: Product | OrderProductRef | string;
+  productId?: string | null;
+  menu?: string;
+  menuId?: string | null;
+  recipeId?: string;
+  variantId?: string;
+  variantName?: string;
+  isReward?: boolean;
+  rewardCode?: string;
+  name?: string;
+  quantity: number;
+  price: number;
+  type: OrderItemStation;
+  status: OrderItemStatus;
+  startedAt?: string | null;
+  readyAt?: string | null;
+  notes?: string;
+  menuItems?: string[];
+}
+
 export interface Order {
   _id?: string;
-
-  table: string; 
-  // SIEMPRE string (ObjectId)
-
+  id?: string;
+  table: OrderTableRef | string | null;
+  tableId?: string | null;
   items: OrderItem[];
-
-  status: "pending" | "in-progress" | "completed" | "cancelled";
-
+  status: OrderStatus;
+  priority?: "low" | "normal" | "high";
+  subtotal?: number;
+  discountTotal?: number;
   total: number;
-
   sessionId?: string;
-
   sessionStatus?: "open" | "closed";
-
   notes?: string;
-
   createdAt?: string;
   updatedAt?: string;
+  closedAt?: string | null;
+}
+
+export interface SelectedOrderItemRef {
+  orderId: string;
+  itemId: string;
+  order: Order;
+  item: OrderItem;
 }

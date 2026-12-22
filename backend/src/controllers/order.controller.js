@@ -37,14 +37,28 @@ const validateActiveTableSession = async (tableId, sessionId, dbSession) => {
    Emite a: tabla, orders:global, roles relevantes
    Y también al usuario cliente si la orden tiene userId.
 ========================================================= */
+const getTableId = (table) => table?._id?.toString?.() || table?.toString?.() || "";
+
+const populateOrderDoc = async (order) => {
+  if (!order || typeof order.populate !== "function") return order;
+  await order.populate([
+    { path: "table", select: "number status location capacity" },
+    { path: "items.product", select: "name type price" },
+  ]);
+  return order;
+};
+
 const emitOrderUpdate = (order) => {
   const dto = toOrderDTO(order);
+  const tableId = getTableId(order.table);
   // Emisión directa a la sala de la mesa (room table:{id})
-  io.to(`table:${order.table}`).emit("order:update", dto);
-  io.to(`table:${order.table}`).emit("order:updated", dto);
-  // Broadcast legacy con nombre de evento compuesto
-  io.emit(`table:${order.table}`, { event: "order:update", order: dto });
-  io.emit(`table:${order.table}`, { event: "order:updated", order: dto });
+  if (tableId) {
+    io.to(`table:${tableId}`).emit("order:update", dto);
+    io.to(`table:${tableId}`).emit("order:updated", dto);
+    // Broadcast legacy con nombre de evento compuesto
+    io.emit(`table:${tableId}`, { event: "order:update", order: dto });
+    io.emit(`table:${tableId}`, { event: "order:updated", order: dto });
+  }
   // Emisión global a órdenes
   io.to("orders:global").emit("order:update", dto);
   io.to("orders:global").emit("order:updated", dto);
@@ -57,14 +71,17 @@ const emitOrderUpdate = (order) => {
 
 const emitOrderCreate = (order) => {
   const dto = toOrderDTO(order);
+  const tableId = getTableId(order.table);
   // Emisión directa a la sala de la mesa (room table:{id})
-  io.to(`table:${order.table}`).emit("order:created", dto);
-  // Broadcast legacy con nombre de evento compuesto
-  io.emit(`table:${order.table}`, { event: "order:created", order: dto });
+  if (tableId) {
+    io.to(`table:${tableId}`).emit("order:created", dto);
+    // Broadcast legacy con nombre de evento compuesto
+    io.emit(`table:${tableId}`, { event: "order:created", order: dto });
+  }
   // Global y roles
   io.to("orders:global").emit("order:created", dto);
-  io.to("role:kitchen").emit("order:new",        order);
-  io.to("role:bartender").emit("order:new",      order);
+  io.to("role:kitchen").emit("order:new", dto);
+  io.to("role:bartender").emit("order:new", dto);
   // Emitir al cliente propietario del pedido
   if (order.userId) {
     io.to(`user:${order.userId}`).emit("order:created", dto);
@@ -72,8 +89,11 @@ const emitOrderCreate = (order) => {
 };
 
 const emitOrderDelete = (order) => {
-  io.to(`table:${order.table}`).emit("order:deleted", order);
-  io.emit(`table:${order.table}`, { event: "order:deleted", order });
+  const tableId = getTableId(order.table);
+  if (tableId) {
+    io.to(`table:${tableId}`).emit("order:deleted", order);
+    io.emit(`table:${tableId}`, { event: "order:deleted", order });
+  }
   io.to("orders:global").emit("order:deleted", order);
 };
 
@@ -112,8 +132,8 @@ export const getOrders = async (req, res, next) => {
     if (sessionStatus) filter.sessionStatus = sessionStatus;
 
     const orders = await Order.find(filter)
-      .populate("table",         "number status")
-      .populate("items.product", "name type")
+      .populate("table",         "number status location capacity")
+      .populate("items.product", "name type price")
       .sort({ createdAt: -1 })
       .limit(Number(limit))
       .lean();
@@ -133,7 +153,7 @@ export const getOrderById = async (req, res, next) => {
     if (!isValidId(id)) return badRequest(res, "ID inválido");
 
     const order = await Order.findById(id)
-      .populate("table",         "number status")
+      .populate("table",         "number status location capacity")
       .populate("items.product", "name type price")
       .populate("createdBy",     "name role")
       .lean();
@@ -319,6 +339,8 @@ const [order] = await Order.create(
         .catch(err => console.warn('[points] order addPoints failed:', err.message));
     }
 
+    await populateOrderDoc(order);
+
     logger.info(`[Order] Nueva orden creada: ${order._id} → mesa ${resolvedTable}`);
     emitOrderCreate(order);
 
@@ -372,6 +394,7 @@ export const updateOrderStatus = async (req, res, next) => {
       io.to(`table:${order.table}`).emit("table:update", updatedTable);
     }
 
+    await populateOrderDoc(order);
     emitOrderUpdate(order);
 
     logger.info(`[Order] ${order._id} → status: ${status}`);
@@ -402,6 +425,12 @@ export const updateOrderItemStatus = async (req, res, next) => {
     if (!item) return notFound(res, "Item no encontrado");
 
     item.status = status;
+    if (status === "preparing" && !item.startedAt) {
+      item.startedAt = new Date();
+    }
+    if (status === "ready") {
+      item.readyAt = new Date();
+    }
 
     /* ─── Auto estado de orden ─── */
     const allItems    = order.items;
@@ -418,21 +447,23 @@ export const updateOrderItemStatus = async (req, res, next) => {
 
     await order.save();
 
+    const tableId = getTableId(order.table);
     // Actualizar la mesa para reflejar el cambio en el item de la orden
-    const updatedTable = await Table.findById(order.table);
+    const updatedTable = await Table.findById(tableId);
     if (updatedTable) {
       io.emit("table:update", updatedTable);
-      io.to(`table:${order.table}`).emit("table:update", updatedTable);
+      io.to(`table:${tableId}`).emit("table:update", updatedTable);
     }
 
+    await populateOrderDoc(order);
     emitOrderUpdate(order);
 
     /* Notificación específica al rol de delivery, a la mesa y al cliente */
     if (status === "ready") {
-      io.to("role:bartender").emit("item:ready", { orderId, itemId, item, table: order.table });
-      io.to(`table:${order.table}`).emit("item:ready", { orderId, itemId, item, table: order.table });
+      io.to("role:bartender").emit("item:ready", { orderId, itemId, item, table: tableId });
+      io.to(`table:${tableId}`).emit("item:ready", { orderId, itemId, item, table: tableId });
       if (order.userId) {
-        io.to(`user:${order.userId}`).emit("item:ready", { orderId, itemId, item, table: order.table });
+        io.to(`user:${order.userId}`).emit("item:ready", { orderId, itemId, item, table: tableId });
       }
     }
 
@@ -680,10 +711,11 @@ export const updateOrderItems = async (req, res, next) => {
       io.to(`table:${order.table}`).emit("table:update", updatedTable);
     }
 
+    await populateOrderDoc(order);
     emitOrderUpdate(order);
     logger.info(`[Order] Items modificados: ${order._id}`);
 
-    return ok(res, order, "Items de orden actualizados correctamente");
+    return ok(res, toOrderDTO(order), "Items de orden actualizados correctamente");
 
   } catch (error) {
     await session.abortTransaction();

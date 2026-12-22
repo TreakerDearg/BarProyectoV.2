@@ -16,7 +16,11 @@ const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 const populateRecipe = (q) =>
   q.populate("product", "name type price")
-   .populate("ingredients.inventoryItem", "name unit stock cost");
+   .populate("ingredients.inventoryItem", "name unit stock minStock cost")
+   .populate("specifications.glassware", "name type category")
+   .populate("specifications.ice", "name type category")
+   .populate("specifications.decorations", "name type category")
+   .populate("technique", "name category time");
 
 /* =========================================================
    GET ALL
