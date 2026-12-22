@@ -6,18 +6,12 @@ export type TableStatus =
 
 export type TableLocation = "indoor" | "outdoor" | "bar";
 
-/* =========================
-   TAGS
-========================= */
 export interface TableTag {
   label: string;
   type: "allergy" | "diet" | "preference" | "warning" | "other";
   priority: "low" | "medium" | "high";
 }
 
-/* =========================
-   ORDER MINIMAL (for table view)
-========================= */
 export interface TableOrder {
   _id: string;
   total: number;
@@ -25,63 +19,118 @@ export interface TableOrder {
   sessionStatus: "open" | "closed";
   sessionId?: string;
   paymentStatus?: "unpaid" | "partial" | "paid" | "refunded";
+  discountAmount?: number;
+  discountType?: string;
+  discountReason?: string;
+  promotionName?: string;
+  originalTotal?: number;
 }
 
-/* =========================
-   TABLE (FIXED POS MODEL FRONT)
-========================= */
+export interface TableReservationRef {
+  _id: string;
+  customerName?: string;
+  customerPhone?: string;
+  guests?: number;
+  startTime?: string;
+  endTime?: string;
+  isVIP?: boolean;
+  source?: string;
+  notes?: string;
+  status?: string;
+}
+
 export interface Table {
   _id: string;
-
   number: number;
   capacity: number;
-
   status: TableStatus;
   location: TableLocation;
 
-  /* SPATIAL INFO */
   x: number;
   y: number;
   width: number;
   height: number;
   shape: "rect" | "circle" | "square";
 
-
   orders: TableOrder[];
 
   openedAt?: string | null;
   closedAt?: string | null;
+  lastSessionClosedAt?: string | null;
 
   currentSessionId?: string | null;
-  currentReservation?: string | null;
+  currentReservation?: TableReservationRef | string | null;
   reservationStart?: string | null;
   reservationEnd?: string | null;
 
   notes?: string;
-
   tags: TableTag[];
 
   createdAt?: string;
   updatedAt?: string;
 
-  /* virtual backend */
   activeTime?: number;
 
-  /* PAYMENT TRACKING */
   totalPayments?: number;
   totalPaid?: number;
   balanceDue?: number;
   lastPaymentAt?: string | null;
 
-  /* ORDER SUMMARY */
   totalAmount?: number;
   totalItems?: number;
   itemCounts?: Record<string, number>;
   activeOrderCount?: number;
+  pendingOrdersCount?: number;
+  readyItemsCount?: number;
 
-  /* MAINTENANCE */
   maintenanceUntil?: string | null;
-
-  /* TABLE CODE — PIN de 3 dígitos generado al abrir */
   tableCode?: string | null;
+}
+
+export interface TableReceiptItem {
+  name: string;
+  quantity: number;
+  price: number;
+  subtotal: number;
+}
+
+export interface TableReceipt {
+  receiptNumber: string;
+  issuedAt: string;
+  table: {
+    number: number;
+    location: string;
+  };
+  items: TableReceiptItem[];
+  subtotal: number;
+  discountTotal: number;
+  total: number;
+  method: "cash" | "transfer" | "card" | "split";
+  change: number;
+  processedBy: {
+    name: string;
+    role: string;
+  };
+  maintenanceUntil?: string;
+  discounts?: Array<{
+    type: string;
+    value: number;
+    amountApplied: number;
+    reason: string;
+  }>;
+}
+
+export interface TableHistoryPayment {
+  _id: string;
+  amount: number;
+  method: "cash" | "transfer" | "card" | "split" | "partial";
+  status: string;
+  createdAt: string;
+  processedBy: {
+    name: string;
+    role: string;
+  };
+  receipt?: {
+    receiptNumber: string;
+  };
 }

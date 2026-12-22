@@ -11,14 +11,21 @@ export const summarizeOrders = (orders = []) => {
     (acc, order) => {
       acc.orders.push(order);
       acc.totalAmount += getOrderTotal(order);
+      if (order.status === "pending" || order.status === "in-progress") {
+        acc.pendingOrdersCount += 1;
+      }
       acc.totalItems += (order.items || []).reduce(
         (sum, item) => sum + Number(item.quantity || 0),
         0
       );
 
       for (const item of order.items || []) {
+        const qty = Number(item.quantity || 0);
         const name = getItemName(item);
-        acc.itemCounts[name] = (acc.itemCounts[name] || 0) + Number(item.quantity || 0);
+        acc.itemCounts[name] = (acc.itemCounts[name] || 0) + qty;
+        if (item.status === "ready") {
+          acc.readyItemsCount += qty;
+        }
       }
 
       return acc;
@@ -29,6 +36,8 @@ export const summarizeOrders = (orders = []) => {
       totalItems: 0,
       itemCounts: {},
       activeOrderCount: 0,
+      pendingOrdersCount: 0,
+      readyItemsCount: 0,
     }
   );
 };
@@ -86,6 +95,8 @@ export const attachTableSummaries = async (tables = []) => {
       totalItems: summary.totalItems,
       itemCounts: summary.itemCounts,
       activeOrderCount: summary.orders.length,
+      pendingOrdersCount: summary.pendingOrdersCount,
+      readyItemsCount: summary.readyItemsCount,
       totalPaid: Number(totalPaid.toFixed(2)),
       balanceDue: Number(Math.max(0, totalAmount - totalPaid).toFixed(2)),
     };

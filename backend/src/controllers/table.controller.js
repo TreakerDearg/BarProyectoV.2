@@ -18,12 +18,15 @@ import {
 } from "../services/tableSummary.service.js";
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
+const RESERVATION_SELECT = "customerName customerPhone guests startTime endTime isVIP source notes status";
 
 /* =========================================================
    SOCKET — Emitir update de mesa
 ========================================================= */
 const emitTableUpdate = async (tableId) => {
-  const table = await Table.findById(tableId).lean();
+  const table = await Table.findById(tableId)
+    .populate("currentReservation", RESERVATION_SELECT)
+    .lean();
   if (!table) return;
   const decorated = await attachTableSummary(table);
   io.emit("table:update", decorated);
@@ -82,7 +85,10 @@ export const getTables = async (req, res, next) => {
     if (status)   filter.status   = status;
     if (location) filter.location = location;
 
-    const tables = await Table.find(filter).sort({ number: 1 }).lean();
+    const tables = await Table.find(filter)
+      .populate("currentReservation", RESERVATION_SELECT)
+      .sort({ number: 1 })
+      .lean();
     const enrichedTables = await attachTableSummaries(tables);
     return ok(res, enrichedTables);
   } catch (error) { throw error; }
@@ -98,7 +104,9 @@ export const getTableById = async (req, res, next) => {
     const { id } = req.params;
     if (!isValidId(id)) return badRequest(res, "ID inválido");
 
-    const table = await Table.findById(id).lean();
+    const table = await Table.findById(id)
+      .populate("currentReservation", RESERVATION_SELECT)
+      .lean();
     if (!table) return notFound(res, "Mesa no encontrada");
     return ok(res, await attachTableSummary(table));
   } catch (error) { throw error; }

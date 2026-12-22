@@ -3,16 +3,20 @@ import Table from "../models/Table.js";
 import Reservation from "../models/Reservation.js";
 import { io } from "../server.js";
 import { logger } from "../config/logger.js";
+import { attachTableSummary } from "./tableSummary.service.js";
 
 const POPULATE_TABLE = "number capacity status location";
+const POPULATE_RESERVATION = "customerName customerPhone guests startTime endTime isVIP source notes status";
 
 const emitTableUpdate = async (tableId) => {
-  const table = await Table.findById(tableId).lean();
-  if (table) {
-    io.emit("table:update", table);
-    io.to(`table:${tableId}`).emit("table:update", table);
-  }
-  return table;
+  const table = await Table.findById(tableId)
+    .populate("currentReservation", POPULATE_RESERVATION)
+    .lean();
+  if (!table) return null;
+  const decorated = await attachTableSummary(table);
+  io.emit("table:update", decorated);
+  io.to(`table:${tableId}`).emit("table:update", decorated);
+  return decorated;
 };
 
 const emitReservationUpdate = async (reservationId) => {
