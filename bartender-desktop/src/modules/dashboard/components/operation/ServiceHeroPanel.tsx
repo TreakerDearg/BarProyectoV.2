@@ -13,9 +13,25 @@ interface ServiceHeroPanelProps {
 }
 
 function getStationColor(load: number) {
-  if (load > 75) return { label: "Saturada", bar: "var(--dash-danger)", text: "text-[var(--dash-danger-text)]" };
-  if (load > 40) return { label: "Activa", bar: "var(--dash-warning)", text: "text-[var(--dash-warning-text)]" };
-  return { label: "Despejada", bar: "var(--dash-success)", text: "text-[var(--dash-success-text)]" };
+  if (load > 75) {
+    return {
+      label: "Saturada",
+      bar: "var(--dash-danger)",
+      text: "text-[var(--dash-danger-text)]",
+    };
+  }
+  if (load > 40) {
+    return {
+      label: "En movimiento",
+      bar: "var(--dash-warning)",
+      text: "text-[var(--dash-warning-text)]",
+    };
+  }
+  return {
+    label: "Despejada",
+    bar: "var(--dash-success)",
+    text: "text-[var(--dash-success-text)]",
+  };
 }
 
 export default function ServiceHeroPanel({
@@ -25,7 +41,7 @@ export default function ServiceHeroPanel({
   onNavigate,
 }: ServiceHeroPanelProps) {
   if (loading) {
-    return <div className="dash-panel p-5 h-[320px] animate-pulse" />;
+    return <div className="dash-panel p-5 h-[310px] animate-pulse" />;
   }
 
   const activeOrders = data.activeOrdersCount ?? 0;
@@ -45,12 +61,15 @@ export default function ServiceHeroPanel({
   const showSalesAsLead = permissions.canViewSalesData && activeOrders === 0 && todaySales > 0;
 
   return (
-    <section className="dash-panel p-5 flex flex-col gap-5">
-      {/* Cabecera asimetrica: cifra protagonista + metricas de apoyo en linea */}
+    <section className="dash-panel p-5 flex flex-col gap-5 h-full">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-[var(--dash-border)]">
         <div className="space-y-1">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="text-4xl font-extrabold tracking-tight text-[var(--dash-text)] dash-tabular leading-none">
+            <span
+              className={`text-4xl font-extrabold tracking-tight dash-tabular leading-none ${
+                showSalesAsLead ? "text-[var(--dash-gold-text)]" : "text-[var(--dash-text)]"
+              }`}
+            >
               {showSalesAsLead ? formatCurrency(todaySales) : activeOrders}
             </span>
             {showSalesAsLead && (
@@ -59,41 +78,49 @@ export default function ServiceHeroPanel({
           </div>
           <p className="text-sm font-semibold text-[var(--dash-text-secondary)]">
             {showSalesAsLead
-              ? `Caja de hoy · ${pluralize(todayOrders, "cuenta cerrada o abierta", "cuentas registradas")}`
+              ? `Caja de hoy · ${pluralize(todayOrders, "cuenta registrada", "cuentas registradas")}`
               : activeOrders === 0
-                ? "Comandas activas en este momento"
-                : `${pluralize(activeOrders, "comanda en marcha", "comandas en marcha")} (${barPending} bebida · ${kitchenPending} cocina)`}
+                ? "Comandas activas en barra y cocina"
+                : `${pluralize(activeOrders, "comanda en marcha", "comandas en marcha")} (${barPending} barra · ${kitchenPending} cocina)`}
           </p>
         </div>
 
-        {/* Metricas secundarias en tira limpia sin tarjetas anidadas */}
         <div className="flex flex-wrap items-center gap-5 sm:gap-6">
           {permissions.canViewSalesData && !showSalesAsLead && (
             <div>
               <p className="text-xs text-[var(--dash-text-muted)]">Caja de hoy</p>
-              <p className="text-lg font-bold text-[var(--dash-accent)] dash-tabular">
+              <p className="text-lg font-bold text-[var(--dash-gold-text)] dash-tabular">
                 {formatCurrency(todaySales)}
               </p>
             </div>
           )}
 
           <div>
-            <p className="text-xs text-[var(--dash-text-muted)]">Ocupación total</p>
-            <p className="text-lg font-bold text-[var(--dash-text)] dash-tabular">
-              {totalTables > 0 ? `${occupied}/${totalTables} mesas` : "Sin mesas"}
+            <p className="text-xs text-[var(--dash-text-muted)]">Mesas ocupadas</p>
+            <p className="text-lg font-bold text-[var(--dash-accent-text)] dash-tabular">
+              {totalTables > 0 ? `${occupied}/${totalTables}` : "Sin mesas"}
             </p>
           </div>
 
           <div>
             <p className="text-xs text-[var(--dash-text-muted)]">Ritmo despacho</p>
-            <p className="text-lg font-bold text-[var(--dash-text)] dash-tabular">
+            <p
+              className={`text-lg font-bold dash-tabular ${
+                avgTime == null
+                  ? "text-[var(--dash-text)]"
+                  : avgTime > 20
+                    ? "text-[var(--dash-danger-text)]"
+                    : avgTime > 12
+                      ? "text-[var(--dash-warning-text)]"
+                      : "text-[var(--dash-success-text)]"
+              }`}
+            >
               {avgTime != null ? `${avgTime} min` : "Sin medir"}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Zonas fisicas del establecimiento */}
       <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-bold text-[var(--dash-text)]">
@@ -102,28 +129,27 @@ export default function ServiceHeroPanel({
           <button
             type="button"
             onClick={() => onNavigate("/tables")}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--dash-accent)] hover:text-[var(--dash-accent-hover)] transition-colors"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--dash-accent-text)] hover:text-[var(--dash-accent)] transition-colors"
           >
-            <span>Abrir plano de mesas</span>
+            <span>Plano de mesas</span>
             <ArrowRight size={13} aria-hidden="true" />
           </button>
         </div>
         <ZoneOccupancyStrip tablesByZone={data.tablesByZone} />
       </div>
 
-      {/* Estaciones en tiempo real: Barra y Cocina */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 border-t border-[var(--dash-border)]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 border-t border-[var(--dash-border)] mt-auto">
         {[
           {
             label: "Barra y coctelería",
-            icon: <GlassWater size={15} className="text-[var(--dash-accent)]" aria-hidden="true" />,
+            icon: <GlassWater size={15} className="text-[var(--dash-gold)]" aria-hidden="true" />,
             pending: barPending,
             load: barLoad,
             state: barState,
           },
           {
             label: "Cocina y despacho",
-            icon: <ChefHat size={15} className="text-[var(--dash-success)]" aria-hidden="true" />,
+            icon: <ChefHat size={15} className="text-[var(--dash-accent)]" aria-hidden="true" />,
             pending: kitchenPending,
             load: kitchenLoad,
             state: kitchenState,

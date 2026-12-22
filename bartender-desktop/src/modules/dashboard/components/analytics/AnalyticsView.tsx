@@ -5,6 +5,7 @@ import { MetricTile, type MetricTileProps } from "../shared/MetricTile";
 import { formatCurrency, pluralize } from "../../utils/formatters";
 import SalesTrendChart from "./SalesTrendChart";
 import HourlyDemandChart from "./HourlyDemandChart";
+import VersusStyleCard from "./VersusStyleCard";
 import PaymentMethodsCard from "./PaymentMethodsCard";
 import CategoryRevenueBreakdown from "./CategoryRevenueBreakdown";
 import TopProductsRank from "./TopProductsRank";
@@ -41,7 +42,7 @@ export default function AnalyticsView({
         totalOrders > 0
           ? pluralize(totalOrders, "cuenta válida", "cuentas válidas")
           : "Sin ventas en el período",
-      tone: hasSales ? "accent" : "neutral",
+      tone: hasSales ? "gold" : "neutral",
       trend: hasSales ? data.trends?.salesPct : null,
       icon: <DollarSign size={16} />,
     },
@@ -52,7 +53,7 @@ export default function AnalyticsView({
         data.avgItemsPerOrder != null && data.avgItemsPerOrder > 0
           ? `${data.avgItemsPerOrder} ítems promedio por cuenta`
           : "Se calcula con cuentas cerradas",
-      tone: avgTicket > 0 ? "info" : "neutral",
+      tone: avgTicket > 0 ? "accent" : "neutral",
       trend: avgTicket > 0 ? data.trends?.ticketPct : null,
       icon: <Receipt size={16} />,
     },
@@ -127,6 +128,13 @@ export default function AnalyticsView({
               peakHours={data.peakHours}
               peakHour={data.peakHour}
               loading={loading}
+            />
+          )}
+
+          {mode === "advanced" && (
+            <VersusStyleCard
+              headToHead={data.versusStats?.headToHead ?? []}
+              showProfit={permissions.canViewCostData}
             />
           )}
 

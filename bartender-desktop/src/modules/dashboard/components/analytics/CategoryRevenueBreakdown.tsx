@@ -7,10 +7,10 @@ interface CategoryRevenueBreakdownProps {
 }
 
 const BAR_COLORS = [
+  "var(--dash-gold)",
   "var(--dash-accent)",
   "var(--dash-success)",
-  "var(--dash-info)",
-  "var(--dash-vip)",
+  "var(--dash-warning)",
 ];
 
 export default function CategoryRevenueBreakdown({ categories }: CategoryRevenueBreakdownProps) {

@@ -111,6 +111,7 @@ export default function DashboardPage() {
               permissions={permissions}
               activities={liveActivities}
               onNavigate={handleNavigate}
+              onOpenInventory={() => setView("inventory")}
             />
           )}
 

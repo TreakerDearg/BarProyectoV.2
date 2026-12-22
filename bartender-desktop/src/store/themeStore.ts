@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 export type AppTheme = "light" | "dark";
 
-const THEME_STORAGE_KEY = "bartender_ui_theme_v1";
+const THEME_STORAGE_KEY = "bartender_ui_theme_v2";
 
 function readInitialTheme(): AppTheme {
   try {
@@ -11,7 +11,7 @@ function readInitialTheme(): AppTheme {
   } catch {
     /* ignore */
   }
-  return "light";
+  return "dark";
 }
 
 interface ThemeState {

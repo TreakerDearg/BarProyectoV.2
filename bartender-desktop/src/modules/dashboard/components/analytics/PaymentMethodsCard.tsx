@@ -12,12 +12,12 @@ export default function PaymentMethodsCard({ payments }: PaymentMethodsCardProps
 
   const methods = [
     { label: "Efectivo", amount: payments?.cashAmount ?? 0, color: "var(--dash-success)" },
-    { label: "Transferencia", amount: payments?.transferAmount ?? 0, color: "var(--dash-info)" },
-    { label: "Tarjeta", amount: payments?.cardAmount ?? 0, color: "var(--dash-accent)" },
+    { label: "Transferencia", amount: payments?.transferAmount ?? 0, color: "var(--dash-accent)" },
+    { label: "Tarjeta", amount: payments?.cardAmount ?? 0, color: "var(--dash-gold)" },
     {
       label: "QR y billeteras",
       amount: (payments?.qrAmount ?? 0) + (payments?.walletAmount ?? 0),
-      color: "var(--dash-vip)",
+      color: "var(--dash-warning)",
     },
   ].filter((m) => m.amount > 0);
 
@@ -29,7 +29,7 @@ export default function PaymentMethodsCard({ payments }: PaymentMethodsCardProps
         </h3>
         <p className="text-xs text-[var(--dash-text-muted)] mt-0.5 dash-tabular">
           {payments && payments.totalPayments > 0
-            ? `${payments.totalPayments} cobros completados · ${formatCurrency(totalAmount)}`
+            ? `${payments.totalPayments} cobros registrados · ${formatCurrency(totalAmount)}`
             : "Desglose por medio de cobro"}
         </p>
       </div>
@@ -75,7 +75,7 @@ export default function PaymentMethodsCard({ payments }: PaymentMethodsCardProps
                 {payments.topTables.slice(0, 4).map((t) => (
                   <span
                     key={t.tableId}
-                    className="text-xs px-2.5 py-1 rounded-md bg-[var(--dash-surface-subtle)] border border-[var(--dash-border)] text-[var(--dash-text)] dash-tabular"
+                    className="text-xs px-2.5 py-1 rounded-md bg-[var(--dash-gold-tint)] border border-[var(--dash-gold-border)] text-[var(--dash-gold-text)] dash-tabular"
                   >
                     Mesa {t.tableNumber}: {formatCurrency(t.revenue)}
                   </span>

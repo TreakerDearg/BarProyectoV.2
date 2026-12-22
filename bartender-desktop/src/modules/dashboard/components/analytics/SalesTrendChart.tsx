@@ -46,7 +46,7 @@ function ChartTooltip({
       <p className="text-xs font-semibold text-[var(--dash-text-secondary)] mb-1">
         {label ? formatShortDate(label) : ""}
       </p>
-      <p className="text-sm font-bold text-[var(--dash-accent)] dash-tabular">
+      <p className="text-sm font-bold text-[var(--dash-gold-text)] dash-tabular">
         {formatCurrency(row?.total ?? 0)}
       </p>
       {row && (
@@ -68,10 +68,10 @@ export default function SalesTrendChart({
   const safeData = Array.isArray(salesData) ? salesData : [];
   const hasSales = safeData.some((d) => d.total > 0);
 
-  const strokeColor = theme === "light" ? "#1D4ED8" : "#38BDF8";
-  const gridColor = theme === "light" ? "#E2E8F0" : "#1F2937";
-  const axisColor = theme === "light" ? "#64748B" : "#94A3B8";
-  const activeDotStroke = theme === "light" ? "#FFFFFF" : "#111827";
+  const strokeColor = theme === "light" ? "#7C3AED" : "#A78BFA";
+  const gridColor = theme === "light" ? "#E4E4E7" : "#27272A";
+  const axisColor = theme === "light" ? "#71717A" : "#A1A1AA";
+  const activeDotStroke = theme === "light" ? "#FFFFFF" : "#121216";
 
   return (
     <section className="dash-panel p-5 space-y-4">
@@ -101,9 +101,9 @@ export default function SalesTrendChart({
           <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
             <AreaChart data={safeData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <defs>
-                <linearGradient id="sapphireSalesFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor={strokeColor} stopOpacity={theme === "light" ? 0.18 : 0.25} />
-                  <stop offset="95%" stopColor={strokeColor} stopOpacity={0.01} />
+                <linearGradient id="obsidianVioletFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor={strokeColor} stopOpacity={theme === "light" ? 0.22 : 0.28} />
+                  <stop offset="95%" stopColor={strokeColor} stopOpacity={0.02} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
@@ -127,9 +127,9 @@ export default function SalesTrendChart({
                 dataKey="total"
                 stroke={strokeColor}
                 strokeWidth={2}
-                fill="url(#sapphireSalesFill)"
+                fill="url(#obsidianVioletFill)"
                 dot={false}
-                activeDot={{ r: 4, fill: strokeColor, stroke: activeDotStroke, strokeWidth: 2 }}
+                activeDot={{ r: 4, fill: "#F0B429", stroke: activeDotStroke, strokeWidth: 2 }}
               />
             </AreaChart>
           </ResponsiveContainer>

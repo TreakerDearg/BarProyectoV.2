@@ -5,7 +5,7 @@ export interface MetricTileProps {
   label: string;
   value: string;
   context: string;
-  tone?: "neutral" | "accent" | "success" | "warning" | "danger" | "info";
+  tone?: "neutral" | "accent" | "gold" | "success" | "warning" | "danger";
   trend?: number | null;
   trendLabel?: string;
   icon?: ReactNode;
@@ -13,11 +13,11 @@ export interface MetricTileProps {
 
 const VALUE_TONE_CLASS: Record<NonNullable<MetricTileProps["tone"]>, string> = {
   neutral: "text-[var(--dash-text)]",
-  accent: "text-[var(--dash-accent)]",
+  accent: "text-[var(--dash-accent-text)]",
+  gold: "text-[var(--dash-gold-text)]",
   success: "text-[var(--dash-success-text)]",
   warning: "text-[var(--dash-warning-text)]",
   danger: "text-[var(--dash-danger-text)]",
-  info: "text-[var(--dash-info-text)]",
 };
 
 export function MetricTile({

@@ -93,9 +93,9 @@ export default function DashboardToolbar({
             <button
               type="button"
               onClick={() => onNavigate("/reservations")}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-[8px] bg-[var(--dash-surface)] border border-[var(--dash-border-strong)] text-sm font-semibold text-[var(--dash-text)] hover:border-[var(--dash-accent)] transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-[8px] bg-[var(--dash-gold-tint)] border border-[var(--dash-gold-border)] text-sm font-semibold text-[var(--dash-gold-text)] hover:opacity-90 transition-opacity"
             >
-              <CalendarPlus size={15} className="text-[var(--dash-accent)]" aria-hidden="true" />
+              <CalendarPlus size={15} aria-hidden="true" />
               <span>Nueva reserva</span>
             </button>
           )}

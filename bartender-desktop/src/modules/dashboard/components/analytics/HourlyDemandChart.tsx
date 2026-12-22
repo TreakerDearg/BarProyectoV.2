@@ -1,6 +1,7 @@
 import {
   BarChart,
   Bar,
+  Cell,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -52,9 +53,13 @@ export default function HourlyDemandChart({
   const activeHours = safe.filter((h) => h.count > 0);
   const hasDemand = activeHours.length > 0;
 
-  const barColor = theme === "light" ? "#0284C7" : "#38BDF8";
-  const gridColor = theme === "light" ? "#E2E8F0" : "#1F2937";
-  const axisColor = theme === "light" ? "#64748B" : "#94A3B8";
+  const baseBarColor = theme === "light" ? "#7C3AED" : "#A78BFA";
+  const peakBarColor = theme === "light" ? "#B45309" : "#F0B429";
+  const gridColor = theme === "light" ? "#E4E4E7" : "#27272A";
+  const axisColor = theme === "light" ? "#71717A" : "#A1A1AA";
+
+  const peakLabel =
+    peakHour != null ? `${String(peakHour).padStart(2, "0")}:00` : null;
 
   return (
     <section className="dash-panel p-5 space-y-4">
@@ -64,8 +69,8 @@ export default function HourlyDemandChart({
             ¿En qué horario se concentra la demanda?
           </h3>
           <p className="text-xs text-[var(--dash-text-muted)] mt-0.5 dash-tabular">
-            {peakHour != null
-              ? `Mayor movimiento alrededor de las ${String(peakHour).padStart(2, "0")}:00`
+            {peakLabel
+              ? `Mayor movimiento alrededor de las ${peakLabel} (resaltado en dorado)`
               : "Distribución de pedidos por franja horaria"}
           </p>
         </div>
@@ -98,7 +103,14 @@ export default function HourlyDemandChart({
                 axisLine={false}
               />
               <Tooltip content={<HourTooltip />} />
-              <Bar dataKey="count" fill={barColor} radius={[4, 4, 0, 0]} maxBarSize={36} />
+              <Bar dataKey="count" radius={[4, 4, 0, 0]} maxBarSize={36}>
+                {activeHours.map((entry) => (
+                  <Cell
+                    key={entry.hour}
+                    fill={peakLabel && entry.hour === peakLabel ? peakBarColor : baseBarColor}
+                  />
+                ))}
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>

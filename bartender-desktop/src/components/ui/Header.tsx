@@ -162,7 +162,7 @@ export default function Header({ menuTriggerRef, showThemeToggle = false }: Head
               aria-haspopup="menu"
               className="flex items-center gap-2 min-h-[40px] px-2.5 py-1 rounded-lg bg-[var(--dash-surface-elevated)] border border-[var(--dash-border)] hover:border-[var(--dash-border-strong)] transition-colors"
             >
-              <span className="w-7 h-7 rounded-md bg-[var(--dash-accent-tint)] border border-[var(--dash-accent-border)] flex items-center justify-center text-xs font-bold text-[var(--dash-accent)] flex-shrink-0">
+              <span className="w-7 h-7 rounded-md bg-[var(--dash-gold-tint)] border border-[var(--dash-gold-border)] flex items-center justify-center text-xs font-bold text-[var(--dash-gold-text)] flex-shrink-0">
                 {initials}
               </span>
               <span className="hidden sm:flex flex-col items-start leading-tight">

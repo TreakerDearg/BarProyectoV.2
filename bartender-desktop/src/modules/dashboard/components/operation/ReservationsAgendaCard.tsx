@@ -23,7 +23,7 @@ const STATUS_STYLE: Record<string, { label: string; cls: string }> = {
   },
   confirmed: {
     label: "Confirmada",
-    cls: "bg-[var(--dash-info-tint)] text-[var(--dash-info-text)] border-[var(--dash-info-border)]",
+    cls: "bg-[var(--dash-accent-tint)] text-[var(--dash-accent-text)] border-[var(--dash-accent-border)]",
   },
   pending: {
     label: "Pendiente",
@@ -60,7 +60,7 @@ export default function ReservationsAgendaCard({
         <button
           type="button"
           onClick={() => onNavigate("/reservations")}
-          className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-md text-xs font-semibold text-[var(--dash-accent)] hover:bg-[var(--dash-surface-hover)] transition-colors flex-shrink-0"
+          className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1 rounded-md text-xs font-semibold text-[var(--dash-accent-text)] hover:bg-[var(--dash-surface-hover)] transition-colors flex-shrink-0"
         >
           <span>Ver todas</span>
           <ArrowRight size={13} aria-hidden="true" />
@@ -88,14 +88,14 @@ export default function ReservationsAgendaCard({
               <li key={res.id ?? `${res.name}-${idx}`} className="py-3 first:pt-1 last:pb-1 space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm font-bold text-[var(--dash-accent)] dash-tabular flex-shrink-0">
+                    <span className="text-sm font-bold text-[var(--dash-accent-text)] dash-tabular flex-shrink-0">
                       {formatTime(res.startTime)}
                     </span>
                     <span className="text-sm font-semibold text-[var(--dash-text)] truncate">
                       {res.name || "Huésped / Cliente"}
                     </span>
                     {res.isVIP && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-[var(--dash-vip-tint)] text-[var(--dash-vip)] border border-[var(--dash-vip-border)] flex-shrink-0">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] border border-[var(--dash-gold-border)] flex-shrink-0">
                         <Crown size={11} aria-hidden="true" />
                         VIP
                       </span>

@@ -1,8 +1,10 @@
 import type { DashboardMode, DashboardStats } from "../../types/dashboard.types";
 import type { LiveActivityItem } from "../../store/dashboardStore";
 import type { DashboardPermissions } from "../../../../utils/permissions";
+import ShiftQuickStrip from "./ShiftQuickStrip";
 import ServiceHeroPanel from "./ServiceHeroPanel";
 import ReservationsAgendaCard from "./ReservationsAgendaCard";
+import StockWatchMiniCard from "./StockWatchMiniCard";
 import ActiveStaffCard from "./ActiveStaffCard";
 import DynamicPricingCard from "./DynamicPricingCard";
 import ActivityTimelineCard from "./ActivityTimelineCard";
@@ -16,6 +18,7 @@ interface OperationViewProps {
   permissions: DashboardPermissions;
   activities: LiveActivityItem[];
   onNavigate: (path: string) => void;
+  onOpenInventory: () => void;
 }
 
 export default function OperationView({
@@ -25,10 +28,12 @@ export default function OperationView({
   permissions,
   activities,
   onNavigate,
+  onOpenInventory,
 }: OperationViewProps) {
   return (
     <div className="space-y-4">
-      {/* Hero Asimetrico 7/5: Operacion Resto-Bar (izquierda) + Recepcion/Reservas VIP (derecha) */}
+      <ShiftQuickStrip data={data} permissions={permissions} loading={loading} />
+
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
         <div className="xl:col-span-7">
           <ServiceHeroPanel
@@ -71,6 +76,13 @@ export default function OperationView({
           </div>
 
           <div className="xl:col-span-4 space-y-4">
+            {permissions.canViewInventoryData && (
+              <StockWatchMiniCard
+                inventory={data.inventory}
+                onOpenInventory={onOpenInventory}
+              />
+            )}
+
             {permissions.canViewFinancialData && (
               <DynamicPricingCard onNavigate={onNavigate} />
             )}

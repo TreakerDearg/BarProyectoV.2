@@ -21,8 +21,8 @@ const TONE_MAP = {
     Icon: CheckCircle2,
   },
   busy: {
-    container: "border-[var(--dash-info-border)] bg-[var(--dash-info-tint)]",
-    iconWrap: "text-[var(--dash-info)]",
+    container: "border-[var(--dash-accent-border)] bg-[var(--dash-accent-tint)]",
+    iconWrap: "text-[var(--dash-accent)]",
     Icon: Activity,
   },
   attention: {
@@ -51,10 +51,10 @@ export default function ShiftPulseBanner({ narrative, onAction }: ShiftPulseBann
       <div className="flex items-start gap-3.5 min-w-0">
         <Icon size={20} className={`mt-1 flex-shrink-0 ${style.iconWrap}`} aria-hidden="true" />
         <div className="min-w-0">
-          <h2 className="dash-serif text-2xl sm:text-[28px] leading-tight text-[var(--dash-text)]">
+          <h2 className="text-xl sm:text-[22px] font-bold tracking-[-0.02em] leading-snug text-[var(--dash-text)]">
             {narrative.headline}
           </h2>
-          <p className="text-sm text-[var(--dash-text-secondary)] mt-1 leading-relaxed">
+          <p className="text-sm text-[var(--dash-text-secondary)] mt-0.5 leading-relaxed">
             <span className="font-semibold text-[var(--dash-text-muted)]">{shiftLabel}:</span>{" "}
             {narrative.detail}
           </p>

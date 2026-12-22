@@ -100,8 +100,8 @@ export default function TopProductsRank({
       <RankColumn
         title="Bebidas más pedidas"
         items={topDrinks}
-        icon={<GlassWater size={17} className="text-[var(--dash-accent)]" />}
-        barColor="var(--dash-accent)"
+        icon={<GlassWater size={17} className="text-[var(--dash-gold)]" />}
+        barColor="var(--dash-gold)"
         loading={loading}
         showRevenue={showRevenue}
       />

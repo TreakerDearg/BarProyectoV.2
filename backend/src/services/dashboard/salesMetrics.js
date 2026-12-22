@@ -107,11 +107,7 @@ export function calculatePeakHours(orders) {
   }));
 }
 
-export function calculatePaymentMetrics(payments, tables) {
-  const totalPayments = payments.length;
-  const totalAmount = payments.reduce((acc, p) => acc + (p.amount || 0), 0);
-  const totalDiscounts = payments.reduce((acc, p) => acc + (p.discountTotal || 0), 0);
-
+export function calculatePaymentMetrics(payments, tables, orders = []) {
   const byMethod = {
     cash: { count: 0, amount: 0 },
     transfer: { count: 0, amount: 0 },
@@ -122,15 +118,46 @@ export function calculatePaymentMetrics(payments, tables) {
   };
 
   const tableRevenue = {};
+  let totalPayments = 0;
+  let totalAmount = 0;
+  let totalDiscounts = 0;
 
-  for (const p of payments) {
-    if (byMethod[p.method]) {
-      byMethod[p.method].count += 1;
-      byMethod[p.method].amount += p.amount || 0;
+  if (Array.isArray(payments) && payments.length > 0) {
+    totalPayments = payments.length;
+    totalAmount = payments.reduce((acc, p) => acc + (p.amount || 0), 0);
+    totalDiscounts = payments.reduce((acc, p) => acc + (p.discountTotal || 0), 0);
+
+    for (const p of payments) {
+      if (byMethod[p.method]) {
+        byMethod[p.method].count += 1;
+        byMethod[p.method].amount += p.amount || 0;
+      }
+      const tableId = p.table?.toString();
+      if (tableId) {
+        tableRevenue[tableId] = (tableRevenue[tableId] || 0) + (p.amount || 0);
+      }
     }
-    const tableId = p.table?.toString();
-    if (tableId) {
-      tableRevenue[tableId] = (tableRevenue[tableId] || 0) + (p.amount || 0);
+  } else {
+    const paidOrders = (orders || []).filter(
+      (o) =>
+        o.status !== "cancelled" &&
+        (o.paymentStatus === "paid" || o.status === "completed") &&
+        (o.total || 0) > 0
+    );
+
+    totalPayments = paidOrders.length;
+    for (const o of paidOrders) {
+      const amount = o.total || 0;
+      totalAmount += amount;
+      totalDiscounts += o.discountTotal || 0;
+      const methodKey = byMethod[o.paymentMethod] ? o.paymentMethod : "cash";
+      byMethod[methodKey].count += 1;
+      byMethod[methodKey].amount += amount;
+
+      const tableId = o.table?.toString();
+      if (tableId) {
+        tableRevenue[tableId] = (tableRevenue[tableId] || 0) + amount;
+      }
     }
   }
 
@@ -161,7 +188,7 @@ export function calculatePaymentMetrics(payments, tables) {
     transferAmount: byMethod.transfer.amount,
     cardAmount: byMethod.card.amount,
     qrAmount: byMethod.qr.amount,
-    walletAmount: byMethod.wallet.amount,
+    walletAmount: byMethod.wallet.amount + byMethod.split.amount,
     avgPaymentPerTable,
     topTables,
   };

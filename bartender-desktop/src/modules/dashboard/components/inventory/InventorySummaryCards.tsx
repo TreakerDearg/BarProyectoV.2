@@ -74,7 +74,7 @@ export default function InventorySummaryCards({
         stockValue > 0
           ? `Valorizado sobre ${pluralize(totalItems, "insumo activo", "insumos activos")}`
           : "Cargá el costo unitario en inventario para valorizar",
-      tone: stockValue > 0 ? "accent" : "neutral",
+      tone: stockValue > 0 ? "gold" : "neutral",
       icon: <DollarSign size={16} />,
     });
   }

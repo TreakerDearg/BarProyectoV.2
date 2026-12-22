@@ -42,7 +42,7 @@ export default function ZoneOccupancyStrip({ tablesByZone }: ZoneOccupancyStripP
           <div key={key} className="dash-panel-inset px-3.5 py-3 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--dash-text)]">
-                <Icon size={14} className="text-[var(--dash-accent)]" aria-hidden="true" />
+                <Icon size={14} className="text-[var(--dash-accent-text)]" aria-hidden="true" />
                 <span>{label}</span>
               </span>
               <span className="text-xs font-bold text-[var(--dash-text-secondary)] dash-tabular">

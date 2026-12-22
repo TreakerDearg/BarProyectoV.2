@@ -186,7 +186,7 @@ export const getDashboardStats = async (req, res) => {
         .filter((d) => d.status !== "REJECTED")
         .reduce((acc, d) => acc + (d.amountApplied || 0), 0);
       stats.revenueByCategory = calculateRevenueByField(orders, "category");
-      stats.payments = calculatePaymentMetrics(payments, tables);
+      stats.payments = calculatePaymentMetrics(payments, tables, orders);
     }
 
     if (view === "all" || view === "customer") {

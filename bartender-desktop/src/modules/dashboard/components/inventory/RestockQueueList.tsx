@@ -12,12 +12,19 @@ interface RestockQueueListProps {
 }
 
 type SectorFilter = "all" | "bar" | "kitchen" | "general";
+type UrgencyFilter = "all" | "out" | "low";
 
 const SECTOR_LABEL: Record<SectorFilter, string> = {
   all: "Todos",
   bar: "Barra",
   kitchen: "Cocina",
   general: "Depósito",
+};
+
+const URGENCY_LABEL: Record<UrgencyFilter, string> = {
+  all: "Todos",
+  out: "Agotados",
+  low: "Bajos",
 };
 
 export default function RestockQueueList({
@@ -28,6 +35,7 @@ export default function RestockQueueList({
   onNavigate,
 }: RestockQueueListProps) {
   const [sector, setSector] = useState<SectorFilter>("all");
+  const [urgency, setUrgency] = useState<UrgencyFilter>("all");
   const [search, setSearch] = useState("");
 
   const safeItems = useMemo(() => (Array.isArray(items) ? items : []), [items]);
@@ -37,11 +45,14 @@ export default function RestockQueueList({
     return safeItems.filter((item) => {
       const sectorMatch =
         sector === "all" || (item.sector ?? "general") === sector;
+      const isOut = item.stock <= 0;
+      const urgencyMatch =
+        urgency === "all" || (urgency === "out" ? isOut : !isOut);
       const textMatch =
         !query || item.name.toLowerCase().includes(query);
-      return sectorMatch && textMatch;
+      return sectorMatch && urgencyMatch && textMatch;
     });
-  }, [safeItems, sector, search]);
+  }, [safeItems, sector, urgency, search]);
 
   const visibleLimit = mode === "simple" ? 6 : mode === "medium" ? 12 : 24;
   const visible = filtered.slice(0, visibleLimit);
@@ -80,6 +91,35 @@ export default function RestockQueueList({
           <div
             className="flex items-center gap-1 p-1 rounded-lg bg-[var(--dash-surface-subtle)] border border-[var(--dash-border)]"
             role="group"
+            aria-label="Filtrar por urgencia"
+          >
+            {(["all", "out", "low"] as UrgencyFilter[]).map((key) => {
+              const active = urgency === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setUrgency(key)}
+                  className={`min-h-[30px] px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                    active
+                      ? key === "out"
+                        ? "bg-[var(--dash-danger-tint)] text-[var(--dash-danger-text)] border border-[var(--dash-danger-border)]"
+                        : key === "low"
+                          ? "bg-[var(--dash-warning-tint)] text-[var(--dash-warning-text)] border border-[var(--dash-warning-border)]"
+                          : "bg-[var(--dash-surface)] text-[var(--dash-accent-text)] border border-[var(--dash-border-strong)]"
+                      : "text-[var(--dash-text-muted)] hover:text-[var(--dash-text)] border border-transparent"
+                  }`}
+                >
+                  {URGENCY_LABEL[key]}
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            className="flex items-center gap-1 p-1 rounded-lg bg-[var(--dash-surface-subtle)] border border-[var(--dash-border)]"
+            role="group"
             aria-label="Filtrar por sector"
           >
             {(["all", "bar", "kitchen", "general"] as SectorFilter[]).map((key) => {
@@ -92,7 +132,7 @@ export default function RestockQueueList({
                   onClick={() => setSector(key)}
                   className={`min-h-[30px] px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
                     active
-                      ? "bg-[var(--dash-surface)] text-[var(--dash-accent)] border border-[var(--dash-border-strong)]"
+                      ? "bg-[var(--dash-surface)] text-[var(--dash-accent-text)] border border-[var(--dash-border-strong)]"
                       : "text-[var(--dash-text-muted)] hover:text-[var(--dash-text)] border border-transparent"
                   }`}
                 >
@@ -121,14 +161,12 @@ export default function RestockQueueList({
           title={
             search.trim()
               ? `Sin coincidencias para "${search.trim()}"`
-              : sector === "all"
-                ? "Sin faltantes ni alertas de stock"
-                : `Sin alertas en ${SECTOR_LABEL[sector].toLowerCase()}`
+              : "Sin alertas con estos filtros"
           }
           description={
             search.trim()
               ? "Probá con otro nombre de insumo o limpiá el filtro de búsqueda."
-              : "No hay productos por reponer en esta categoría."
+              : "No hay productos por reponer en esta combinación de sector y estado."
           }
           icon={<PackageCheck size={22} />}
         />
