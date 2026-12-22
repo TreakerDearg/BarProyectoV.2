@@ -20,6 +20,35 @@ export function buildTablesSummary(tables) {
   return summary;
 }
 
+export function buildTablesByZone(tables) {
+  const emptyZone = () => ({
+    available: 0,
+    occupied: 0,
+    reserved: 0,
+    maintenance: 0,
+    total: 0,
+    capacity: 0,
+  });
+
+  const zones = {
+    indoor: emptyZone(),
+    outdoor: emptyZone(),
+    bar: emptyZone(),
+  };
+
+  for (const t of tables || []) {
+    const zoneKey = zones[t.location] ? t.location : "indoor";
+    const zone = zones[zoneKey];
+    zone.total += 1;
+    zone.capacity += Number(t.capacity) || 0;
+    if (zone[t.status] !== undefined) {
+      zone[t.status] += 1;
+    }
+  }
+
+  return zones;
+}
+
 export function countPendingItemsByType(orders, type) {
   let count = 0;
   for (const order of orders || []) {
@@ -48,5 +77,10 @@ export function formatUpcomingReservations(reservations) {
     status: r.status,
     isVIP: Boolean(r.isVIP),
     tableNumber: r.tableId?.number ?? null,
+    dietaryCount: Array.isArray(r.guestDietaryRestrictions)
+      ? r.guestDietaryRestrictions.length
+      : 0,
+    source: r.source ?? "web",
+    deposit: Number(r.deposit) || 0,
   }));
 }

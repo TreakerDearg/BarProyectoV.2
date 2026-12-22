@@ -11,21 +11,23 @@ export default function PaymentMethodsCard({ payments }: PaymentMethodsCardProps
   const totalAmount = payments?.totalAmount ?? 0;
 
   const methods = [
-    { label: "Efectivo", amount: payments?.cashAmount ?? 0, color: "#4A9D6B" },
-    { label: "Transferencia", amount: payments?.transferAmount ?? 0, color: "#5A92B8" },
-    { label: "Tarjeta", amount: payments?.cardAmount ?? 0, color: "#D98A2B" },
+    { label: "Efectivo", amount: payments?.cashAmount ?? 0, color: "var(--dash-success)" },
+    { label: "Transferencia", amount: payments?.transferAmount ?? 0, color: "var(--dash-info)" },
+    { label: "Tarjeta", amount: payments?.cardAmount ?? 0, color: "var(--dash-accent)" },
     {
       label: "QR y billeteras",
       amount: (payments?.qrAmount ?? 0) + (payments?.walletAmount ?? 0),
-      color: "#B8B0A6",
+      color: "var(--dash-vip)",
     },
   ].filter((m) => m.amount > 0);
 
   return (
     <section className="dash-panel p-5 space-y-4">
       <div>
-        <h3 className="text-base font-bold text-[#F4EFEA]">¿Cómo pagaron los clientes?</h3>
-        <p className="text-xs text-[#91887E] mt-0.5 dash-tabular">
+        <h3 className="text-base font-bold text-[var(--dash-text)]">
+          ¿Cómo pagaron los clientes?
+        </h3>
+        <p className="text-xs text-[var(--dash-text-muted)] mt-0.5 dash-tabular">
           {payments && payments.totalPayments > 0
             ? `${payments.totalPayments} cobros completados · ${formatCurrency(totalAmount)}`
             : "Desglose por medio de cobro"}
@@ -46,13 +48,15 @@ export default function PaymentMethodsCard({ payments }: PaymentMethodsCardProps
             return (
               <div key={m.label} className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="text-[#B8B0A6] font-medium">{m.label}</span>
-                  <span className="text-[#F4EFEA] font-semibold dash-tabular">
+                  <span className="text-[var(--dash-text-secondary)] font-medium">{m.label}</span>
+                  <span className="text-[var(--dash-text)] font-semibold dash-tabular">
                     {formatCurrency(m.amount)}{" "}
-                    <span className="text-xs text-[#91887E] font-normal">({pct}%)</span>
+                    <span className="text-xs text-[var(--dash-text-muted)] font-normal">
+                      ({pct}%)
+                    </span>
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-[#221F1C] overflow-hidden">
+                <div className="h-2 rounded-full bg-[var(--dash-surface-subtle)] border border-[var(--dash-border)] overflow-hidden">
                   <div
                     className="h-full rounded-full"
                     style={{ width: `${pct}%`, backgroundColor: m.color }}
@@ -63,15 +67,15 @@ export default function PaymentMethodsCard({ payments }: PaymentMethodsCardProps
           })}
 
           {payments.topTables.length > 0 && (
-            <div className="pt-3 border-t border-[#2E2A26]">
-              <p className="text-xs font-semibold text-[#91887E] mb-2">
+            <div className="pt-3 border-t border-[var(--dash-border)]">
+              <p className="text-xs font-semibold text-[var(--dash-text-muted)] mb-2">
                 Mesas con mayor consumo
               </p>
               <div className="flex flex-wrap gap-2">
                 {payments.topTables.slice(0, 4).map((t) => (
                   <span
                     key={t.tableId}
-                    className="text-xs px-2.5 py-1 rounded-md bg-[#221F1C] border border-[#2E2A26] text-[#F4EFEA] dash-tabular"
+                    className="text-xs px-2.5 py-1 rounded-md bg-[var(--dash-surface-subtle)] border border-[var(--dash-border)] text-[var(--dash-text)] dash-tabular"
                   >
                     Mesa {t.tableNumber}: {formatCurrency(t.revenue)}
                   </span>

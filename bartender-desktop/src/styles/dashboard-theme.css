@@ -1,54 +1,142 @@
 /*
-  dashboard-theme.css - Tokens visuales para la consola operativa del Dashboard
-  Direccion: Carbon calido mate y ambar cobre (Mode: Operate)
-  Regla: Solo estilos visuales y variables CSS. Sin logica.
+  dashboard-theme.css - Sistema de diseno dual (Marfil & Azul Medianoche)
+  Soporta Modo Dia ([data-theme="light"]) y Modo Noche ([data-theme="dark"])
+  Regla: Solo variables y clases visuales. Sin logica.
 */
 
-:root {
-  --dash-bg:               #121110;
-  --dash-surface:          #191715;
-  --dash-surface-elevated: #221F1C;
-  --dash-surface-subtle:   #151311;
-
-  --dash-border:           #2E2A26;
-  --dash-border-strong:    #3F3A34;
-
-  --dash-text:             #F4EFEA;
-  --dash-text-secondary:   #B8B0A6;
-  --dash-text-muted:       #91887E;
-
-  --dash-accent:           #D98A2B;
-  --dash-accent-hover:     #E59D42;
-  --dash-accent-tint:      rgba(217, 138, 43, 0.14);
-
-  --dash-success:          #4A9D6B;
-  --dash-success-tint:     rgba(74, 157, 107, 0.14);
-  --dash-warning:          #D98A2B;
-  --dash-warning-tint:     rgba(217, 138, 43, 0.14);
-  --dash-danger:           #D9534F;
-  --dash-danger-tint:      rgba(217, 83, 79, 0.14);
-  --dash-info:             #5A92B8;
-  --dash-info-tint:        rgba(90, 146, 184, 0.14);
-
-  --dash-font:             "Karla", "Inter", system-ui, -apple-system, sans-serif;
-  --dash-radius-panel:     12px;
-  --dash-radius-control:   8px;
-}
-
 .dash-shell {
+  --dash-font: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --dash-font-serif: "Instrument Serif", Georgia, serif;
+  --dash-radius-panel: 12px;
+  --dash-radius-control: 8px;
+
   font-family: var(--dash-font);
   background-color: var(--dash-bg);
   color: var(--dash-text);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.dash-shell[data-theme="light"] {
+  color-scheme: light;
+
+  --dash-bg: #F4F6F9;
+  --dash-surface: #FFFFFF;
+  --dash-surface-elevated: #F8FAFC;
+  --dash-surface-hover: #EEF2F7;
+  --dash-surface-subtle: #F1F5F9;
+
+  --dash-border: #E2E8F0;
+  --dash-border-strong: #CBD5E1;
+
+  --dash-text: #0F172A;
+  --dash-text-secondary: #475569;
+  --dash-text-muted: #64748B;
+
+  --dash-accent: #1D4ED8;
+  --dash-accent-hover: #1E40AF;
+  --dash-on-accent: #FFFFFF;
+  --dash-accent-tint: rgba(29, 78, 216, 0.10);
+  --dash-accent-border: rgba(29, 78, 216, 0.28);
+
+  --dash-vip: #B45309;
+  --dash-vip-tint: #FEF3C7;
+  --dash-vip-border: rgba(180, 83, 9, 0.28);
+
+  --dash-success: #059669;
+  --dash-success-text: #047857;
+  --dash-success-tint: #ECFDF5;
+  --dash-success-border: rgba(5, 150, 105, 0.28);
+
+  --dash-warning: #D97706;
+  --dash-warning-text: #B45309;
+  --dash-warning-tint: #FFFBEB;
+  --dash-warning-border: rgba(217, 119, 6, 0.30);
+
+  --dash-danger: #DC2626;
+  --dash-danger-text: #B91C1C;
+  --dash-danger-tint: #FEF2F2;
+  --dash-danger-border: rgba(220, 38, 38, 0.28);
+
+  --dash-info: #0284C7;
+  --dash-info-text: #0369A1;
+  --dash-info-tint: #F0F9FF;
+  --dash-info-border: rgba(2, 132, 199, 0.28);
+
+  --dash-chart-grid: #E2E8F0;
+  --dash-chart-axis: #64748B;
+  --dash-chart-primary: #1D4ED8;
+  --dash-chart-secondary: #0284C7;
+  --dash-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  --dash-shadow-popover: 0 10px 25px -5px rgba(15, 23, 42, 0.12), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+}
+
+.dash-shell[data-theme="dark"] {
+  color-scheme: dark;
+
+  --dash-bg: #0B1120;
+  --dash-surface: #111827;
+  --dash-surface-elevated: #1E293B;
+  --dash-surface-hover: #243247;
+  --dash-surface-subtle: #0F172A;
+
+  --dash-border: #1F2937;
+  --dash-border-strong: #334155;
+
+  --dash-text: #F8FAFC;
+  --dash-text-secondary: #CBD5E1;
+  --dash-text-muted: #94A3B8;
+
+  --dash-accent: #38BDF8;
+  --dash-accent-hover: #60A5FA;
+  --dash-on-accent: #0B1120;
+  --dash-accent-tint: rgba(56, 189, 248, 0.14);
+  --dash-accent-border: rgba(56, 189, 248, 0.34);
+
+  --dash-vip: #FBBF24;
+  --dash-vip-tint: rgba(251, 191, 36, 0.14);
+  --dash-vip-border: rgba(251, 191, 36, 0.32);
+
+  --dash-success: #34D399;
+  --dash-success-text: #6EE7B7;
+  --dash-success-tint: rgba(52, 211, 153, 0.14);
+  --dash-success-border: rgba(52, 211, 153, 0.30);
+
+  --dash-warning: #FBBF24;
+  --dash-warning-text: #FCD34D;
+  --dash-warning-tint: rgba(251, 191, 36, 0.14);
+  --dash-warning-border: rgba(251, 191, 36, 0.32);
+
+  --dash-danger: #F87171;
+  --dash-danger-text: #FCA5A5;
+  --dash-danger-tint: rgba(248, 113, 113, 0.14);
+  --dash-danger-border: rgba(248, 113, 113, 0.32);
+
+  --dash-info: #38BDF8;
+  --dash-info-text: #7DD3FC;
+  --dash-info-tint: rgba(56, 189, 248, 0.14);
+  --dash-info-border: rgba(56, 189, 248, 0.30);
+
+  --dash-chart-grid: #1F2937;
+  --dash-chart-axis: #94A3B8;
+  --dash-chart-primary: #38BDF8;
+  --dash-chart-secondary: #60A5FA;
+  --dash-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --dash-shadow-popover: 0 16px 32px rgba(0, 0, 0, 0.45);
 }
 
 .dash-tabular {
   font-variant-numeric: tabular-nums;
 }
 
+.dash-serif {
+  font-family: var(--dash-font-serif);
+}
+
 .dash-panel {
   background-color: var(--dash-surface);
   border: 1px solid var(--dash-border);
   border-radius: var(--dash-radius-panel);
+  box-shadow: var(--dash-shadow-card);
 }
 
 .dash-panel-inset {
@@ -60,30 +148,37 @@
 .dash-select {
   appearance: none;
   -webkit-appearance: none;
-  background-color: var(--dash-surface-elevated);
+  background-color: var(--dash-surface);
   color: var(--dash-text);
   border: 1px solid var(--dash-border-strong);
   border-radius: var(--dash-radius-control);
   padding: 0 34px 0 12px;
   height: 40px;
   font-family: var(--dash-font);
-  font-size: 14px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23B8B0A6' stroke-width='2.2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2.2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 11px center;
-  color-scheme: dark;
   transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.dash-shell[data-theme="light"] .dash-select {
+  color-scheme: light;
+}
+
+.dash-shell[data-theme="dark"] .dash-select {
+  color-scheme: dark;
+}
+
+.dash-select option {
+  background-color: var(--dash-surface);
+  color: var(--dash-text);
 }
 
 .dash-select:hover {
   border-color: var(--dash-accent);
-}
-
-.dash-select:focus-visible {
-  outline: 2px solid var(--dash-accent);
-  outline-offset: 2px;
 }
 
 .dash-scrollbar {

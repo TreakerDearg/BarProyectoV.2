@@ -33,9 +33,9 @@ function RankColumn({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span aria-hidden="true">{icon}</span>
-          <h3 className="text-base font-bold text-[#F4EFEA]">{title}</h3>
+          <h3 className="text-base font-bold text-[var(--dash-text)]">{title}</h3>
         </div>
-        <span className="text-xs text-[#91887E]">Unidades vendidas</span>
+        <span className="text-xs text-[var(--dash-text-muted)]">Unidades vendidas</span>
       </div>
 
       {loading ? (
@@ -55,28 +55,28 @@ function RankColumn({
               <li key={p.name} className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-sm">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-5 text-xs font-bold text-[#91887E] dash-tabular">
+                    <span className="w-5 text-xs font-bold text-[var(--dash-text-muted)] dash-tabular">
                       {idx + 1}.
                     </span>
-                    <span className="font-semibold text-[#F4EFEA] capitalize truncate">
+                    <span className="font-semibold text-[var(--dash-text)] capitalize truncate">
                       {p.name}
                     </span>
                   </div>
                   <div className="flex items-center gap-2.5 flex-shrink-0 dash-tabular">
                     {showRevenue && (
-                      <span className="text-xs text-[#91887E]">
+                      <span className="text-xs text-[var(--dash-text-muted)]">
                         {formatCurrency(p.revenue)}
                       </span>
                     )}
-                    <span className="text-sm font-bold text-[#F4EFEA]">{p.qty}</span>
+                    <span className="text-sm font-bold text-[var(--dash-text)]">{p.qty}</span>
                   </div>
                 </div>
-                <div className="h-1.5 rounded-full bg-[#221F1C] overflow-hidden">
+                <div className="h-1.5 rounded-full bg-[var(--dash-surface-subtle)] overflow-hidden">
                   <div
                     className="h-full rounded-full"
                     style={{
                       width: `${pct}%`,
-                      backgroundColor: idx === 0 ? barColor : "#5E564E",
+                      backgroundColor: idx === 0 ? barColor : "var(--dash-border-strong)",
                     }}
                   />
                 </div>
@@ -100,16 +100,16 @@ export default function TopProductsRank({
       <RankColumn
         title="Bebidas más pedidas"
         items={topDrinks}
-        icon={<GlassWater size={17} className="text-[#E59D42]" />}
-        barColor="#D98A2B"
+        icon={<GlassWater size={17} className="text-[var(--dash-accent)]" />}
+        barColor="var(--dash-accent)"
         loading={loading}
         showRevenue={showRevenue}
       />
       <RankColumn
         title="Platos más pedidos"
         items={topFoods}
-        icon={<ChefHat size={17} className="text-[#6BC08D]" />}
-        barColor="#4A9D6B"
+        icon={<ChefHat size={17} className="text-[var(--dash-success)]" />}
+        barColor="var(--dash-success)"
         loading={loading}
         showRevenue={showRevenue}
       />

@@ -6,7 +6,12 @@ interface CategoryRevenueBreakdownProps {
   categories: Array<{ name: string; value: number }>;
 }
 
-const BAR_COLORS = ["#D98A2B", "#4A9D6B", "#5A92B8", "#B8B0A6"];
+const BAR_COLORS = [
+  "var(--dash-accent)",
+  "var(--dash-success)",
+  "var(--dash-info)",
+  "var(--dash-vip)",
+];
 
 export default function CategoryRevenueBreakdown({ categories }: CategoryRevenueBreakdownProps) {
   const list = Array.isArray(categories) ? categories.filter((c) => c.value > 0) : [];
@@ -15,8 +20,10 @@ export default function CategoryRevenueBreakdown({ categories }: CategoryRevenue
   return (
     <section className="dash-panel p-5 space-y-4">
       <div>
-        <h3 className="text-base font-bold text-[#F4EFEA]">¿Qué categorías generan más ingresos?</h3>
-        <p className="text-xs text-[#91887E] mt-0.5">
+        <h3 className="text-base font-bold text-[var(--dash-text)]">
+          ¿Qué categorías generan más ingresos?
+        </h3>
+        <p className="text-xs text-[var(--dash-text-muted)] mt-0.5">
           Participación de cada rubro en la facturación del período
         </p>
       </div>
@@ -36,15 +43,17 @@ export default function CategoryRevenueBreakdown({ categories }: CategoryRevenue
             return (
               <div key={cat.name} className="space-y-1.5">
                 <div className="flex items-center justify-between text-sm">
-                  <span className="capitalize text-[#B8B0A6] font-medium truncate pr-2">
+                  <span className="capitalize text-[var(--dash-text-secondary)] font-medium truncate pr-2">
                     {cat.name}
                   </span>
-                  <span className="text-[#F4EFEA] font-semibold dash-tabular flex-shrink-0">
+                  <span className="text-[var(--dash-text)] font-semibold dash-tabular flex-shrink-0">
                     {formatCurrency(cat.value)}{" "}
-                    <span className="text-xs text-[#91887E] font-normal">({pct}%)</span>
+                    <span className="text-xs text-[var(--dash-text-muted)] font-normal">
+                      ({pct}%)
+                    </span>
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-[#221F1C] overflow-hidden">
+                <div className="h-2 rounded-full bg-[var(--dash-surface-subtle)] border border-[var(--dash-border)] overflow-hidden">
                   <div
                     className="h-full rounded-full"
                     style={{ width: `${pct}%`, backgroundColor: color }}

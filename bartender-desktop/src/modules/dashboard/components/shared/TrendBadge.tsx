@@ -14,12 +14,16 @@ export default function TrendBadge({ value, periodLabel }: TrendBadgeProps) {
     <span
       className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-md border dash-tabular ${
         isPositive
-          ? "bg-[#4A9D6B]/14 text-[#6BC08D] border-[#4A9D6B]/30"
-          : "bg-[#D9534F]/14 text-[#EA7A77] border-[#D9534F]/30"
+          ? "bg-[var(--dash-success-tint)] text-[var(--dash-success-text)] border-[var(--dash-success-border)]"
+          : "bg-[var(--dash-danger-tint)] text-[var(--dash-danger-text)] border-[var(--dash-danger-border)]"
       }`}
     >
       <span>{isPositive ? `+${value}%` : `${value}%`}</span>
-      {periodLabel && <span className="font-normal text-[#B8B0A6]">{periodLabel}</span>}
+      {periodLabel && (
+        <span className="font-normal text-[var(--dash-text-secondary)]">
+          {periodLabel}
+        </span>
+      )}
     </span>
   );
 }

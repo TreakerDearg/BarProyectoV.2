@@ -21,7 +21,7 @@ export default function InventorySummaryCards({
     return (
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="dash-panel p-5 h-[112px] animate-pulse bg-[#191715]" />
+          <div key={i} className="dash-panel p-5 h-[112px] animate-pulse" />
         ))}
       </div>
     );

@@ -30,7 +30,8 @@ export default function AnalyticsView({
   const completionRate = data.completionRate;
 
   const hasSales = totalOrders > 0 && totalSales > 0;
-  const discountShare = totalSales > 0 ? Math.round((discounts / (totalSales + discounts)) * 100) : 0;
+  const discountShare =
+    totalSales > 0 ? Math.round((discounts / (totalSales + discounts)) * 100) : 0;
 
   const kpis: MetricTileProps[] = [
     {
@@ -86,7 +87,10 @@ export default function AnalyticsView({
   } else if (mode !== "simple") {
     kpis.push({
       label: "Órdenes completadas",
-      value: totalOrders > 0 && completionRate != null ? `${completionRate.toFixed(0)}%` : "Sin datos",
+      value:
+        totalOrders > 0 && completionRate != null
+          ? `${completionRate.toFixed(0)}%`
+          : "Sin datos",
       context:
         data.cancellationRate != null && data.cancellationRate > 0
           ? `${data.cancellationRate.toFixed(0)}% canceladas`

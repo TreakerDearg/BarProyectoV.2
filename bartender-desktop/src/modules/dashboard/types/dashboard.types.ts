@@ -40,6 +40,16 @@ export interface TablesSummary {
   total: number;
 }
 
+export interface ZoneTableStats extends TablesSummary {
+  capacity: number;
+}
+
+export interface TablesByZone {
+  indoor: ZoneTableStats;
+  outdoor: ZoneTableStats;
+  bar: ZoneTableStats;
+}
+
 export interface UpcomingReservation {
   id?: string;
   name: string;
@@ -48,6 +58,9 @@ export interface UpcomingReservation {
   status: string;
   isVIP?: boolean;
   tableNumber?: number | null;
+  dietaryCount?: number;
+  source?: "web" | "app" | "admin" | string;
+  deposit?: number;
 }
 
 export interface InventoryCriticalItem {
@@ -172,6 +185,7 @@ export interface DashboardStats {
   inventory: InventorySummary;
   tables: TableStatusCount[];
   tablesSummary: TablesSummary;
+  tablesByZone: TablesByZone;
 
   activeOrdersCount: number;
   kitchenLoad: number;

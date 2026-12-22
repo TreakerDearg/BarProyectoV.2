@@ -1,4 +1,4 @@
-import { RefreshCcw, Plus, CalendarPlus, GlassWater } from "lucide-react";
+import { RefreshCcw, Plus, CalendarPlus, GlassWater, Armchair } from "lucide-react";
 import type { DashboardMode, DashboardView } from "../../types/dashboard.types";
 import { hasAnyPermission, hasPermission } from "../../../../utils/permissions";
 import { formatTime } from "../../utils/formatters";
@@ -19,7 +19,7 @@ interface DashboardToolbarProps {
 }
 
 const TAB_LABELS: Record<DashboardView, string> = {
-  operation: "Servicio en vivo",
+  operation: "En vivo",
   analytics: "Negocio y ventas",
   inventory: "Stock y reposición",
 };
@@ -53,8 +53,11 @@ export default function DashboardToolbar({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {/* Navegacion principal de vistas del panel */}
-        <nav aria-label="Vistas del dashboard" className="flex flex-wrap items-center gap-1 p-1 rounded-[10px] bg-[#191715] border border-[#2E2A26]">
+        <nav
+          aria-label="Vistas del dashboard"
+          className="flex flex-wrap items-center gap-1 p-1 rounded-[10px] bg-[var(--dash-surface)] border border-[var(--dash-border)]"
+          style={{ boxShadow: "var(--dash-shadow-card)" }}
+        >
           {allowedTabs.map((tab) => {
             const active = view === tab;
             return (
@@ -65,8 +68,8 @@ export default function DashboardToolbar({
                 onClick={() => onViewChange(tab)}
                 className={`min-h-[40px] px-3.5 py-2 rounded-[7px] text-sm font-semibold transition-colors ${
                   active
-                    ? "bg-[#D98A2B] text-[#121110]"
-                    : "text-[#B8B0A6] hover:text-[#F4EFEA] hover:bg-[#221F1C]"
+                    ? "bg-[var(--dash-accent)] text-[var(--dash-on-accent)]"
+                    : "text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] hover:bg-[var(--dash-surface-hover)]"
                 }`}
               >
                 {TAB_LABELS[tab]}
@@ -75,33 +78,40 @@ export default function DashboardToolbar({
           })}
         </nav>
 
-        {/* Acciones operativas segun permiso */}
         <div className="flex flex-wrap items-center gap-2">
           {canCreateOrder && (
             <button
               type="button"
               onClick={() => onNavigate("/orders")}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-[8px] bg-[#221F1C] border border-[#3F3A34] text-sm font-semibold text-[#F4EFEA] hover:border-[#D98A2B] transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-[8px] bg-[var(--dash-accent)] text-[var(--dash-on-accent)] text-sm font-semibold hover:bg-[var(--dash-accent-hover)] transition-colors"
             >
-              <Plus size={15} className="text-[#4A9D6B]" aria-hidden="true" />
-              <span>Nuevo pedido</span>
+              <Plus size={15} aria-hidden="true" />
+              <span>Nueva comanda</span>
             </button>
           )}
           {canManageReservations && (
             <button
               type="button"
               onClick={() => onNavigate("/reservations")}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-[8px] bg-[#221F1C] border border-[#3F3A34] text-sm font-semibold text-[#F4EFEA] hover:border-[#D98A2B] transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-[8px] bg-[var(--dash-surface)] border border-[var(--dash-border-strong)] text-sm font-semibold text-[var(--dash-text)] hover:border-[var(--dash-accent)] transition-colors"
             >
-              <CalendarPlus size={15} className="text-[#E59D42]" aria-hidden="true" />
+              <CalendarPlus size={15} className="text-[var(--dash-accent)]" aria-hidden="true" />
               <span>Nueva reserva</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => onNavigate("/tables")}
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-[8px] bg-[var(--dash-surface)] border border-[var(--dash-border)] text-sm font-medium text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] hover:border-[var(--dash-border-strong)] transition-colors"
+          >
+            <Armchair size={15} aria-hidden="true" />
+            <span>Mesas</span>
+          </button>
           {canViewMenu && (
             <button
               type="button"
               onClick={() => onNavigate("/products")}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-[8px] bg-[#191715] border border-[#2E2A26] text-sm font-medium text-[#B8B0A6] hover:text-[#F4EFEA] hover:border-[#3F3A34] transition-colors"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-2 rounded-[8px] bg-[var(--dash-surface)] border border-[var(--dash-border)] text-sm font-medium text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] hover:border-[var(--dash-border-strong)] transition-colors"
             >
               <GlassWater size={15} aria-hidden="true" />
               <span>Carta</span>
@@ -110,11 +120,14 @@ export default function DashboardToolbar({
         </div>
       </div>
 
-      {/* Fila secundaria: densidad, rango de fechas y ultima sincronizacion */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {allowedModes.length > 1 && (
-            <div className="flex items-center gap-1 p-1 rounded-[9px] bg-[#191715] border border-[#2E2A26]" role="group" aria-label="Nivel de detalle">
+            <div
+              className="flex items-center gap-1 p-1 rounded-[9px] bg-[var(--dash-surface)] border border-[var(--dash-border)]"
+              role="group"
+              aria-label="Nivel de detalle"
+            >
               {allowedModes.map((m) => {
                 const active = mode === m;
                 return (
@@ -125,8 +138,8 @@ export default function DashboardToolbar({
                     onClick={() => onModeChange(m)}
                     className={`min-h-[34px] px-3 py-1 rounded-[6px] text-xs font-semibold transition-colors ${
                       active
-                        ? "bg-[#221F1C] text-[#F4EFEA] border border-[#3F3A34]"
-                        : "text-[#91887E] hover:text-[#F4EFEA] border border-transparent"
+                        ? "bg-[var(--dash-surface-elevated)] text-[var(--dash-text)] border border-[var(--dash-border-strong)]"
+                        : "text-[var(--dash-text-muted)] hover:text-[var(--dash-text)] border border-transparent"
                     }`}
                   >
                     {MODE_LABELS[m]}
@@ -155,14 +168,14 @@ export default function DashboardToolbar({
         </div>
 
         <div className="flex items-center gap-3">
-          <span className="text-xs text-[#91887E] dash-tabular">
-            {lastSync ? `Actualizado a las ${formatTime(lastSync)}` : "Sincronizando datos"}
+          <span className="text-xs text-[var(--dash-text-muted)] dash-tabular">
+            {lastSync ? `Actualizado ${formatTime(lastSync)}` : "Sincronizando datos"}
           </span>
           <button
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-[8px] border border-[#2E2A26] bg-[#191715] text-xs font-semibold text-[#B8B0A6] hover:text-[#F4EFEA] hover:border-[#3F3A34] disabled:opacity-50 transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-[8px] border border-[var(--dash-border)] bg-[var(--dash-surface)] text-xs font-semibold text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] hover:border-[var(--dash-border-strong)] disabled:opacity-50 transition-colors"
           >
             <RefreshCcw size={13} className={loading ? "animate-spin" : ""} aria-hidden="true" />
             <span>{loading ? "Actualizando" : "Actualizar"}</span>

@@ -45,8 +45,8 @@ export default function ActiveStaffCard({ canManageStaff, onNavigate }: ActiveSt
     <section className="dash-panel p-5 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-base font-bold text-[#F4EFEA]">Equipo en turno</h3>
-          <p className="text-xs text-[#91887E] mt-0.5 dash-tabular">
+          <h3 className="text-base font-bold text-[var(--dash-text)]">Equipo en turno</h3>
+          <p className="text-xs text-[var(--dash-text-muted)] mt-0.5 dash-tabular">
             {loading
               ? "Consultando asistencia"
               : error
@@ -61,7 +61,7 @@ export default function ActiveStaffCard({ canManageStaff, onNavigate }: ActiveSt
             onClick={reload}
             disabled={loading}
             aria-label="Actualizar asistencia del personal"
-            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-[#B8B0A6] hover:text-[#F4EFEA] hover:bg-[#221F1C] disabled:opacity-50 transition-colors"
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] hover:bg-[var(--dash-surface-hover)] disabled:opacity-50 transition-colors"
           >
             <RefreshCw size={14} className={loading ? "animate-spin" : ""} aria-hidden="true" />
           </button>
@@ -70,7 +70,7 @@ export default function ActiveStaffCard({ canManageStaff, onNavigate }: ActiveSt
               type="button"
               onClick={() => onNavigate("/employees/shifts")}
               aria-label="Ver turnos y asistencia"
-              className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-[#B8B0A6] hover:text-[#F4EFEA] hover:bg-[#221F1C] transition-colors"
+              className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] hover:bg-[var(--dash-surface-hover)] transition-colors"
             >
               <ArrowRight size={14} aria-hidden="true" />
             </button>
@@ -79,16 +79,16 @@ export default function ActiveStaffCard({ canManageStaff, onNavigate }: ActiveSt
       </div>
 
       {stats && (
-        <div className="grid grid-cols-4 gap-2 border-y border-[#2E2A26] py-3 text-center">
+        <div className="grid grid-cols-4 gap-2 border-y border-[var(--dash-border)] py-3 text-center">
           {[
-            { label: "Presentes", value: stats.present, cls: "text-[#6BC08D]" },
-            { label: "En turno", value: stats.onShift, cls: "text-[#7EB3D6]" },
-            { label: "Tarde", value: stats.late, cls: "text-[#E59D42]" },
-            { label: "Ausentes", value: stats.absent, cls: "text-[#EA7A77]" },
+            { label: "Presentes", value: stats.present, cls: "text-[var(--dash-success-text)]" },
+            { label: "En turno", value: stats.onShift, cls: "text-[var(--dash-info-text)]" },
+            { label: "Tarde", value: stats.late, cls: "text-[var(--dash-warning-text)]" },
+            { label: "Ausentes", value: stats.absent, cls: "text-[var(--dash-danger-text)]" },
           ].map((s) => (
             <div key={s.label}>
               <p className={`text-lg font-bold dash-tabular ${s.cls}`}>{s.value}</p>
-              <p className="text-[11px] text-[#91887E]">{s.label}</p>
+              <p className="text-[11px] text-[var(--dash-text-muted)]">{s.label}</p>
             </div>
           ))}
         </div>
@@ -115,7 +115,7 @@ export default function ActiveStaffCard({ canManageStaff, onNavigate }: ActiveSt
           onAction={canManageStaff && onNavigate ? () => onNavigate("/employees/shifts") : undefined}
         />
       ) : (
-        <ul className="divide-y divide-[#2E2A26] max-h-[240px] overflow-y-auto dash-scrollbar pr-1">
+        <ul className="divide-y divide-[var(--dash-border)] max-h-[240px] overflow-y-auto dash-scrollbar pr-1">
           {activeEmployees.map((record) => {
             const shiftKey = record.shift?.toLowerCase() ?? "";
             const roleKey = record.user?.role ?? "";
@@ -123,22 +123,22 @@ export default function ActiveStaffCard({ canManageStaff, onNavigate }: ActiveSt
 
             return (
               <li key={record._id} className="flex items-center gap-3 py-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#221F1C] border border-[#3F3A34] flex items-center justify-center flex-shrink-0">
-                  <span className="text-xs font-bold text-[#F4EFEA]">
+                <div className="w-8 h-8 rounded-lg bg-[var(--dash-accent-tint)] border border-[var(--dash-accent-border)] flex items-center justify-center flex-shrink-0">
+                  <span className="text-xs font-bold text-[var(--dash-accent)]">
                     {getInitials(record.user?.name ?? "?")}
                   </span>
                 </div>
 
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-[#F4EFEA] truncate">
+                  <p className="text-sm font-semibold text-[var(--dash-text)] truncate">
                     {record.user?.name ?? "Sin nombre"}
                   </p>
-                  <p className="text-xs text-[#91887E] truncate">
+                  <p className="text-xs text-[var(--dash-text-muted)] truncate">
                     {ROLE_LABEL[roleKey] ?? roleKey} · {SHIFT_LABEL[shiftKey] ?? shiftKey}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1 text-xs text-[#B8B0A6] flex-shrink-0 dash-tabular">
+                <div className="flex items-center gap-1 text-xs text-[var(--dash-text-secondary)] flex-shrink-0 dash-tabular">
                   <Clock size={12} aria-hidden="true" />
                   <span>{elapsed}</span>
                 </div>

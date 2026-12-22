@@ -6,25 +6,33 @@ interface ShiftPulseBannerProps {
   onAction?: (path: string) => void;
 }
 
+function getServicePeriodLabel(): string {
+  const hour = new Date().getHours();
+  if (hour >= 6 && hour < 12) return "Turno mañana · Desayunos y recepción";
+  if (hour >= 12 && hour < 16) return "Servicio de mediodía y almuerzo";
+  if (hour >= 16 && hour < 20) return "Turno tarde · Check-ins y aperitivo";
+  return "Servicio nocturno · Salón y barra";
+}
+
 const TONE_MAP = {
   calm: {
-    container: "border-[#2E2A26] bg-[#191715]",
-    iconWrap: "text-[#4A9D6B]",
+    container: "border-[var(--dash-border)] bg-[var(--dash-surface)]",
+    iconWrap: "text-[var(--dash-success)]",
     Icon: CheckCircle2,
   },
   busy: {
-    container: "border-[#D98A2B]/35 bg-[#D98A2B]/8",
-    iconWrap: "text-[#E59D42]",
+    container: "border-[var(--dash-info-border)] bg-[var(--dash-info-tint)]",
+    iconWrap: "text-[var(--dash-info)]",
     Icon: Activity,
   },
   attention: {
-    container: "border-[#D98A2B]/45 bg-[#D98A2B]/10",
-    iconWrap: "text-[#E59D42]",
+    container: "border-[var(--dash-warning-border)] bg-[var(--dash-warning-tint)]",
+    iconWrap: "text-[var(--dash-warning)]",
     Icon: AlertTriangle,
   },
   critical: {
-    container: "border-[#D9534F]/45 bg-[#D9534F]/10",
-    iconWrap: "text-[#EA7A77]",
+    container: "border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)]",
+    iconWrap: "text-[var(--dash-danger)]",
     Icon: AlertOctagon,
   },
 };
@@ -32,19 +40,22 @@ const TONE_MAP = {
 export default function ShiftPulseBanner({ narrative, onAction }: ShiftPulseBannerProps) {
   const style = TONE_MAP[narrative.tone];
   const { Icon } = style;
+  const shiftLabel = getServicePeriodLabel();
 
   return (
     <section
       aria-label="Resumen del turno"
       className={`rounded-[12px] border px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${style.container}`}
+      style={{ boxShadow: "var(--dash-shadow-card)" }}
     >
-      <div className="flex items-start gap-3 min-w-0">
-        <Icon size={20} className={`mt-0.5 flex-shrink-0 ${style.iconWrap}`} aria-hidden="true" />
+      <div className="flex items-start gap-3.5 min-w-0">
+        <Icon size={20} className={`mt-1 flex-shrink-0 ${style.iconWrap}`} aria-hidden="true" />
         <div className="min-w-0">
-          <h2 className="text-[15px] font-bold text-[#F4EFEA] leading-snug">
+          <h2 className="dash-serif text-2xl sm:text-[28px] leading-tight text-[var(--dash-text)]">
             {narrative.headline}
           </h2>
-          <p className="text-sm text-[#B8B0A6] mt-0.5 leading-relaxed">
+          <p className="text-sm text-[var(--dash-text-secondary)] mt-1 leading-relaxed">
+            <span className="font-semibold text-[var(--dash-text-muted)]">{shiftLabel}:</span>{" "}
             {narrative.detail}
           </p>
         </div>
@@ -54,7 +65,7 @@ export default function ShiftPulseBanner({ narrative, onAction }: ShiftPulseBann
         <button
           type="button"
           onClick={() => onAction(narrative.actionPath!)}
-          className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-4 py-2 rounded-lg bg-[#D98A2B] text-[#121110] text-sm font-bold hover:bg-[#E59D42] transition-colors flex-shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 min-h-[42px] px-4 py-2 rounded-lg bg-[var(--dash-accent)] text-[var(--dash-on-accent)] text-sm font-semibold hover:bg-[var(--dash-accent-hover)] transition-colors flex-shrink-0"
         >
           <span>{narrative.actionLabel}</span>
           <ArrowRight size={15} aria-hidden="true" />

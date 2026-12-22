@@ -11,6 +11,8 @@ export type {
   PeakHourPoint,
   TableStatusCount,
   TablesSummary,
+  TablesByZone,
+  ZoneTableStats,
   UpcomingReservation,
   InventoryCriticalItem,
   InventorySummary,
@@ -108,6 +110,11 @@ export const EMPTY_DASHBOARD: DashboardStats = {
     maintenance: 0,
     total: 0,
   },
+  tablesByZone: {
+    indoor: { available: 0, occupied: 0, reserved: 0, maintenance: 0, total: 0, capacity: 0 },
+    outdoor: { available: 0, occupied: 0, reserved: 0, maintenance: 0, total: 0, capacity: 0 },
+    bar: { available: 0, occupied: 0, reserved: 0, maintenance: 0, total: 0, capacity: 0 },
+  },
 
   activeOrdersCount: 0,
   kitchenLoad: 0,
@@ -155,6 +162,20 @@ function normalizeDashboard(raw: Partial<DashboardStats> & { kpis?: Partial<Dash
     tablesSummary: {
       ...EMPTY_DASHBOARD.tablesSummary,
       ...(raw?.tablesSummary ?? {}),
+    },
+    tablesByZone: {
+      indoor: {
+        ...EMPTY_DASHBOARD.tablesByZone.indoor,
+        ...(raw?.tablesByZone?.indoor ?? {}),
+      },
+      outdoor: {
+        ...EMPTY_DASHBOARD.tablesByZone.outdoor,
+        ...(raw?.tablesByZone?.outdoor ?? {}),
+      },
+      bar: {
+        ...EMPTY_DASHBOARD.tablesByZone.bar,
+        ...(raw?.tablesByZone?.bar ?? {}),
+      },
     },
     recentReservations: Array.isArray(raw?.recentReservations) ? raw.recentReservations : [],
     revenueByCategory: Array.isArray(raw?.revenueByCategory) ? raw.revenueByCategory : [],

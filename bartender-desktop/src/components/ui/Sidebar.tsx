@@ -85,19 +85,22 @@ function NavItemLink({
       title={collapsed ? item.name : undefined}
       aria-label={collapsed ? item.name : undefined}
       className={({ isActive }) =>
-        `group flex items-center gap-3 min-h-[42px] px-3 py-2 rounded-[8px] text-sm transition-colors border ${isActive
-          ? "bg-[#D98A2B]/14 text-[#F4EFEA] font-semibold border-[#D98A2B]/40"
-          : "text-[#B8B0A6] font-medium hover:text-[#F4EFEA] hover:bg-[#221F1C] border-transparent"
-        } ${collapsed ? "justify-center px-0" : ""}`
-      }
+            `group flex items-center gap-3 min-h-[42px] px-3 py-2 rounded-[8px] text-sm transition-colors border ${isActive
+              ? "bg-[var(--dash-accent-tint)] text-[var(--dash-accent)] font-semibold border-[var(--dash-accent-border)]"
+              : "text-[var(--dash-text-secondary)] font-medium hover:text-[var(--dash-text)] hover:bg-[var(--dash-surface-hover)] border-transparent"
+            } ${collapsed ? "justify-center px-0" : ""}`
+        }
     >
       {({ isActive }) => (
         <>
           <item.icon
             size={18}
             aria-hidden="true"
-            className={`flex-shrink-0 ${isActive ? "text-[#E59D42]" : "text-[#91887E] group-hover:text-[#F4EFEA]"
-              }`}
+            className={`flex - shrink - 0 ${
+    isActive
+      ? "text-[var(--dash-accent)]"
+      : "text-[var(--dash-text-muted)] group-hover:text-[var(--dash-text)]"
+  } `}
           />
           {!collapsed && <span className="truncate leading-none">{item.name}</span>}
         </>
@@ -137,16 +140,20 @@ function NavItemSubmenu({
         aria-expanded={!collapsed ? expanded : undefined}
         aria-label={collapsed ? item.name : undefined}
         title={collapsed ? item.name : undefined}
-        className={`group w-full flex items-center gap-3 min-h-[42px] px-3 py-2 rounded-[8px] text-sm font-medium transition-colors border ${expanded && !collapsed
-            ? "bg-[#221F1C] text-[#F4EFEA] border-[#3F3A34]"
-            : "text-[#B8B0A6] hover:text-[#F4EFEA] hover:bg-[#221F1C] border-transparent"
-          } ${collapsed ? "justify-center px-0" : ""}`}
+        className={`group w - full flex items - center gap - 3 min - h - [42px] px - 3 py - 2 rounded - [8px] text - sm font - medium transition - colors border ${
+    expanded && !collapsed
+      ? "bg-[var(--dash-surface-elevated)] text-[var(--dash-text)] border-[var(--dash-border-strong)]"
+      : "text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] hover:bg-[var(--dash-surface-hover)] border-transparent"
+  } ${ collapsed ? "justify-center px-0" : "" } `}
       >
         <item.icon
           size={18}
           aria-hidden="true"
-          className={`flex-shrink-0 ${expanded && !collapsed ? "text-[#E59D42]" : "text-[#91887E] group-hover:text-[#F4EFEA]"
-            }`}
+          className={`flex - shrink - 0 ${
+    expanded && !collapsed
+      ? "text-[var(--dash-accent)]"
+      : "text-[var(--dash-text-muted)] group-hover:text-[var(--dash-text)]"
+  } `}
         />
 
         {!collapsed && (
@@ -155,15 +162,16 @@ function NavItemSubmenu({
             <ChevronDown
               size={14}
               aria-hidden="true"
-              className={`flex-shrink-0 text-[#91887E] transition-transform duration-150 ${expanded ? "rotate-180" : ""
-                }`}
+              className={`flex - shrink - 0 text - [var(--dash - text - muted)]transition - transform duration - 150 ${
+    expanded ? "rotate-180" : ""
+  } `}
             />
           </>
         )}
       </button>
 
       {!collapsed && expanded && (
-        <div className="mt-1 ml-4 pl-3 border-l border-[#2E2A26] space-y-0.5">
+        <div className="mt-1 ml-4 pl-3 border-l border-[var(--dash-border)] space-y-0.5">
           {item.submenu!.map((sub) => {
             const currentFull = location.pathname + location.search;
             const isSubActive = sub.path.includes("?")
@@ -176,16 +184,20 @@ function NavItemSubmenu({
                 to={sub.path}
                 end
                 onClick={onNavigate}
-                className={`group flex items-center gap-2.5 min-h-[36px] px-2.5 py-1.5 rounded-[7px] text-xs transition-colors border ${isSubActive
-                    ? "bg-[#D98A2B]/14 text-[#F4EFEA] font-semibold border-[#D98A2B]/35"
-                    : "text-[#91887E] font-medium hover:text-[#F4EFEA] hover:bg-[#221F1C] border-transparent"
-                  }`}
+                className={`group flex items - center gap - 2.5 min - h - [36px] px - 2.5 py - 1.5 rounded - [7px] text - xs transition - colors border ${
+    isSubActive
+      ? "bg-[var(--dash-accent-tint)] text-[var(--dash-accent)] font-semibold border-[var(--dash-accent-border)]"
+      : "text-[var(--dash-text-muted)] font-medium hover:text-[var(--dash-text)] hover:bg-[var(--dash-surface-hover)] border-transparent"
+  } `}
               >
                 <sub.icon
                   size={14}
                   aria-hidden="true"
-                  className={`flex-shrink-0 ${isSubActive ? "text-[#E59D42]" : "text-[#91887E] group-hover:text-[#B8B0A6]"
-                    }`}
+                  className={`flex - shrink - 0 ${
+    isSubActive
+      ? "text-[var(--dash-accent)]"
+      : "text-[var(--dash-text-muted)] group-hover:text-[var(--dash-text-secondary)]"
+  } `}
                 />
                 <span className="truncate leading-none">{sub.name}</span>
               </NavLink>
@@ -245,9 +257,9 @@ export default function Sidebar({ isMobileDrawer = false, onCloseDrawer }: Sideb
           icon: BookOpen,
           submenu: [
             { name: "Recetario general", path: PATHS.RECIPES, icon: BookOpen },
-            { name: "Barra y cócteles", path: `${PATHS.RECIPES}?type=drink`, icon: Wine },
-            { name: "Cocina y platos", path: `${PATHS.RECIPES}?type=food`, icon: ChefHat },
-            { name: "Escandallos", path: `${PATHS.RECIPES}?view=dashboard`, icon: BarChart3 },
+            { name: "Barra y cócteles", path: `${ PATHS.RECIPES }?type = drink`, icon: Wine },
+            { name: "Cocina y platos", path: `${ PATHS.RECIPES }?type = food`, icon: ChefHat },
+            { name: "Escandallos", path: `${ PATHS.RECIPES }?view = dashboard`, icon: BarChart3 },
           ],
         },
       ],
@@ -280,14 +292,14 @@ export default function Sidebar({ isMobileDrawer = false, onCloseDrawer }: Sideb
     .filter((section) => section.items.length > 0);
 
   return (
-    <aside className="h-full w-full flex flex-col bg-[#191715] border-r border-[#2E2A26]">
-      {/* Marca y boton de colapso */}
+    <aside className="h-full w-full flex flex-col bg-[var(--dash-surface)] border-r border-[var(--dash-border)]">
       <div
-        className={`flex items-center h-14 border-b border-[#2E2A26] flex-shrink-0 ${collapsed ? "justify-center px-2" : "justify-between px-4"
-          }`}
+        className={`flex items - center h - 14 border - b border - [var(--dash - border)]flex - shrink - 0 ${
+    collapsed ? "justify-center px-2" : "justify-between px-4"
+  } `}
       >
         {!collapsed && (
-          <span className="text-sm font-bold tracking-wide text-[#F4EFEA] truncate">
+          <span className="text-base font-bold tracking-tight text-[var(--dash-text)] truncate">
             Bartender
           </span>
         )}
@@ -297,7 +309,7 @@ export default function Sidebar({ isMobileDrawer = false, onCloseDrawer }: Sideb
             type="button"
             onClick={onCloseDrawer}
             aria-label="Cerrar menú"
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#B8B0A6] hover:text-[#F4EFEA] hover:bg-[#221F1C] transition-colors"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] hover:bg-[var(--dash-surface-hover)] transition-colors"
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -308,31 +320,31 @@ export default function Sidebar({ isMobileDrawer = false, onCloseDrawer }: Sideb
             aria-expanded={!collapsed}
             aria-label={collapsed ? "Expandir barra lateral" : "Colapsar barra lateral"}
             title={collapsed ? "Expandir menú" : "Colapsar menú"}
-            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#91887E] hover:text-[#F4EFEA] hover:bg-[#221F1C] transition-colors"
+            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[var(--dash-text-muted)] hover:text-[var(--dash-text)] hover:bg-[var(--dash-surface-hover)] transition-colors"
           >
             <ChevronLeft
               size={16}
               aria-hidden="true"
-              className={`transition-transform duration-200 ${collapsed ? "rotate-180" : ""}`}
+              className={`transition - transform duration - 200 ${ collapsed ? "rotate-180" : "" } `}
             />
           </button>
         )}
       </div>
 
-      {/* Navegacion */}
       <nav
         aria-label="Navegación principal"
-        className={`flex-1 overflow-y-auto py-3 space-y-4 dash-scrollbar ${collapsed ? "px-2" : "px-3"
-          }`}
+        className={`flex - 1 overflow - y - auto py - 3 space - y - 4 dash - scrollbar ${
+    collapsed ? "px-2" : "px-3"
+  } `}
       >
         {menuSections.map((section) => (
           <div key={section.title} className="space-y-1">
             {!collapsed ? (
-              <p className="text-xs font-semibold text-[#91887E] px-3 pb-1">
+              <p className="text-xs font-semibold text-[var(--dash-text-muted)] px-3 pb-1">
                 {section.title}
               </p>
             ) : (
-              <div className="h-px bg-[#2E2A26] my-2 mx-1" />
+              <div className="h-px bg-[var(--dash-border)] my-2 mx-1" />
             )}
 
             <div className="space-y-0.5">
@@ -360,8 +372,7 @@ export default function Sidebar({ isMobileDrawer = false, onCloseDrawer }: Sideb
         ))}
       </nav>
 
-      {/* Pie del sidebar con controles reales */}
-      <div className="border-t border-[#2E2A26] p-2 space-y-1 flex-shrink-0">
+      <div className="border-t border-[var(--dash-border)] p-2 space-y-1 flex-shrink-0">
         <button
           type="button"
           onClick={() => {
@@ -370,17 +381,18 @@ export default function Sidebar({ isMobileDrawer = false, onCloseDrawer }: Sideb
           }}
           aria-label={
             unreadCount > 0
-              ? `Notificaciones (${unreadCount} sin leer)`
+              ? `Notificaciones(${ unreadCount } sin leer)`
               : "Notificaciones"
           }
           title={collapsed ? "Notificaciones" : undefined}
-          className={`w-full flex items-center gap-3 min-h-[42px] px-3 py-2 rounded-[8px] text-sm font-medium text-[#B8B0A6] hover:text-[#F4EFEA] hover:bg-[#221F1C] transition-colors ${collapsed ? "justify-center px-0" : ""
-            }`}
+          className={`w - full flex items - center gap - 3 min - h - [42px] px - 3 py - 2 rounded - [8px] text - sm font - medium text - [var(--dash - text - secondary)]hover: text - [var(--dash - text)]hover: bg - [var(--dash - surface - hover)]transition - colors ${
+    collapsed ? "justify-center px-0" : ""
+  } `}
         >
           <span className="relative flex-shrink-0">
             <Bell size={17} aria-hidden="true" />
             {unreadCount > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[#D98A2B] text-[#121110] text-[10px] font-bold flex items-center justify-center dash-tabular">
+              <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--dash-accent)] text-[var(--dash-on-accent)] text-[10px] font-bold flex items-center justify-center dash-tabular">
                 {unreadCount > 9 ? "9+" : unreadCount}
               </span>
             )}
@@ -393,8 +405,9 @@ export default function Sidebar({ isMobileDrawer = false, onCloseDrawer }: Sideb
           onClick={handleLogout}
           aria-label={collapsed ? "Cerrar sesión" : undefined}
           title={collapsed ? "Cerrar sesión" : undefined}
-          className={`w-full flex items-center gap-3 min-h-[42px] px-3 py-2 rounded-[8px] text-sm font-medium text-[#EA7A77] hover:bg-[#D9534F]/12 transition-colors ${collapsed ? "justify-center px-0" : ""
-            }`}
+          className={`w - full flex items - center gap - 3 min - h - [42px] px - 3 py - 2 rounded - [8px] text - sm font - medium text - [var(--dash - danger - text)]hover: bg - [var(--dash - danger - tint)]transition - colors ${
+    collapsed ? "justify-center px-0" : ""
+  } `}
         >
           <LogOut size={17} aria-hidden="true" className="flex-shrink-0" />
           {!collapsed && <span>Cerrar sesión</span>}

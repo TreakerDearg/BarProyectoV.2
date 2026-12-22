@@ -1,9 +1,8 @@
 import type { DashboardMode, DashboardStats } from "../../types/dashboard.types";
 import type { LiveActivityItem } from "../../store/dashboardStore";
 import type { DashboardPermissions } from "../../../../utils/permissions";
-import LiveKpiGrid from "./LiveKpiGrid";
-import ServiceStationsCard from "./ServiceStationsCard";
-import TableOccupancyCard from "./TableOccupancyCard";
+import ServiceHeroPanel from "./ServiceHeroPanel";
+import ReservationsAgendaCard from "./ReservationsAgendaCard";
 import ActiveStaffCard from "./ActiveStaffCard";
 import DynamicPricingCard from "./DynamicPricingCard";
 import ActivityTimelineCard from "./ActivityTimelineCard";
@@ -29,29 +28,29 @@ export default function OperationView({
 }: OperationViewProps) {
   return (
     <div className="space-y-4">
-      <LiveKpiGrid
-        data={data}
-        mode={mode}
-        permissions={permissions}
-        loading={loading}
-      />
-
-      {mode === "simple" ? (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <ServiceStationsCard data={data} onNavigate={onNavigate} />
-          <ActivityTimelineCard
-            activities={activities}
-            reservations={data.recentReservations}
+      {/* Hero Asimetrico 7/5: Operacion Resto-Bar (izquierda) + Recepcion/Reservas VIP (derecha) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+        <div className="xl:col-span-7">
+          <ServiceHeroPanel
+            data={data}
+            permissions={permissions}
+            loading={loading}
+            onNavigate={onNavigate}
           />
         </div>
-      ) : (
+        <div className="xl:col-span-5">
+          <ReservationsAgendaCard
+            reservations={data.recentReservations}
+            totalToday={data.reservationsToday}
+            loading={loading}
+            onNavigate={onNavigate}
+          />
+        </div>
+      </div>
+
+      {mode !== "simple" && (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
           <div className="xl:col-span-8 space-y-4">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <ServiceStationsCard data={data} onNavigate={onNavigate} />
-              <TableOccupancyCard summary={data.tablesSummary} onNavigate={onNavigate} />
-            </div>
-
             {permissions.canViewSalesData && (
               <SalesTrendChart
                 salesData={data.salesData}

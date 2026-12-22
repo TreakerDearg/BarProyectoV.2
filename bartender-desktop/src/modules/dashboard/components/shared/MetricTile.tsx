@@ -12,12 +12,12 @@ export interface MetricTileProps {
 }
 
 const VALUE_TONE_CLASS: Record<NonNullable<MetricTileProps["tone"]>, string> = {
-  neutral: "text-[#F4EFEA]",
-  accent: "text-[#E59D42]",
-  success: "text-[#6BC08D]",
-  warning: "text-[#E59D42]",
-  danger: "text-[#EA7A77]",
-  info: "text-[#7EB3D6]",
+  neutral: "text-[var(--dash-text)]",
+  accent: "text-[var(--dash-accent)]",
+  success: "text-[var(--dash-success-text)]",
+  warning: "text-[var(--dash-warning-text)]",
+  danger: "text-[var(--dash-danger-text)]",
+  info: "text-[var(--dash-info-text)]",
 };
 
 export function MetricTile({
@@ -32,22 +32,24 @@ export function MetricTile({
   return (
     <div className="dash-panel px-5 py-4 flex flex-col justify-between gap-2 min-w-0">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-semibold text-[#B8B0A6] truncate">
+        <span className="text-[13px] font-semibold text-[var(--dash-text-secondary)] truncate">
           {label}
         </span>
         {icon && (
-          <span className="text-[#91887E] flex-shrink-0" aria-hidden="true">
+          <span className="text-[var(--dash-text-muted)] flex-shrink-0" aria-hidden="true">
             {icon}
           </span>
         )}
       </div>
 
-      <p className={`text-3xl font-bold tracking-[-0.02em] leading-none dash-tabular ${VALUE_TONE_CLASS[tone]}`}>
+      <p
+        className={`text-3xl font-bold tracking-[-0.02em] leading-none dash-tabular ${VALUE_TONE_CLASS[tone]}`}
+      >
         {value}
       </p>
 
       <div className="flex items-center justify-between gap-2 flex-wrap pt-1">
-        <span className="text-xs text-[#91887E] truncate">{context}</span>
+        <span className="text-xs text-[var(--dash-text-muted)] truncate">{context}</span>
         <TrendBadge value={trend} periodLabel={trendLabel} />
       </div>
     </div>

@@ -12,6 +12,7 @@ import { calculateKPIs } from "../services/dashboard/kpiCalculator.js";
 import { getInventoryMetrics } from "../services/dashboard/inventoryMetrics.js";
 import {
   aggregateTableStatus,
+  buildTablesByZone,
   buildTablesSummary,
   calculateOperationalLoad,
   countPendingItemsByType,
@@ -117,6 +118,7 @@ export const getDashboardStats = async (req, res) => {
     const kitchenPendingItems = countPendingItemsByType(orders, "food");
     const barPendingItems = countPendingItemsByType(orders, "drink");
     const tablesSummary = buildTablesSummary(tables);
+    const tablesByZone = buildTablesByZone(tables);
 
     const stats = {
       kpis,
@@ -130,6 +132,7 @@ export const getDashboardStats = async (req, res) => {
       topProducts: [],
       tables: aggregateTableStatus(tables),
       tablesSummary,
+      tablesByZone,
       recentReservations: [],
       revenueByCategory: [],
       discountsGiven: 0,
@@ -149,9 +152,9 @@ export const getDashboardStats = async (req, res) => {
           startTime: { $gte: todayStart, $lt: tomorrowStart },
           status: { $ne: "cancelled" },
         })
-          .limit(6)
+          .limit(8)
           .sort({ startTime: 1 })
-          .select("customerName guests startTime status isVIP tableId")
+          .select("customerName guests startTime status isVIP tableId guestDietaryRestrictions source deposit")
           .populate("tableId", "number")
           .lean();
       } catch (err) {
