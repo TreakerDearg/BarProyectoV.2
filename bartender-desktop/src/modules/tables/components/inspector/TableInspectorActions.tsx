@@ -12,6 +12,7 @@ interface TableInspectorActionsProps {
   busyAction: string | null;
   onOpen: (id: string) => void;
   onClose: (id: string) => void;
+  onReleaseMaintenance: (id: string) => void;
   onEdit: (table: Table) => void;
   onDelete: (id: string) => void;
   onOrder: () => void;
@@ -24,6 +25,7 @@ export default function TableInspectorActions({
   busyAction,
   onOpen,
   onClose,
+  onReleaseMaintenance,
   onEdit,
   onDelete,
   onOrder,
@@ -49,8 +51,8 @@ export default function TableInspectorActions({
           <p className="leading-snug">
             {isClose
               ? balanceDue > 0.01
-                ? `Queda un saldo pendiente de ${formatCurrency(balanceDue)}. ¿Cerrar mesa de todos modos?`
-                : "¿Cerrar la sesión y liberar esta mesa?"
+                ? `Queda un saldo pendiente de ${formatCurrency(balanceDue)}. ¿Cerrar mesa y pasar a limpieza (5 min)?`
+                : "¿Cerrar la sesión y pasar esta mesa a limpieza (5 min)?"
               : `¿Eliminar la Mesa #${table.number}? Esta acción es permanente.`}
           </p>
         </div>
@@ -149,9 +151,19 @@ export default function TableInspectorActions({
       )}
 
       {table.status === "maintenance" && (
-        <div className="flex items-center justify-center gap-2 rounded-xl border border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] px-3 py-2.5 text-xs font-semibold text-[var(--dash-danger-text)]">
-          <Lock className="h-3.5 w-3.5" />
-          <span>{formatMaintenanceRemaining(table.maintenanceUntil)}</span>
+        <div className="space-y-2">
+          <div className="flex items-center justify-center gap-2 rounded-xl border border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] px-3 py-2.5 text-xs font-semibold text-[var(--dash-danger-text)]">
+            <Lock className="h-3.5 w-3.5" />
+            <span>{formatMaintenanceRemaining(table.maintenanceUntil)}</span>
+          </div>
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => onReleaseMaintenance(table._id)}
+            className="inline-flex h-9 w-full items-center justify-center rounded-xl border border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-xs font-semibold text-[var(--dash-success-text)] hover:brightness-110 disabled:opacity-50"
+          >
+            Finalizar limpieza y liberar
+          </button>
         </div>
       )}
 

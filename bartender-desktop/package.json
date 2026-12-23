@@ -77,7 +77,9 @@
     "protocols": [
       {
         "name": "Bartender SSO",
-        "schemes": ["bartender"]
+        "schemes": [
+          "bartender"
+        ]
       }
     ],
     "win": {
@@ -92,5 +94,9 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true
     }
+  },
+  "allowScripts": {
+    "electron@41.2.0": true,
+    "core-js@3.49.0": true
   }
 }

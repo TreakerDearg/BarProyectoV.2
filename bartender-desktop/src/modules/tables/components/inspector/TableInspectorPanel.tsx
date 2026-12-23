@@ -30,6 +30,7 @@ interface TableInspectorPanelProps {
   onSelectTable: (table: Table | null) => void;
   onOpen: (id: string) => void;
   onCloseTable: (id: string) => void;
+  onReleaseMaintenance: (id: string) => void;
   onEdit: (table: Table) => void;
   onResize: (table: Table) => void;
   onDelete: (id: string) => void;
@@ -224,6 +225,7 @@ function InspectorContent(props: TableInspectorPanelProps) {
         busyAction={busyAction}
         onOpen={props.onOpen}
         onClose={props.onCloseTable}
+        onReleaseMaintenance={props.onReleaseMaintenance}
         onEdit={props.onEdit}
         onDelete={props.onDelete}
         onOrder={props.onOrder}

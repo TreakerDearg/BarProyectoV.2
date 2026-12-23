@@ -20,7 +20,7 @@ import { validate } from "../middlewares/validate.js";
 import { createSessionCheckoutSchema } from "../utils/schemas.js";
 
 const router = express.Router();
-const staffOnly = [protect, authorizeRoles("admin", "manager", "staff")];
+const staffOnly = [protect, authorizeRoles("admin", "manager", "staff", "cashier", "waiter", "bartender")];
 const adminOnly = [protect, authorizeRoles("admin", "manager")];
 
 /* =========================================================

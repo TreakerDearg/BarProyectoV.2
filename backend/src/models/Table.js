@@ -274,6 +274,7 @@ tableSchema.methods.setMaintenance = function (untilDate) {
   this.currentSessionId = null;
   this.openedAt = null;
   this.closedAt = new Date();
+  this.tableCode = null;
 };
 
 /**

@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Order from "../models/Order.js";
 import Payment from "../models/Payment.js";
 import Table from "../models/Table.js";
@@ -5,6 +6,54 @@ import Table from "../models/Table.js";
 const getOrderTotal = (order) => Number(order?.total ?? 0);
 
 const getItemName = (item) => item?.name || item?.product?.name || "Sin nombre";
+
+const generateTableCode = () => String(Math.floor(100 + Math.random() * 900));
+
+/**
+ * Repara mesas heredadas/sembradas en estado "occupied" que carecen de currentSessionId
+ * para que puedan recibir comandas, cobrarse y cerrarse a mantenimiento sin errores 400.
+ */
+const healOrphanOccupiedTables = async (tables = []) => {
+  const orphans = tables.filter(
+    (t) => t?.status === "occupied" && !t?.currentSessionId && t?._id
+  );
+  if (!orphans.length) return tables;
+
+  const now = new Date();
+  for (const table of orphans) {
+    const newSessionId = new mongoose.Types.ObjectId().toString();
+    const openedAt = table.openedAt || now;
+    const tableCode = table.tableCode || generateTableCode();
+
+    await Table.updateOne(
+      { _id: table._id, status: "occupied", $or: [{ currentSessionId: null }, { currentSessionId: "" }, { currentSessionId: { $exists: false } }] },
+      {
+        $set: {
+          currentSessionId: newSessionId,
+          openedAt,
+          isLocked: true,
+          tableCode,
+        },
+      }
+    );
+
+    await Order.updateMany(
+      {
+        table: table._id,
+        sessionStatus: "open",
+        $or: [{ sessionId: null }, { sessionId: "" }, { sessionId: { $exists: false } }],
+      },
+      { $set: { sessionId: newSessionId } }
+    );
+
+    table.currentSessionId = newSessionId;
+    table.openedAt = openedAt;
+    table.isLocked = true;
+    table.tableCode = tableCode;
+  }
+
+  return tables;
+};
 
 export const summarizeOrders = (orders = []) => {
   return orders.reduce(
@@ -44,6 +93,8 @@ export const summarizeOrders = (orders = []) => {
 
 export const attachTableSummaries = async (tables = []) => {
   if (!tables || !Array.isArray(tables) || !tables.length) return [];
+
+  await healOrphanOccupiedTables(tables);
 
   const tableIds = tables.map((t) => t._id);
   const activeSessionIds = tables

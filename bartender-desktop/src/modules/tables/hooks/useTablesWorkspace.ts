@@ -294,11 +294,28 @@ export function useTablesWorkspace() {
       setBusyAction(`close:${id}`);
       setError(null);
       try {
-        await closeTable(id);
+        await closeTable(id, { goToMaintenance: true, maintenanceMinutes: 5 });
         await fetchTables(true);
-        showToast("Mesa cerrada y liberada correctamente.");
+        showToast("Mesa cerrada y pasada a limpieza (5 min).");
       } catch (err) {
         setError(err instanceof Error ? err.message : "Error al cerrar la mesa");
+      } finally {
+        setBusyAction(null);
+      }
+    },
+    [fetchTables, showToast]
+  );
+
+  const handleReleaseMaintenance = useCallback(
+    async (id: string) => {
+      setBusyAction(`release:${id}`);
+      setError(null);
+      try {
+        await closeTable(id, { goToMaintenance: false });
+        await fetchTables(true);
+        showToast("Mesa liberada y disponible.");
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Error al liberar la mesa");
       } finally {
         setBusyAction(null);
       }
@@ -626,6 +643,7 @@ export function useTablesWorkspace() {
     fetchTables,
     handleOpenTable,
     handleCloseTable,
+    handleReleaseMaintenance,
     handleSaveTable,
     handleDeleteTable,
     handleLayoutChange,

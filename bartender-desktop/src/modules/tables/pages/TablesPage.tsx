@@ -55,6 +55,7 @@ export default function TablesPage() {
     fetchTables,
     handleOpenTable,
     handleCloseTable,
+    handleReleaseMaintenance,
     handleSaveTable,
     handleDeleteTable,
     handleLayoutChange,
@@ -168,6 +169,7 @@ export default function TablesPage() {
           onSelectTable={(t) => setSelectedTableId(t?._id || null)}
           onOpen={handleOpenTable}
           onCloseTable={handleCloseTable}
+          onReleaseMaintenance={handleReleaseMaintenance}
           onEdit={(t) => setFormTargetTable(t)}
           onResize={handleSaveTable}
           onDelete={handleDeleteTable}

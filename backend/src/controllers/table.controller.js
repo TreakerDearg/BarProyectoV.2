@@ -239,7 +239,7 @@ export const closeTable = async (req, res, next) => {
 
   try {
     const { id } = req.params;
-    const { goToMaintenance = false, maintenanceMinutes = 5 } = req.body;
+    const { goToMaintenance = true, maintenanceMinutes = 5 } = req.body || {};
 
     if (!isValidId(id)) return badRequest(res, "ID inválido");
 
@@ -247,7 +247,9 @@ export const closeTable = async (req, res, next) => {
 
     const table = await Table.findById(id).session(session);
     if (!table) { await session.abortTransaction(); return notFound(res, "Mesa no encontrada"); }
-    if (table.status !== "occupied" && !table.currentSessionId) {
+
+    const canReleaseMaintenance = table.status === "maintenance" && goToMaintenance === false;
+    if (table.status !== "occupied" && !table.currentSessionId && !canReleaseMaintenance) {
       await session.abortTransaction();
       return badRequest(res, "Mesa sin sesión activa");
     }
@@ -261,13 +263,16 @@ export const closeTable = async (req, res, next) => {
 
     if (goToMaintenance) {
       /* Pasar a mantenimiento por X minutos */
-      const maintenanceUntil = new Date(Date.now() + maintenanceMinutes * 60 * 1000);
+      const mins = Math.max(1, Number(maintenanceMinutes) || 5);
+      const maintenanceUntil = new Date(Date.now() + mins * 60 * 1000);
       table.setMaintenance(maintenanceUntil);
       table.lastSessionClosedAt = new Date();
     } else {
       /* Liberar mesa directamente */
       table.release();
-      table.lastSessionClosedAt = new Date();
+      if (table.status === "available") {
+        table.lastSessionClosedAt = table.lastSessionClosedAt || new Date();
+      }
     }
 
     await table.save({ session });
@@ -276,10 +281,24 @@ export const closeTable = async (req, res, next) => {
 
     await completeReservationOnTableClose(id);
     await emitTableUpdate(id);
-    io.emit("table:closed", { tableId: id });
+    io.emit("table:closed", {
+      tableId: id,
+      maintenanceUntil: table.maintenanceUntil || null,
+    });
 
-    logger.info(`[Table] Cerrada: mesa #${table.number}`);
-    return ok(res, table, "Mesa cerrada correctamente");
+    const populatedTable = await Table.findById(id).lean();
+    const decorated = await attachTableSummary(populatedTable);
+
+    logger.info(
+      `[Table] Cerrada: mesa #${table.number} -> ${decorated.status}`
+    );
+    return ok(
+      res,
+      decorated,
+      goToMaintenance
+        ? "Mesa cerrada y pasada a mantenimiento"
+        : "Mesa liberada correctamente"
+    );
   } catch (error) {
     await session.abortTransaction();
     throw error;
