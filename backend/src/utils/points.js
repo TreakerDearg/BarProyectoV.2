@@ -8,7 +8,7 @@ export async function addPoints(userId, amount, description = '', refId = null, 
       $inc:  { balance: amount, totalEarned: amount },
       $push: { movements: { type: 'earn', amount, description, ref: refId, refModel } },
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
 }
 

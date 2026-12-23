@@ -291,7 +291,7 @@ export const getAllEmployeesKPIs = async (req, res, next) => {
         const response = await getEmployeeKPIs(
           { params: { userId: emp._id.toString() }, query: { start, end } },
           { json: () => ({ data: {} }) },
-          () => {}
+          () => { }
         );
         return response.data || {};
       })
@@ -367,7 +367,7 @@ export const getEmployeeRanking = async (req, res, next) => {
         const kpiData = await getEmployeeKPIs(
           { params: { userId: emp._id.toString() }, query: { start: startDate, end: endDate } },
           { json: () => ({ data: {} }) },
-          () => {}
+          () => { }
         );
 
         let value = 0;
@@ -388,7 +388,7 @@ export const getEmployeeRanking = async (req, res, next) => {
 
     return ok(res, ranked);
   } catch (error) {
-    throw  error;
+    throw error;
   }
 };
 
@@ -449,7 +449,7 @@ export const updateShiftSchedule = async (req, res, next) => {
 
     if (!isValidId(id)) return badRequest(res, "ID inválido");
 
-    const shift = await ShiftSchedule.findByIdAndUpdate(id, req.body, { new: true }).lean();
+    const shift = await ShiftSchedule.findByIdAndUpdate(id, req.body, { returnDocument: "after" }).lean();
 
     if (!shift) return notFound(res, "Turno no encontrado");
 
@@ -714,7 +714,7 @@ export const updateShiftAssignment = async (req, res, next) => {
 
     if (!isValidId(id)) return badRequest(res, "ID inválido");
 
-    const assignment = await ShiftAssignment.findByIdAndUpdate(id, req.body, { new: true }).lean();
+    const assignment = await ShiftAssignment.findByIdAndUpdate(id, req.body, { returnDocument: "after" }).lean();
 
     if (!assignment) return notFound(res, "Asignación no encontrada");
 
@@ -864,7 +864,7 @@ export const getShiftMetricsRange = async (req, res, next) => {
       const response = await getShiftMetrics(
         { params: { shiftType, date: dateStr } },
         { json: () => ({ data: {} }) },
-        () => {}
+        () => { }
       );
       metrics.push(response.data);
     }
@@ -887,7 +887,7 @@ export const getAllShiftsMetrics = async (req, res, next) => {
       const response = await getShiftMetricsRange(
         { params: { shiftType }, query: { start, end } },
         { json: () => ({ data: [] }) },
-        () => {}
+        () => { }
       );
       allMetrics.push(...response.data);
     }
@@ -1032,7 +1032,7 @@ export const generateEmployeeReport = async (req, res, next) => {
     const kpiResponse = await getEmployeeKPIs(
       { params: { userId }, query: { start, end } },
       { json: () => ({ data: {} }) },
-      () => {}
+      () => { }
     );
 
     const report = {
@@ -1044,17 +1044,17 @@ export const generateEmployeeReport = async (req, res, next) => {
         productivity: await getKPITrends(
           { params: { userId }, query: { kpiType: "productivity", start, end } },
           { json: () => ({ data: [] }) },
-          () => {}
+          () => { }
         ).then((r) => r.data),
         sales: await getKPITrends(
           { params: { userId }, query: { kpiType: "sales", start, end } },
           { json: () => ({ data: [] }) },
-          () => {}
+          () => { }
         ).then((r) => r.data),
         orders: await getKPITrends(
           { params: { userId }, query: { kpiType: "orders", start, end } },
           { json: () => ({ data: [] }) },
-          () => {}
+          () => { }
         ).then((r) => r.data),
       },
       strengths: [],
@@ -1083,7 +1083,7 @@ export const getPerformanceSummary = async (req, res, next) => {
     const allKPIs = await getAllEmployeesKPIs(
       { query: { start: startDate, end: endDate } },
       { json: () => ({ data: [] }) },
-      () => {}
+      () => { }
     ).then((r) => r.data);
 
     const averageProductivity = allKPIs.length > 0 ? allKPIs.reduce((sum, k) => sum + (k.productivityScore || 0), 0) / allKPIs.length : 0;

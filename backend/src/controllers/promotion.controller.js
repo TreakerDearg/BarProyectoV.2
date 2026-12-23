@@ -141,7 +141,7 @@ export const updatePromotion = async (req, res, next) => {
     }
 
     const promotion = await Promotion.findByIdAndUpdate(
-      id, updates, { new: true, runValidators: true }
+      id, updates, { returnDocument: "after", runValidators: true }
     ).populate("applicableProducts", "name price image available");
 
     if (!promotion) return notFound(res, "Promoción no encontrada");

@@ -228,7 +228,7 @@ export const updateMenu = async (req, res, next) => {
 
     const updated = await populateMenu(
       Menu.findByIdAndUpdate(req.params.id, normalized, {
-        new: true,
+        returnDocument: "after",
         runValidators: true,
       })
     ).lean();

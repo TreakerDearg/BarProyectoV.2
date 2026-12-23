@@ -544,15 +544,26 @@ async function seedTables() {
   console.log("\n🪑 Mesas del Salón y Barra...");
   await Table.deleteMany({});
 
+  const now = new Date();
+  const makeSessionFields = (status, idx) =>
+    status === "occupied"
+      ? {
+          currentSessionId: new mongoose.Types.ObjectId().toString(),
+          openedAt: new Date(now.getTime() - (idx + 1) * 12 * 60_000),
+          isLocked: true,
+          tableCode: String(100 + ((idx * 137 + 42) % 900)),
+        }
+      : {};
+
   const tablesData = [
-    { number: 1,  capacity: 2, location: "bar",     status: "occupied" },
-    { number: 2,  capacity: 2, location: "bar",     status: "occupied" },
+    { number: 1,  capacity: 2, location: "bar",     status: "occupied",  ...makeSessionFields("occupied", 0) },
+    { number: 2,  capacity: 2, location: "bar",     status: "occupied",  ...makeSessionFields("occupied", 1) },
     { number: 3,  capacity: 4, location: "indoor",  status: "available" },
     { number: 4,  capacity: 4, location: "indoor",  status: "available" },
-    { number: 5,  capacity: 6, location: "indoor",  status: "occupied" },
+    { number: 5,  capacity: 6, location: "indoor",  status: "occupied",  ...makeSessionFields("occupied", 2) },
     { number: 6,  capacity: 4, location: "outdoor", status: "available" },
     { number: 7,  capacity: 4, location: "outdoor", status: "available" },
-    { number: 8,  capacity: 8, location: "indoor",  status: "occupied" },
+    { number: 8,  capacity: 8, location: "indoor",  status: "occupied",  ...makeSessionFields("occupied", 3) },
     { number: 9,  capacity: 4, location: "indoor",  status: "available" },
     { number: 10, capacity: 6, location: "indoor",  status: "available" },
   ];

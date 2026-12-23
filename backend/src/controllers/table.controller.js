@@ -161,7 +161,7 @@ export const updateTable = async (req, res, next) => {
     );
 
     const table = await Table.findByIdAndUpdate(id, updates, {
-      new: true, runValidators: true,
+      returnDocument: "after", runValidators: true,
     });
 
     if (!table) return notFound(res, "Mesa no encontrada");
@@ -208,7 +208,9 @@ export const openTable = async (req, res, next) => {
     try {
       const result = await startServiceSession(id, {
         reservationId: table.currentReservation?.toString() || null,
-        allowWalkIn: table.status === "available",
+        allowWalkIn:
+          table.status === "available" ||
+          (table.status === "occupied" && !table.currentSessionId),
       });
 
       const sessionId = result.sessionId;
@@ -245,7 +247,10 @@ export const closeTable = async (req, res, next) => {
 
     const table = await Table.findById(id).session(session);
     if (!table) { await session.abortTransaction(); return notFound(res, "Mesa no encontrada"); }
-    if (!table.currentSessionId) { await session.abortTransaction(); return badRequest(res, "Mesa sin sesión activa"); }
+    if (table.status !== "occupied" && !table.currentSessionId) {
+      await session.abortTransaction();
+      return badRequest(res, "Mesa sin sesión activa");
+    }
 
     /* Cerrar órdenes abiertas */
     await Order.updateMany(

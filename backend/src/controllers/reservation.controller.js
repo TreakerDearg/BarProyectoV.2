@@ -386,13 +386,29 @@ export const updateReservation = async (req, res, next) => {
     }
 
     if (assignedTable) {
-      const tableStatus = status === "seated" ? "occupied" : "reserved";
-      await Table.findByIdAndUpdate(assignedTable, {
-        status: tableStatus,
-        currentReservation: id,
-        reservationStart: status === "seated" ? null : start,
-        reservationEnd: status === "seated" ? null : end,
-      });
+      if (status === "seated") {
+        const targetTable = await Table.findById(assignedTable);
+        if (targetTable && (!targetTable.currentSessionId || targetTable.status !== "occupied")) {
+          const sessionId = new mongoose.Types.ObjectId().toString();
+          targetTable.startSession(sessionId);
+          targetTable.currentReservation = id;
+          targetTable.reservationStart = null;
+          targetTable.reservationEnd = null;
+          await targetTable.save();
+          if (!reservation.posSessionId) {
+            reservation.posSessionId = sessionId;
+            reservation.seatedAt = reservation.seatedAt || new Date();
+            await reservation.save();
+          }
+        }
+      } else {
+        await Table.findByIdAndUpdate(assignedTable, {
+          status: "reserved",
+          currentReservation: id,
+          reservationStart: start,
+          reservationEnd: end,
+        });
+      }
       await emitTableUpdate(assignedTable);
     }
 

@@ -171,7 +171,7 @@ export const createRouletteDrink = async (req, res, next) => {
         const drink = await RouletteDrink.findByIdAndUpdate(
           existing._id,
           { $set: { weight, color, category, price, product, rarity, pityThreshold, deleted: false, active: true } },
-          { new: true }
+          { returnDocument: "after" }
         ).populate("product", PRODUCT_SELECT);
         await createLog({ type: "create", message: `Restaurado: "${drink.name}"`, drinkId: drink._id, performedBy: req.user?.id, location: "desktop" });
         getIo().to("role:admin").emit("roulette:update", [drink]);
@@ -199,7 +199,7 @@ export const updateRouletteDrink = async (req, res, next) => {
     const { id } = req.params;
     if (!isValidId(id)) return badRequest(res, "ID inválido");
 
-    const drink = await RouletteDrink.findByIdAndUpdate(id, req.body, { new: true, runValidators: true })
+    const drink = await RouletteDrink.findByIdAndUpdate(id, req.body, { returnDocument: "after", runValidators: true })
       .populate("product", PRODUCT_SELECT);
     if (!drink) return notFound(res, "Trago no encontrado");
 

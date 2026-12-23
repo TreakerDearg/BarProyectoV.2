@@ -347,7 +347,7 @@ tableAnalyticsSchema.statics.generateAnalytics = async function (tableId, date, 
         efficiency: avgSessionDuration > 0 ? totalRevenue / avgSessionDuration : 0,
       },
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
 
   // Calcular score y detectar anomalías

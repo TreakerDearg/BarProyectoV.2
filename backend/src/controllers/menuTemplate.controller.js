@@ -58,7 +58,7 @@ export const updateTemplate = async (req, res, next) => {
     const updated = await MenuTemplate.findByIdAndUpdate(
       req.params.id,
       { name, description, category, icon, template, isFavorite },
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     );
 
     if (!updated) return notFound(res, "Plantilla no encontrada");
@@ -89,7 +89,7 @@ export const incrementUsage = async (req, res, next) => {
     const template = await MenuTemplate.findByIdAndUpdate(
       req.params.id,
       { $inc: { usageCount: 1 } },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!template) return notFound(res, "Plantilla no encontrada");

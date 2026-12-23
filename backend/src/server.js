@@ -38,6 +38,10 @@ import { errorHandler } from "./middlewares/errorHandler.js";
 const app    = express();
 const server = http.createServer(app);
 
+// Render / reverse proxies set X-Forwarded-For; numeric hop count satisfies express-rate-limit
+const trustProxyHops = Number(process.env.TRUST_PROXY ?? 1);
+app.set("trust proxy", Number.isFinite(trustProxyHops) && trustProxyHops >= 0 ? trustProxyHops : 1);
+
 /* =========================================================
    CORS CONFIGURATION (Must be first to handle preflight OPTIONS requests)
 ========================================================= */

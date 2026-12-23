@@ -60,7 +60,7 @@ export async function startServiceSession(
   if (table.status === "reserved") {
     if (!reservationId) {
       const err = new Error(
-        "Esta mesa está reservada. Confirma y senta la reserva desde Nebula · Reservas."
+        "Esta mesa está reservada. Confirma y senta la reserva desde Reservas."
       );
       err.code = "badRequest";
       throw err;
@@ -89,7 +89,7 @@ export async function startServiceSession(
       err.code = "badRequest";
       throw err;
     }
-  } else if (!allowWalkIn && table.status !== "available") {
+  } else if (!allowWalkIn && table.status !== "available" && !(table.status === "occupied" && !table.currentSessionId)) {
     const err = new Error("La mesa no está disponible para abrir");
     err.code = "badRequest";
     throw err;

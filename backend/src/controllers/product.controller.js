@@ -267,7 +267,7 @@ export const updateProduct = async (req, res, next) => {
     }
 
     const updated = await Product.findByIdAndUpdate(
-      req.params.id, updates, { new: true, runValidators: true }
+      req.params.id, updates, { returnDocument: "after", runValidators: true }
     ).lean();
 
     if (!updated) return notFound(res, "Producto no encontrado");

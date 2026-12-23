@@ -1,9 +1,9 @@
 import mongoose from "mongoose";
-import Recipe        from "../models/Recipe.js";
+import Recipe from "../models/Recipe.js";
 import InventoryItem from "../models/InventoryItem.js";
-import Product       from "../models/Product.js";
-import ActivityLog   from "../models/ActivityLog.js";
-import { logger }    from "../config/logger.js";
+import Product from "../models/Product.js";
+import ActivityLog from "../models/ActivityLog.js";
+import { logger } from "../config/logger.js";
 import { deleteImage } from "../config/cloudinary.js";
 import {
   ok, created, badRequest, notFound, conflict,
@@ -16,11 +16,11 @@ const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 const populateRecipe = (q) =>
   q.populate("product", "name type price")
-   .populate("ingredients.inventoryItem", "name unit stock minStock cost")
-   .populate("specifications.glassware", "name type category")
-   .populate("specifications.ice", "name type category")
-   .populate("specifications.decorations", "name type category")
-   .populate("technique", "name category time");
+    .populate("ingredients.inventoryItem", "name unit stock minStock cost")
+    .populate("specifications.glassware", "name type category")
+    .populate("specifications.ice", "name type category")
+    .populate("specifications.decorations", "name type category")
+    .populate("technique", "name category time");
 
 /* =========================================================
    GET ALL
@@ -30,12 +30,12 @@ export const getRecipes = async (req, res, next) => {
     const { type, category, search, isActive, drinkStyle } = req.query;
 
     const filter = {};
-    if (type)     filter.type     = type;
+    if (type) filter.type = type;
     if (category) filter.category = category;
     if (isActive !== undefined) filter.isActive = isActive === "true";
     if (drinkStyle) filter.drinkStyle = drinkStyle;
-    if (search)   filter.$or = [
-      { method:   { $regex: search, $options: "i" } },
+    if (search) filter.$or = [
+      { method: { $regex: search, $options: "i" } },
       { category: { $regex: search, $options: "i" } },
     ];
 
@@ -149,10 +149,10 @@ export const createRecipe = async (req, res, next) => {
     const cleanIngredients = ingredients
       .filter((i) => i.inventoryItem && i.quantity > 0)
       .map((i) => ({
-        inventoryItem:      i.inventoryItem,
-        quantity:           Number(i.quantity),
-        unit:               i.unit || "ml",
-        order:              i.order || 0,
+        inventoryItem: i.inventoryItem,
+        quantity: Number(i.quantity),
+        unit: i.unit || "ml",
+        order: i.order || 0,
         baseUnitMultiplier: i.baseUnitMultiplier || 1,
       }));
 
@@ -166,7 +166,7 @@ export const createRecipe = async (req, res, next) => {
 
     /* Limpiar steps */
     const cleanSteps = steps.map((s, i) => ({
-      stepNumber:  s.stepNumber  || i + 1,
+      stepNumber: s.stepNumber || i + 1,
       instruction: typeof s === "string" ? s : s.instruction || "",
     }));
 
@@ -209,17 +209,17 @@ export const createRecipe = async (req, res, next) => {
 
     // Log de actividad
     ActivityLog.logRecipeActivity({
-      userId:       req.user?.id,
-      userName:     req.user?.name,
-      userRole:     req.user?.role,
+      userId: req.user?.id,
+      userName: req.user?.name,
+      userRole: req.user?.role,
       activityType: isPrimary ? "recipe_created" : "recipe_variant_created",
-      description:  isPrimary
+      description: isPrimary
         ? `Creó la receta de "${productDoc.name}"`
         : `Creó variante "${variantName || productDoc.name}" para "${productDoc.name}"`,
-      recipeId:     recipe._id,
-      metadata:     { productId: product, type, category, isPrimary, parentId },
-      sessionId:    req.user?.sessionId,
-    }).catch(() => {});
+      recipeId: recipe._id,
+      metadata: { productId: product, type, category, isPrimary, parentId },
+      sessionId: req.user?.sessionId,
+    }).catch(() => { });
 
     return created(res, populated, isPrimary ? "Receta creada correctamente" : "Variante creada correctamente");
   } catch (error) {
@@ -274,7 +274,7 @@ export const updateRecipe = async (req, res, next) => {
     }
 
     const updated = await Recipe.findByIdAndUpdate(id, updates, {
-      new: true, runValidators: true,
+      returnDocument: "after", runValidators: true,
     });
 
     if (!updated) return notFound(res, "Receta no encontrada");
@@ -296,15 +296,15 @@ export const updateRecipe = async (req, res, next) => {
 
     // Log de actividad
     ActivityLog.logRecipeActivity({
-      userId:       req.user?.id,
-      userName:     req.user?.name,
-      userRole:     req.user?.role,
+      userId: req.user?.id,
+      userName: req.user?.name,
+      userRole: req.user?.role,
       activityType: "recipe_updated",
-      description:  `Modificó la receta del producto "${populated.product?.name || id}"`,
-      recipeId:     id,
-      metadata:     { fieldsUpdated: Object.keys(updates), productId: updated.product },
-      sessionId:    req.user?.sessionId,
-    }).catch(() => {});
+      description: `Modificó la receta del producto "${populated.product?.name || id}"`,
+      recipeId: id,
+      metadata: { fieldsUpdated: Object.keys(updates), productId: updated.product },
+      sessionId: req.user?.sessionId,
+    }).catch(() => { });
 
     return ok(res, populated, "Receta actualizada correctamente");
   } catch (error) {
@@ -360,15 +360,15 @@ export const deleteRecipe = async (req, res, next) => {
 
     // Log de actividad
     ActivityLog.logRecipeActivity({
-      userId:       req.user?.id,
-      userName:     req.user?.name,
-      userRole:     req.user?.role,
+      userId: req.user?.id,
+      userName: req.user?.name,
+      userRole: req.user?.role,
       activityType: "recipe_deleted",
-      description:  `Eliminó la receta #${id.slice(-6)}`,
-      recipeId:     null, // ya no existe
-      metadata:     { deletedRecipeId: id, productId },
-      sessionId:    req.user?.sessionId,
-    }).catch(() => {});
+      description: `Eliminó la receta #${id.slice(-6)}`,
+      recipeId: null, // ya no existe
+      metadata: { deletedRecipeId: id, productId },
+      sessionId: req.user?.sessionId,
+    }).catch(() => { });
 
     return ok(res, null, "Receta eliminada correctamente");
   } catch (error) { throw error; }
@@ -387,19 +387,19 @@ export const getRecipeProtocol = async (req, res, next) => {
 
     return ok(res, {
       product: recipe.product,
-      type:    recipe.type,
+      type: recipe.type,
       ingredients: recipe.ingredients.map((i) => ({
-        name:     i.inventoryItem?.name,
+        name: i.inventoryItem?.name,
         quantity: i.quantity,
-        unit:     i.unit,
+        unit: i.unit,
       })),
       method: recipe.method || "Estándar",
-      steps:  recipe.steps.length
+      steps: recipe.steps.length
         ? recipe.steps
         : [
-            { stepNumber: 1, instruction: "Preparar ingredientes" },
-            { stepNumber: 2, instruction: "Mezclar según receta" },
-          ],
+          { stepNumber: 1, instruction: "Preparar ingredientes" },
+          { stepNumber: 2, instruction: "Mezclar según receta" },
+        ],
     });
   } catch (error) { throw error; }
 };
@@ -418,10 +418,10 @@ export const checkRecipeAvailability = async (req, res, next) => {
     const missing = recipe.ingredients
       .filter((i) => !i.inventoryItem || i.inventoryItem.stock < i.quantity)
       .map((i) => ({
-        name:      i.inventoryItem?.name || "Desconocido",
-        required:  i.quantity,
+        name: i.inventoryItem?.name || "Desconocido",
+        required: i.quantity,
         available: i.inventoryItem?.stock || 0,
-        unit:      i.unit,
+        unit: i.unit,
       }));
 
     return ok(res, {
@@ -454,15 +454,15 @@ export const getRecipesWithVariants = async (req, res, next) => {
   try {
     const { productId } = req.params;
     if (!isValidId(productId)) return badRequest(res, "ID inválido");
-    
+
     const recipes = await populateRecipe(
       Recipe.find({ product: productId }).sort({ isPrimary: -1, createdAt: -1 })
     ).lean();
-    
+
     // Group by primary and variants
     const primary = recipes.find(r => r.isPrimary);
     const variants = recipes.filter(r => !r.isPrimary);
-    
+
     return ok(res, {
       primary,
       variants,
@@ -485,7 +485,7 @@ export const getDrinkProductsWithRecipes = async (req, res, next) => {
     const products = await Product.find(productFilter).sort({ name: 1 }).lean();
 
     const productIds = products.map(p => p._id);
-    
+
     // Get all recipes for these products (primary and variants)
     const recipes = await populateRecipe(
       Recipe.find({ product: { $in: productIds } }).sort({ isPrimary: -1, createdAt: -1 })
@@ -570,7 +570,7 @@ export const getDashboardStats = async (req, res, next) => {
     const beveragesWithoutRecipe = totalBeverages - beveragesWithRecipe;
 
     // Calculate coverage percentage
-    const coveragePercentage = totalBeverages > 0 
+    const coveragePercentage = totalBeverages > 0
       ? Number((beveragesWithRecipe / totalBeverages * 100).toFixed(1))
       : 0;
 
@@ -748,7 +748,7 @@ export const getDashboardSuggestions = async (req, res, next) => {
     }
 
     // Recetas sin decoración
-    const recipesWithoutDecoration = await Recipe.find({ 
+    const recipesWithoutDecoration = await Recipe.find({
       $or: [
         { decorationIds: { $exists: false } },
         { decorationIds: { $size: 0 } }
@@ -898,8 +898,8 @@ export const createRecipeVariant = async (req, res, next) => {
         // Check for item replacement
         const replacement = Array.isArray(ingredientReplacements)
           ? ingredientReplacements.find(
-              (r) => r.originalItemId?.toString() === invItem?.toString()
-            )
+            (r) => r.originalItemId?.toString() === invItem?.toString()
+          )
           : null;
 
         if (replacement && replacement.newItemId) {
@@ -986,13 +986,12 @@ export const createRecipeVariant = async (req, res, next) => {
       userName: req.user?.name,
       userRole: req.user?.role,
       activityType: "recipe_variant_created",
-      description: `Creó variante "${variantName || product.name}" (${
-        parentRecipe.type === "drink" ? "Barra" : "Cocina"
-      })`,
+      description: `Creó variante "${variantName || product.name}" (${parentRecipe.type === "drink" ? "Barra" : "Cocina"
+        })`,
       recipeId: variantRecipe._id,
       metadata: { parentRecipeId, productId: targetProductId, variantName, variantType },
       sessionId: req.user?.sessionId,
-    }).catch(() => {});
+    }).catch(() => { });
 
     return ok(res, populatedVariant, "Variante creada exitosamente");
   } catch (error) {
@@ -1046,15 +1045,15 @@ export const getRecipeLogs = async (req, res, next) => {
 
     // Enriquecer con nombre del usuario si no vino del populate
     const enriched = logs.map((l) => ({
-      _id:          l._id,
+      _id: l._id,
       activityType: l.activityType,
-      description:  l.description,
-      userName:     l.userId?.name || l.userName,
-      userRole:     l.userId?.role || l.userRole,
-      userAvatar:   l.userId?.avatar || null,
-      recipeId:     l.recipeId,
-      metadata:     l.metadata,
-      createdAt:    l.createdAt,
+      description: l.description,
+      userName: l.userId?.name || l.userName,
+      userRole: l.userId?.role || l.userRole,
+      userAvatar: l.userId?.avatar || null,
+      recipeId: l.recipeId,
+      metadata: l.metadata,
+      createdAt: l.createdAt,
     }));
 
     return ok(res, { data: enriched, total, page: Number(page), limit: Number(limit) });

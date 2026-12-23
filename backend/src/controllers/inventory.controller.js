@@ -165,7 +165,7 @@ export const updateInventoryItem = async (req, res, next) => {
     }
 
     const updated = await InventoryItem.findByIdAndUpdate(
-      id, updates, { new: true, runValidators: true }
+      id, updates, { returnDocument: "after", runValidators: true }
     ).lean();
 
     if (!updated) return notFound(res, "Item no encontrado");

@@ -62,6 +62,7 @@ export default function TablesPage() {
     handleRemoveTag,
     handleOpenPaymentHistory,
     handleViewReceipt,
+    handleStartOrder,
     handleOpenCheckout,
     handleCheckoutSubmit,
     seatTableReservation,
@@ -170,7 +171,7 @@ export default function TablesPage() {
           onEdit={(t) => setFormTargetTable(t)}
           onResize={handleSaveTable}
           onDelete={handleDeleteTable}
-          onOrder={() => setIsOrderOpen(true)}
+          onOrder={handleStartOrder}
           onCheckout={handleOpenCheckout}
           onSeatReservation={() => {
             if (selectedTable) seatTableReservation(selectedTable);

@@ -441,12 +441,31 @@ export function useTablesWorkspace() {
     }
   }, []);
 
-  const handleOpenCheckout = useCallback(() => {
+  const handleStartOrder = useCallback(async () => {
     if (!selectedTable) return;
-    if (!selectedTable.currentSessionId) {
-      setError("La mesa no tiene una sesión activa");
+    if (selectedTable.status === "occupied" && !selectedTable.currentSessionId) {
+      setBusyAction(`open:${selectedTable._id}`);
+      setError(null);
+      try {
+        const recovered = await openTable(selectedTable._id);
+        setTables((prev) =>
+          prev.map((t) => (t._id === selectedTable._id ? recovered : t))
+        );
+        setIsOrderOpen(true);
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "No se pudo iniciar sesión en la mesa"
+        );
+      } finally {
+        setBusyAction(null);
+      }
       return;
     }
+    setIsOrderOpen(true);
+  }, [selectedTable]);
+
+  const handleOpenCheckout = useCallback(async () => {
+    if (!selectedTable) return;
     const openOrders =
       selectedTable.orders?.filter((o) => o.sessionStatus === "open") || [];
     if (!openOrders.length) {
@@ -455,6 +474,10 @@ export function useTablesWorkspace() {
     }
     if (openOrders.some((o) => o.status === "pending" || o.status === "in-progress")) {
       setError("Todavía hay pedidos en preparación. Espera a que se sirvan antes de cobrar.");
+      return;
+    }
+    if (!selectedTable.currentSessionId) {
+      setError("La mesa no tiene un ID de sesión activo para cobrar. Cierra y vuelve a abrir la mesa.");
       return;
     }
     const { balanceDue } = getTableFinancials(selectedTable);
@@ -610,6 +633,7 @@ export function useTablesWorkspace() {
     handleRemoveTag,
     handleOpenPaymentHistory,
     handleViewReceipt,
+    handleStartOrder,
     handleOpenCheckout,
     handleCheckoutSubmit,
     seatTableReservation,
