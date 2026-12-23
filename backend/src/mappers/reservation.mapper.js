@@ -7,8 +7,10 @@ export const toReservationDTO = (reservation) => {
     ? reservation.toObject()
     : reservation;
 
-  const table = source.tableId && typeof source.tableId === "object"
+  const id = toId(source._id);
+  const tableObj = source.tableId && typeof source.tableId === "object"
     ? {
+        _id: toId(source.tableId),
         id: toId(source.tableId),
         number: source.tableId.number ?? null,
         capacity: source.tableId.capacity ?? null,
@@ -18,16 +20,20 @@ export const toReservationDTO = (reservation) => {
     : null;
 
   return {
-    id: toId(source._id),
+    _id: id,
+    id,
     customerName: source.customerName || "",
     customerPhone: source.customerPhone || "",
     customerEmail: source.customerEmail || "",
     guests: Number(source.guests) || 0,
     startTime: source.startTime || null,
     endTime: source.endTime || null,
-    tableId: table?.id || toId(source.tableId),
-    table,
+    dayKey: source.dayKey || null,
+    timeSlot: source.timeSlot || null,
+    tableId: tableObj || toId(source.tableId),
+    table: tableObj,
     status: source.status || "pending",
+    posSessionId: source.posSessionId || null,
     notes: source.notes || "",
     source: source.source || "admin",
     isVIP: Boolean(source.isVIP),
@@ -36,6 +42,8 @@ export const toReservationDTO = (reservation) => {
     guestDietaryRestrictions: Array.isArray(source.guestDietaryRestrictions)
       ? source.guestDietaryRestrictions
       : [],
+    seatedAt: source.seatedAt || null,
+    cancelledAt: source.cancelledAt || null,
     createdAt: source.createdAt || null,
     updatedAt: source.updatedAt || null,
   };

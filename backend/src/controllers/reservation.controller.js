@@ -601,14 +601,15 @@ export const cleanupExpiredReservations = async (req, res, next) => {
         await reservation.save();
 
         // Liberar mesa
-        if (reservation.tableId) {
-          await Table.findByIdAndUpdate(reservation.tableId, {
+        const cleanupTableId = reservation.tableId?._id || reservation.tableId;
+        if (cleanupTableId) {
+          await Table.findByIdAndUpdate(cleanupTableId, {
             status: "available",
             currentReservation: null,
             reservationStart: null,
             reservationEnd: null,
           });
-          await emitTableUpdate(reservation.tableId);
+          await emitTableUpdate(cleanupTableId);
           results.tablesReleased++;
         }
 
@@ -664,7 +665,7 @@ export const cleanupExpiredReservations = async (req, res, next) => {
 ========================================================= */
 export const getAvailabilityHeatmap = async (req, res, next) => {
   try {
-    const { date } = req.query;
+    let { date } = req.query;
 
     if (!date) {
       const today = new Date();

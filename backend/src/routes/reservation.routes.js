@@ -17,6 +17,7 @@ import { protect, authorizeRoles } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 const adminOnly = [protect, authorizeRoles("admin", "manager")];
+const staffSalon = [protect, authorizeRoles("admin", "manager", "waiter", "bartender", "cashier")];
 
 /* =========================================================
    PUBLIC / CLIENT FLOW (rutas estáticas primero)
@@ -28,14 +29,14 @@ router.get("/availability-heatmap", getAvailabilityHeatmap);
 router.post("/", validate(createReservationSchema), createReservation);
 
 /* =========================================================
-   ADMIN FLOW
+   SALON STAFF & ADMIN FLOW
 ========================================================= */
-router.get("/", ...adminOnly, getReservations);
+router.get("/", ...staffSalon, getReservations);
 router.post("/cleanup-expired", ...adminOnly, cleanupExpiredReservations);
 
-router.get("/:id", ...adminOnly, getReservationById);
-router.patch("/:id/status", ...adminOnly, updateReservationStatus);
-router.put("/:id", ...adminOnly, updateReservation);
+router.get("/:id", ...staffSalon, getReservationById);
+router.patch("/:id/status", ...staffSalon, updateReservationStatus);
+router.put("/:id", ...staffSalon, updateReservation);
 router.delete("/:id", ...adminOnly, deleteReservation);
 
 export default router;
