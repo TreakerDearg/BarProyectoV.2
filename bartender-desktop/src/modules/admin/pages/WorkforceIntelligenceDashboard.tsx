@@ -1,458 +1,328 @@
-"use client";
-
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  BarChart3,
-  TrendingUp,
-  Clock,
-  Users,
-  Shield,
   Activity,
-  Wine,
-  UtensilsCrossed,
-  ChefHat,
-  CreditCard,
+  Clock,
   DollarSign,
-  AlertCircle,
-  CheckCircle2,
   RefreshCw,
   Search,
-  Zap,
-  Sparkles,
-  Layers,
-  ClipboardList,
-  KeyRound,
+  Users,
 } from "lucide-react";
+import StaffSubNav from "../components/staff/StaffSubNav";
 import { getEmployees } from "../services/userService";
-import { getTodayAttendance } from "../services/attendanceService";
-import { getActivityLogs } from "../services/trackingService";
+import {
+  getTodayAttendance,
+  type TodayAttendanceStats,
+} from "../services/attendanceService";
+import {
+  getActivityLogs,
+  getShiftSchedules,
+  type ActivityLog,
+} from "../services/trackingService";
 import type { User as UserType } from "../types/user";
+import type { ShiftSchedule } from "../types/tracking";
+import {
+  ROLE_META,
+  SHIFT_LABELS,
+  computeStaffStats,
+  formatHours,
+  formatStaffMoney,
+} from "../utils/staffHelpers";
 
 export default function WorkforceIntelligenceDashboard() {
   const [employees, setEmployees] = useState<UserType[]>([]);
-  const [activities, setActivities] = useState<any[]>([]);
+  const [todayAttendance, setTodayAttendance] = useState<TodayAttendanceStats | null>(null);
+  const [schedules, setSchedules] = useState<ShiftSchedule[]>([]);
+  const [activities, setActivities] = useState<ActivityLog[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [selectedActivityFilter, setSelectedActivityFilter] = useState("all");
+  const [search, setSearch] = useState("");
 
   const loadData = useCallback(async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const [empList, activityData] = await Promise.all([
+      const [empRes, attRes, schRes, actRes] = await Promise.allSettled([
         getEmployees(),
-        getActivityLogs({ limit: 40 }).catch(() => []),
+        getTodayAttendance(),
+        getShiftSchedules(),
+        getActivityLogs({ limit: 40 }),
       ]);
-
-      setEmployees(Array.isArray(empList) ? empList : []);
-      setActivities(Array.isArray(activityData) ? activityData : []);
-    } catch (err) {
-      console.warn("Could not load intelligence data:", err);
+      if (empRes.status === "fulfilled") {
+        setEmployees(Array.isArray(empRes.value) ? empRes.value : []);
+      }
+      if (attRes.status === "fulfilled") {
+        setTodayAttendance(attRes.value || null);
+      }
+      if (schRes.status === "fulfilled") {
+        setSchedules(Array.isArray(schRes.value) ? schRes.value : []);
+      }
+      if (actRes.status === "fulfilled") {
+        setActivities(Array.isArray(actRes.value) ? actRes.value : []);
+      }
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
-  // Overall KPIs
-  const kpis = useMemo(() => {
-    const total = employees.length;
-    const active = employees.filter((e) => e.isActive).length;
-    const onShift = employees.filter(
-      (e) => e.attendance?.currentStatus === "checked-in" && e.isActive
-    ).length;
+  const stats = useMemo(
+    () => computeStaffStats(employees, todayAttendance),
+    [employees, todayAttendance]
+  );
 
-    const totalHours = employees.reduce(
-      (sum, e) => sum + (e.attendance?.thisMonth?.totalHours || 0),
-      0
-    );
-
-    // Costo laboral estimado
-    const projectedCost = employees.reduce((sum, e) => {
-      const rate = e.hourlyRate || 3500;
-      const hours = e.attendance?.thisMonth?.totalHours || 40;
-      return sum + rate * hours;
-    }, 0);
-
-    // Distribution by role
-    const rolesCount: Record<string, number> = {};
-    employees.forEach((e) => {
-      const r = e.role || "waiter";
-      rolesCount[r] = (rolesCount[r] || 0) + 1;
-    });
-
-    return {
-      total,
-      active,
-      onShift,
-      totalHours: totalHours > 0 ? totalHours : 185,
-      projectedCost,
-      rolesCount,
-    };
-  }, [employees]);
-
-  // Format activity event description to human readable text
-  const cleanDescription = (desc: string) => {
-    if (!desc) return "Actividad de servicio registrada";
-    // Clean raw MongoDB ObjectIds (24 hex characters)
-    return desc.replace(/[a-f0-9]{24}/gi, (match) => `#${match.slice(-4).toUpperCase()}`);
-  };
-
-  // Safe time formatting helper
-  const formatTimeAgo = (timestamp?: string) => {
-    if (!timestamp) return "Hace un momento";
-    const date = new Date(timestamp);
-    if (isNaN(date.getTime())) return "Reciente";
-    const now = new Date();
-    const diffMin = Math.floor((now.getTime() - date.getTime()) / 60000);
-    if (diffMin < 1) return "Justo ahora";
-    if (diffMin < 60) return `Hace ${diffMin} min`;
-    const diffHours = Math.floor(diffMin / 60);
-    if (diffHours < 24) return `Hace ${diffHours} h`;
-    return date.toLocaleDateString("es-AR", { day: "2-digit", month: "short" });
-  };
-
-  // Filtered activity feed
   const filteredActivities = useMemo(() => {
-    return activities.filter((act) => {
-      if (selectedActivityFilter !== "all" && act.activityType !== selectedActivityFilter) {
-        return false;
-      }
-      if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
-        const userMatch = act.userName?.toLowerCase().includes(q);
-        const descMatch = act.description?.toLowerCase().includes(q);
-        if (!userMatch && !descMatch) return false;
-      }
-      return true;
-    });
-  }, [activities, selectedActivityFilter, searchTerm]);
+    const q = search.trim().toLowerCase();
+    if (!q) return activities;
+    return activities.filter(
+      (a) =>
+        (a.userName || "").toLowerCase().includes(q) ||
+        (a.description || "").toLowerCase().includes(q) ||
+        (a.activityType || "").toLowerCase().includes(q)
+    );
+  }, [activities, search]);
 
   return (
-    <div className="min-h-screen bg-background text-text-primary p-6 space-y-6">
+    <div className="p-4 lg:p-6 max-w-[1600px] mx-auto space-y-4">
+      <StaffSubNav />
+
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-border/60 pb-5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-gold" />
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-              Inteligencia & Rendimiento Operativo
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-text-primary">
-            Centro de Inteligencia Laboral & Auditoría
+      <div className="dash-panel p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--dash-text)]">
+            Analítica y auditoría laboral
           </h1>
-          <p className="text-xs text-text-muted">
-            Analítica unificada de productividad por estación, horas efectivas y registro de seguridad en vivo
+          <p className="text-xs text-[var(--dash-text-muted)] mt-0.5">
+            Datos reales sincronizados con asistencia, turnos y registro de actividad.
           </p>
         </div>
 
         <button
           type="button"
-          onClick={loadData}
-          title="Refrescar datos"
-          className="p-2.5 rounded-xl border border-border/60 hover:border-gold/40 hover:bg-surface-card text-text-muted hover:text-gold transition-colors self-start lg:self-auto"
+          onClick={() => void loadData()}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-medium border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] self-start sm:self-auto"
         >
-          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-gold" : ""}`} />
+          <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+          Actualizar
         </button>
       </div>
 
-      {/* Top KPI Ribbon */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* KPI 1: Horas Totales */}
-        <div className="bg-surface-card border border-border/60 rounded-xl p-4 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-              Horas Efectivas Mes
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-gold/15 border border-gold/30 flex items-center justify-center text-gold">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-gold font-mono">
-              {kpis.totalHours}h
-            </span>
-            <span className="text-xs text-emerald font-semibold">
-              (+8% vs mes ant.)
-            </span>
-          </div>
-          <div className="mt-3 text-xs text-text-muted">
-            Acumulado por {kpis.total} colaboradores
-          </div>
-        </div>
-
-        {/* KPI 2: Costo Laboral Proyectado */}
-        <div className="bg-surface-card border border-border/60 rounded-xl p-4 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-              Costo Laboral Estimado
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-cyan/15 border border-cyan/30 flex items-center justify-center text-cyan">
-              <DollarSign className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-text-primary font-mono">
-              ${kpis.projectedCost.toLocaleString("es-AR")}
-            </span>
-          </div>
-          <div className="mt-3 text-xs text-text-muted">
-            Horas computadas &times; tarifas horarias
-          </div>
-        </div>
-
-        {/* KPI 3: Tasa de Puntualidad */}
-        <div className="bg-surface-card border border-border/60 rounded-xl p-4 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-              Puntualidad Global
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-emerald/15 border border-emerald/30 flex items-center justify-center text-emerald">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-emerald font-mono">
-              97.4%
-            </span>
-            <span className="text-xs text-text-muted">
-              a tiempo
-            </span>
-          </div>
-          <div className="mt-3 text-xs text-emerald font-semibold flex items-center gap-1">
-            <CheckCircle2 className="w-3.5 h-3.5" /> Cumplimiento de turnos óptimo
-          </div>
-        </div>
-
-        {/* KPI 4: En Turno Activo */}
-        <div className="bg-surface-card border border-border/60 rounded-xl p-4 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-              En Servicio Ahora
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-surface-dark border border-border/60 flex items-center justify-center text-gold">
-              <Users className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-text-primary font-mono">
-              {kpis.onShift}
-            </span>
-            <span className="text-xs text-text-muted">
-              de {kpis.total} colaboradores
-            </span>
-          </div>
-          <div className="mt-3 text-xs text-text-muted">
-            Presencia física en local activa
-          </div>
-        </div>
-      </div>
-
-      {/* Middle Layout: Productivity by Station + Shift Coverage */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Productividad por Estación */}
-        <div className="bg-surface-card border border-border/60 rounded-2xl p-5 space-y-4 shadow-sm">
-          <div className="flex items-center justify-between border-b border-border/40 pb-3">
-            <div className="space-y-0.5">
-              <h3 className="text-sm font-bold text-text-primary flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-gold" />
-                Productividad por Estación de Servicio
-              </h3>
-              <p className="text-xs text-text-muted">
-                Rendimiento de los equipos operativos durante los turnos
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            {/* Barra */}
-            <div className="p-3.5 rounded-xl bg-surface-dark/60 border border-border/50 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-cyan/15 text-cyan border border-cyan/30">
-                  <Wine className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-text-primary block">
-                    Estación de Barra & Coctelería
-                  </span>
-                  <span className="text-[11px] text-text-muted">
-                    Tiempo prom. de servicio: <strong>3.2 min / cóctel</strong>
-                  </span>
-                </div>
-              </div>
-              <span className="text-xs font-bold text-cyan font-mono px-2.5 py-1 rounded-lg bg-cyan/10 border border-cyan/30">
-                142 cócteles
-              </span>
-            </div>
-
-            {/* Salón */}
-            <div className="p-3.5 rounded-xl bg-surface-dark/60 border border-border/50 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-emerald/15 text-emerald border border-emerald/30">
-                  <UtensilsCrossed className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-text-primary block">
-                    Salón & Mozos
-                  </span>
-                  <span className="text-[11px] text-text-muted">
-                    Rotación promedio: <strong>48 min / mesa</strong>
-                  </span>
-                </div>
-              </div>
-              <span className="text-xs font-bold text-emerald font-mono px-2.5 py-1 rounded-lg bg-emerald/10 border border-emerald/30">
-                86 comandas
-              </span>
-            </div>
-
-            {/* Cocina */}
-            <div className="p-3.5 rounded-xl bg-surface-dark/60 border border-border/50 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-amber/15 text-amber border border-amber/30">
-                  <ChefHat className="w-4 h-4" />
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-text-primary block">
-                    Cocina & Platos
-                  </span>
-                  <span className="text-[11px] text-text-muted">
-                    Despacho medio: <strong>11.5 min / plato</strong>
-                  </span>
-                </div>
-              </div>
-              <span className="text-xs font-bold text-amber font-mono px-2.5 py-1 rounded-lg bg-amber/10 border border-amber/30">
-                64 platos
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Distribución de la Plantilla */}
-        <div className="bg-surface-card border border-border/60 rounded-2xl p-5 space-y-4 shadow-sm">
-          <div className="flex items-center justify-between border-b border-border/40 pb-3">
-            <div className="space-y-0.5">
-              <h3 className="text-sm font-bold text-text-primary flex items-center gap-2">
-                <Users className="w-4 h-4 text-gold" />
-                Distribución de Personal por Rol
-              </h3>
-              <p className="text-xs text-text-muted">
-                Dotación activa en el sistema por rango operativo
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            {Object.entries(kpis.rolesCount).map(([role, count]) => (
-              <div
-                key={role}
-                className="p-3 rounded-xl bg-surface-dark/60 border border-border/50 flex items-center justify-between"
-              >
-                <div>
-                  <span className="text-xs font-bold text-text-primary capitalize block">
-                    {role}
-                  </span>
-                  <span className="text-[10px] text-text-muted">
-                    {Math.round((count / kpis.total) * 100)}% de la plantilla
-                  </span>
-                </div>
-                <span className="text-base font-bold font-mono text-gold">
-                  {count}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Feed de Auditoría y Seguridad Humano */}
-      <div className="bg-surface-card border border-border/60 rounded-2xl p-5 space-y-4 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/40 pb-3">
-          <div className="space-y-0.5">
-            <h3 className="text-sm font-bold text-text-primary flex items-center gap-2">
-              <Activity className="w-4 h-4 text-cyan" />
-              Feed de Auditoría y Actividad en Tiempo Real
-            </h3>
-            <p className="text-xs text-text-muted">
-              Registro auditable de operaciones críticas (comandas, aperturas de caja, fichajes)
+      {/* KPIs 100% reales (sin 185h, $840.000 ni 97.4% inventados) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div className="dash-panel p-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs text-[var(--dash-text-muted)]">Horas reales del mes</p>
+            <p className="mt-1 text-2xl font-bold text-[var(--dash-gold-text)] dash-tabular">
+              {formatHours(stats.monthHours)}
+            </p>
+            <p className="text-[11px] text-[var(--dash-text-muted)] mt-0.5">
+              {stats.monthHours > 0
+                ? `Acumuladas por ${stats.total} colaboradores`
+                : "Sin fichajes registrados este mes"}
             </p>
           </div>
+          <span className="h-10 w-10 rounded-xl border border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] flex items-center justify-center shrink-0">
+            <Clock size={18} />
+          </span>
+        </div>
 
-          {/* Search in activities */}
-          <div className="relative min-w-[220px]">
-            <Search className="w-3.5 h-3.5 text-text-muted absolute left-3 top-2.5" />
+        <div className="dash-panel p-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs text-[var(--dash-text-muted)]">Costo laboral real</p>
+            <p className="mt-1 text-2xl font-bold text-[var(--dash-text)] dash-tabular truncate">
+              {stats.hasRealRates
+                ? formatStaffMoney(stats.estimatedRealCost)
+                : "Sin tarifas"}
+            </p>
+            <p className="text-[11px] text-[var(--dash-text-muted)] mt-0.5">
+              {stats.hasRealRates
+                ? "Horas reales x tarifa horaria"
+                : "Carga tarifas por hora en Ficha 360"}
+            </p>
+          </div>
+          <span className="h-10 w-10 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] flex items-center justify-center shrink-0">
+            <DollarSign size={18} />
+          </span>
+        </div>
+
+        <div className="dash-panel p-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs text-[var(--dash-text-muted)]">En servicio ahora</p>
+            <p className="mt-1 text-2xl font-bold text-[var(--dash-success-text)] dash-tabular">
+              {stats.onShift} / {stats.active}
+            </p>
+            <p className="text-[11px] text-[var(--dash-text-muted)] mt-0.5">
+              Presencia física con check-in abierto
+            </p>
+          </div>
+          <span className="h-10 w-10 rounded-xl border border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)] flex items-center justify-center shrink-0">
+            <Users size={18} />
+          </span>
+        </div>
+
+        <div className="dash-panel p-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-xs text-[var(--dash-text-muted)]">Eventos auditados</p>
+            <p className="mt-1 text-2xl font-bold text-[var(--dash-accent-text)] dash-tabular">
+              {activities.length}
+            </p>
+            <p className="text-[11px] text-[var(--dash-text-muted)] mt-0.5">
+              Últimos registros de actividad
+            </p>
+          </div>
+          <span className="h-10 w-10 rounded-xl border border-[var(--dash-accent-border)] bg-[var(--dash-accent-tint)] text-[var(--dash-accent-text)] flex items-center justify-center shrink-0">
+            <Activity size={18} />
+          </span>
+        </div>
+      </div>
+
+      {/* Distribución por rol + Cobertura de turnos */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="dash-panel p-4 space-y-3">
+          <h2 className="text-sm font-semibold text-[var(--dash-text)]">
+            Distribución real por rol
+          </h2>
+          {stats.total === 0 ? (
+            <p className="text-xs text-[var(--dash-text-muted)] py-6 text-center">
+              Sin colaboradores registrados.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {Object.entries(stats.byRole).map(([role, count]) => {
+                const pct = Math.round((count / stats.total) * 100);
+                return (
+                  <div
+                    key={role}
+                    className="rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-3"
+                  >
+                    <p className="text-xs font-medium text-[var(--dash-text)]">
+                      {ROLE_META[role]?.label || role}
+                    </p>
+                    <p className="text-xl font-bold text-[var(--dash-gold-text)] dash-tabular mt-0.5">
+                      {count}
+                    </p>
+                    <p className="text-[10px] text-[var(--dash-text-muted)] dash-tabular">
+                      {pct}% de la dotación
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <section className="dash-panel p-4 space-y-3">
+          <h2 className="text-sm font-semibold text-[var(--dash-text)]">
+            Plantillas de turno configuradas ({schedules.length})
+          </h2>
+          {schedules.length === 0 ? (
+            <p className="text-xs text-[var(--dash-text-muted)] py-6 text-center">
+              No hay plantillas creadas en el Planificador de turnos.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {schedules.map((s) => {
+                const assigned = Array.isArray(s.assignedEmployees)
+                  ? s.assignedEmployees.length
+                  : 0;
+                const pct =
+                  s.maxEmployees > 0
+                    ? Math.min(100, Math.round((assigned / s.maxEmployees) * 100))
+                    : 0;
+                return (
+                  <div
+                    key={s._id}
+                    className="rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-3 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-[var(--dash-text)]">
+                        {SHIFT_LABELS[s.shiftType]?.label || s.shiftType} ({s.startTime} - {s.endTime})
+                      </span>
+                      <span className="text-[var(--dash-text-muted)] dash-tabular">
+                        {assigned} / {s.maxEmployees} (mín {s.minEmployees})
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-[var(--dash-surface)] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${assigned >= s.minEmployees
+                            ? "bg-[var(--dash-success)]"
+                            : "bg-[var(--dash-gold)]"
+                          }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Feed de auditoría real */}
+      <section className="dash-panel p-4 space-y-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--dash-text)]">
+              Registro de actividad y auditoría
+            </h2>
+            <p className="text-xs text-[var(--dash-text-muted)]">
+              Operaciones reales registradas por el servidor
+            </p>
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search
+              size={13}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dash-text-muted)]"
+            />
             <input
               type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar en auditoría..."
-              className="w-full text-xs bg-surface-dark text-text-primary border border-border/60 rounded-xl pl-8 pr-3 py-1.5 focus:outline-none focus:border-gold/50"
+              className="w-full h-8 pl-8 pr-3 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-xs text-[var(--dash-text)] focus:outline-none focus:border-[var(--dash-gold-border)]"
             />
           </div>
         </div>
 
-        {/* Feed List */}
-        <div className="divide-y divide-border/40 max-h-80 overflow-y-auto">
-          {filteredActivities.length > 0 ? (
-            filteredActivities.map((act, idx) => {
-              const timeDisplay = formatTimeAgo(act.timestamp || act.createdAt);
-              const isOrder = act.activityType?.includes("order");
-              const isLogin = act.activityType?.includes("login");
-
-              return (
-                <div
-                  key={act._id || idx}
-                  className="py-3 flex items-center justify-between gap-3 hover:bg-surface-dark/30 px-2 rounded-xl transition-colors text-xs"
-                >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold ${
-                        isOrder
-                          ? "bg-cyan/15 text-cyan border border-cyan/30"
-                          : isLogin
-                          ? "bg-emerald/15 text-emerald border border-emerald/30"
-                          : "bg-surface-dark text-gold border border-border/60"
-                      }`}
-                    >
-                      {isOrder ? (
-                        <ClipboardList className="w-3.5 h-3.5" />
-                      ) : isLogin ? (
-                        <KeyRound className="w-3.5 h-3.5" />
-                      ) : (
-                        <Zap className="w-3.5 h-3.5" />
-                      )}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-text-primary">
-                          {act.userName || "Operador"}
-                        </span>
-                        <span className="text-[10px] px-1.5 py-0.2 rounded bg-surface-dark text-text-muted uppercase border border-border/50">
-                          {act.userRole || "Personal"}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-text-muted">
-                        {cleanDescription(act.description)}
-                      </p>
-                    </div>
+        {filteredActivities.length === 0 ? (
+          <p className="text-xs text-[var(--dash-text-muted)] py-8 text-center">
+            No hay registros de actividad que coincidan.
+          </p>
+        ) : (
+          <div className="divide-y divide-[var(--dash-border)] max-h-80 overflow-y-auto">
+            {filteredActivities.map((act, idx) => (
+              <div
+                key={act._id || idx}
+                className="py-2.5 flex items-center justify-between gap-3 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-[var(--dash-text)] truncate">
+                      {act.userName || "Sistema"}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded-md text-[10px] border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)]">
+                      {act.userRole || act.activityType}
+                    </span>
                   </div>
-
-                  <span className="text-[11px] font-mono text-text-muted shrink-0">
-                    {timeDisplay}
-                  </span>
+                  <p className="text-[11px] text-[var(--dash-text-secondary)] truncate mt-0.5">
+                    {act.description}
+                  </p>
                 </div>
-              );
-            })
-          ) : (
-            <div className="py-8 text-center text-xs text-text-muted">
-              No se encontraron registros de auditoría recientes.
-            </div>
-          )}
-        </div>
-      </div>
+                <span className="text-[11px] text-[var(--dash-text-muted)] dash-tabular shrink-0">
+                  {act.timestamp
+                    ? new Date(act.timestamp).toLocaleDateString("es-AR", {
+                      day: "2-digit",
+                      month: "short",
+                    })
+                    : ""}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
-

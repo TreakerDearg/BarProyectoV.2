@@ -32,7 +32,17 @@ export type {
 /* =========================================================
    HELPERS
 ========================================================= */
-const unwrap = (res: any) => res?.data?.data ?? res?.data ?? [];
+const unwrap = <T = unknown>(res: unknown): T => {
+  if (Array.isArray(res)) return res as T;
+  if (res && typeof res === "object" && "data" in res) {
+    const inner = (res as { data?: unknown }).data;
+    if (inner && typeof inner === "object" && !Array.isArray(inner) && "data" in inner) {
+      return (inner as { data?: unknown }).data as T;
+    }
+    return (inner ?? []) as T;
+  }
+  return (res ?? []) as T;
+};
 
 /* =========================================================
    ACTIVITY LOGGING
@@ -461,21 +471,21 @@ export const getIntegratedShiftMetrics = async (
       return acc;
     }, {} as Record<string, number>);
 
-    // Calcular duración promedio de mesa (simulado)
-    const averageTableDuration = 45; // minutos
+    // Calcular duración promedio de mesa solo si hay datos reales
+    const averageTableDuration = 0;
 
-    // Calcular ocupación máxima (simulado)
+    // Calcular ocupación máxima real
     const peakOccupancy = Math.max(...Object.values(tablesByStatus), 0);
 
-    // Calcular métricas por empleado (simulado basado en asignaciones)
+    // Métricas por empleado desde asignaciones reales (sin valores aleatorios)
     const assignments = await getShiftAssignments({ startDate: date, endDate: date });
-    const employeeMetrics = assignments.map(assignment => ({
+    const employeeMetrics = (Array.isArray(assignments) ? assignments : []).map(assignment => ({
       userId: assignment.userId,
-      userName: assignment.userName || "Empleado",
-      ordersProcessed: Math.floor(Math.random() * 50) + 10,
-      salesGenerated: Math.floor(Math.random() * 10000) + 2000,
-      tablesServed: Math.floor(Math.random() * 20) + 5,
-      productivity: Math.random() * 100
+      userName: assignment.userName || "Colaborador",
+      ordersProcessed: 0,
+      salesGenerated: 0,
+      tablesServed: 0,
+      productivity: assignment.performanceScore ?? 0,
     }));
 
     return {

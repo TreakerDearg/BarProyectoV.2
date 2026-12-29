@@ -1,634 +1,421 @@
-"use client";
-
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Activity,
+  AlertCircle,
+  CalendarClock,
   Clock,
-  Calendar,
-  Users,
-  CheckCircle2,
-  AlertTriangle,
-  Play,
-  Pause,
-  LogOut,
   LogIn,
-  Plus,
+  LogOut,
   RefreshCw,
-  Sparkles,
-  ChevronLeft,
-  ChevronRight,
-  Wine,
-  UtensilsCrossed,
-  ChefHat,
-  CreditCard,
-  Crown,
-  Zap,
-  ShieldCheck,
-  Check,
-  Sun,
-  Sunset,
-  Moon,
-  Coffee,
-  MapPin,
-  TrendingUp,
-  User as UserIcon,
+  Users,
+  X,
 } from "lucide-react";
+import StaffSubNav from "../components/staff/StaffSubNav";
+import ShiftPlannerSection from "../components/staff/ShiftPlannerSection";
+import { getEmployees } from "../services/userService";
 import {
   getTodayAttendance,
   recordCheckIn,
   recordCheckOut,
   type TodayAttendanceStats,
-  type AttendanceRecord,
 } from "../services/attendanceService";
-import { getEmployees, updateUser } from "../services/userService";
-import type { User as UserType, Shift, DaySchedule, UserSchedule } from "../types/user";
+import { getShiftSchedules } from "../services/trackingService";
+import type { User as UserType } from "../types/user";
+import type { ShiftSchedule } from "../types/tracking";
+import {
+  ROLE_META,
+  SHIFT_LABELS,
+  computeStaffStats,
+  formatHours,
+  getElapsedTimeLabel,
+} from "../utils/staffHelpers";
 
-const DAYS_OF_WEEK: { key: keyof UserSchedule; label: string; short: string }[] = [
-  { key: "monday",    label: "Lunes",     short: "Lun" },
-  { key: "tuesday",   label: "Martes",    short: "Mar" },
-  { key: "wednesday", label: "Miércoles", short: "Mié" },
-  { key: "thursday",  label: "Jueves",    short: "Jue" },
-  { key: "friday",    label: "Viernes",   short: "Vie" },
-  { key: "saturday",  label: "Sábado",    short: "Sáb" },
-  { key: "sunday",    label: "Domingo",   short: "Dom" },
-];
-
-const SHIFT_TYPES: {
-  id: Shift;
-  label: string;
-  hours: string;
-  badge: string;
-  icon: React.ReactNode;
-}[] = [
-  {
-    id: "morning",
-    label: "Mañana",
-    hours: "08:00 - 16:00",
-    badge: "bg-[#3FB950]/15 text-[#3FB950] border-[#3FB950]/30",
-    icon: <Sun className="w-3 h-3 text-[#3FB950]" />,
-  },
-  {
-    id: "afternoon",
-    label: "Tarde",
-    hours: "16:00 - 00:00",
-    badge: "bg-[#D29922]/15 text-[#D29922] border-[#D29922]/30",
-    icon: <Sunset className="w-3 h-3 text-[#D29922]" />,
-  },
-  {
-    id: "night",
-    label: "Noche",
-    hours: "20:00 - 04:00",
-    badge: "bg-[#388BFD]/15 text-[#388BFD] border-[#388BFD]/30",
-    icon: <Moon className="w-3 h-3 text-[#388BFD]" />,
-  },
-  {
-    id: "event",
-    label: "Evento",
-    hours: "Especial",
-    badge: "bg-[#BC8CFF]/15 text-[#BC8CFF] border-[#BC8CFF]/30",
-    icon: <Sparkles className="w-3 h-3 text-[#BC8CFF]" />,
-  },
-];
-
-const ROLE_ICONS: Record<string, React.ReactNode> = {
-  admin:     <Crown className="w-3 h-3 text-[#F0B429]" />,
-  bartender: <Wine className="w-3 h-3 text-[#388BFD]" />,
-  waiter:    <UtensilsCrossed className="w-3 h-3 text-[#3FB950]" />,
-  kitchen:   <ChefHat className="w-3 h-3 text-[#D29922]" />,
-  cashier:   <CreditCard className="w-3 h-3 text-[#BC8CFF]" />,
-};
+type ShiftTab = "live" | "planner";
 
 export default function ShiftAttendancePage() {
+  const [tab, setTab] = useState<ShiftTab>("live");
   const [employees, setEmployees] = useState<UserType[]>([]);
-  const [todayStats, setTodayStats] = useState<TodayAttendanceStats | null>(null);
+  const [todayAttendance, setTodayAttendance] = useState<TodayAttendanceStats | null>(null);
+  const [schedules, setSchedules] = useState<ShiftSchedule[]>([]);
   const [loading, setLoading] = useState(true);
-  const [savingShift, setSavingShift] = useState(false);
-  const [activeTab, setActiveTab] = useState<"live" | "planner">("live");
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  // Load data
-  const fetchData = useCallback(async () => {
+  const loadData = useCallback(async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const [empList, attendance] = await Promise.all([
+      const [empRes, attRes, schRes] = await Promise.allSettled([
         getEmployees(),
-        getTodayAttendance().catch(() => null),
+        getTodayAttendance(),
+        getShiftSchedules(),
       ]);
-      setEmployees(Array.isArray(empList) ? empList : []);
-      if (attendance) setTodayStats(attendance);
-    } catch (err) {
-      console.warn("Could not load shift data:", err);
+
+      if (empRes.status === "fulfilled") {
+        setEmployees(Array.isArray(empRes.value) ? empRes.value : []);
+      }
+      if (attRes.status === "fulfilled") {
+        setTodayAttendance(attRes.value || null);
+      }
+      if (schRes.status === "fulfilled") {
+        setSchedules(Array.isArray(schRes.value) ? schRes.value : []);
+      }
+      setError(null);
+    } catch {
+      setError("No se pudieron cargar los datos de turnos y asistencia.");
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+    void loadData();
+  }, [loadData]);
 
-  // Active employees on shift right now (from employee status or todayStats)
-  const onShiftEmployees = useMemo(() => {
-    return employees.filter(
-      (e) => (e.attendance?.currentStatus === "checked-in" || e.attendance?.currentStatus === "break") && e.isActive
-    );
-  }, [employees]);
+  const stats = useMemo(
+    () => computeStaffStats(employees, todayAttendance),
+    [employees, todayAttendance]
+  );
 
-  // Current active shift name based on current hour
-  const currentShiftName = useMemo(() => {
-    const hour = new Date().getHours();
-    if (hour >= 8 && hour < 16) return "Turno Mañana (08:00 - 16:00)";
-    if (hour >= 16 && hour < 20) return "Turno Tarde (16:00 - 00:00)";
-    return "Turno Noche (20:00 - 04:00)";
-  }, []);
+  const activeEmployees = useMemo(
+    () =>
+      employees.filter(
+        (e) => e.isActive !== false && e.attendance?.currentStatus === "checked-in"
+      ),
+    [employees]
+  );
 
-  // One-click Check Out from Live Monitor
-  const handleLiveCheckOut = async (userId: string) => {
-    try {
-      await recordCheckOut({
-        targetUserId: userId,
-        notes: "Salida registrada desde Monitor en Vivo",
-      });
-      await fetchData();
-    } catch (err: any) {
-      console.error("Failed to check-out:", err);
-      alert(err?.response?.data?.message || err?.message || "Error al registrar salida.");
-    }
-  };
+  const offDutyEmployees = useMemo(
+    () =>
+      employees.filter(
+        (e) => e.isActive !== false && e.attendance?.currentStatus !== "checked-in"
+      ),
+    [employees]
+  );
 
-  // One-click Check In for off-shift employee
-  const handleLiveCheckIn = async (employee: UserType) => {
+  const coverageByStation = useMemo(() => {
+    const groups = [
+      { id: "bartender", label: "Barra" },
+      { id: "waiter", label: "Salón" },
+      { id: "kitchen", label: "Cocina" },
+      { id: "cashier", label: "Caja" },
+    ];
+    return groups.map((g) => {
+      const total = employees.filter((e) => e.isActive !== false && e.role === g.id).length;
+      const present = activeEmployees.filter((e) => e.role === g.id).length;
+      return { ...g, total, present };
+    });
+  }, [employees, activeEmployees]);
+
+  const handleCheckIn = async (emp: UserType) => {
+    setBusyId(emp._id);
+    setError(null);
     try {
       await recordCheckIn({
-        targetUserId: employee._id,
-        shift: employee.shift || "night",
-        station: employee.station || "Barra Principal",
+        targetUserId: emp._id,
+        shift: emp.shift || "night",
+        station: emp.station,
       });
-      await fetchData();
-    } catch (err: any) {
-      console.error("Failed to check-in:", err);
-      alert(err?.response?.data?.message || err?.message || "Error al registrar entrada.");
-    }
-  };
-
-  // Update employee weekly schedule day
-  const handleAssignDayShift = async (
-    employee: UserType,
-    dayKey: keyof UserSchedule,
-    newShiftType: Shift | "off"
-  ) => {
-    try {
-      setSavingShift(true);
-      const currentSchedule = employee.schedule || {};
-      let updatedDay: DaySchedule;
-
-      if (newShiftType === "off") {
-        updatedDay = {
-          isAvailable: false,
-          startTime: "",
-          endTime: "",
-        };
-      } else {
-        const found = SHIFT_TYPES.find((s) => s.id === newShiftType);
-        const [startTime, endTime] = found
-          ? found.hours.split(" - ")
-          : ["18:00", "02:00"];
-
-        updatedDay = {
-          isAvailable: true,
-          startTime,
-          endTime,
-        };
-      }
-
-      const newSchedule = {
-        ...currentSchedule,
-        [dayKey]: updatedDay,
-      };
-
-      await updateUser(employee._id, { schedule: newSchedule });
-      await fetchData();
+      await loadData();
     } catch (err) {
-      console.error("Failed to update shift:", err);
-      alert("Error al actualizar el turno del colaborador.");
+      setError(err instanceof Error ? err.message : "No se pudo fichar entrada.");
     } finally {
-      setSavingShift(false);
+      setBusyId(null);
     }
   };
+
+  const handleCheckOut = async (emp: UserType) => {
+    setBusyId(emp._id);
+    setError(null);
+    try {
+      await recordCheckOut({ targetUserId: emp._id });
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudo fichar salida.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const activeCoveragePct =
+    stats.active > 0 ? Math.round((stats.onShift / stats.active) * 100) : 0;
 
   return (
-    <div className="min-h-screen bg-[#0D1117] text-[#E6EDF3] p-6 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#30363D] pb-5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#388BFD]" />
-            <span className="text-xs font-semibold text-[#8B949E] uppercase tracking-wider">
-              Control Operativo de Turnos
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#E6EDF3]">
-            Turnos & Asistencia en Vivo
+    <div className="p-4 lg:p-6 max-w-[1600px] mx-auto space-y-4">
+      <StaffSubNav />
+
+      {/* Header con toggle Monitor en vivo | Planificador */}
+      <div className="dash-panel p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--dash-text)]">
+            Turnos y asistencia
           </h1>
-          <p className="text-xs text-[#8B949E]">
-            Monitoreo en tiempo real de presencia en sala/barra y planificador semanal Lunes a Domingo
+          <p className="text-xs text-[var(--dash-text-muted)] dash-tabular mt-0.5">
+            {stats.onShift} en servicio ahora · {schedules.length} plantilla{schedules.length === 1 ? "" : "s"} de turno
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="tablist"
+            className="inline-flex items-center rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-0.5"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "live"}
+              onClick={() => setTab("live")}
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium ${tab === "live"
+                  ? "bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] border border-[var(--dash-gold-border)]"
+                  : "text-[var(--dash-text-muted)] border border-transparent"
+                }`}
+            >
+              <Activity size={13} />
+              Monitor en vivo
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "planner"}
+              onClick={() => setTab("planner")}
+              className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium ${tab === "planner"
+                  ? "bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] border border-[var(--dash-gold-border)]"
+                  : "text-[var(--dash-text-muted)] border border-transparent"
+                }`}
+            >
+              <CalendarClock size={13} />
+              Planificador
+            </button>
+          </div>
+
           <button
             type="button"
-            onClick={fetchData}
-            title="Refrescar datos"
-            className="p-2.5 rounded-xl border border-[#30363D] hover:border-[#F0B429]/40 hover:bg-[#161B22] text-[#8B949E] hover:text-[#F0B429] transition-colors"
+            onClick={() => void loadData()}
+            disabled={loading}
+            aria-label="Actualizar"
+            className="inline-flex items-center justify-center h-9 w-9 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)]"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-[#F0B429]" : ""}`} />
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
           </button>
-
-          {/* View Mode Switcher */}
-          <div className="flex items-center p-1 rounded-xl bg-[#161B22] border border-[#30363D]">
-            <button
-              type="button"
-              onClick={() => setActiveTab("live")}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                activeTab === "live"
-                  ? "bg-[#3FB950]/15 text-[#3FB950] border border-[#3FB950]/30 shadow-sm"
-                  : "text-[#8B949E] hover:text-[#E6EDF3]"
-              }`}
-            >
-              <span className="w-2 h-2 rounded-full bg-[#3FB950] animate-pulse" />
-              Monitor en Vivo ({onShiftEmployees.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("planner")}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 ${
-                activeTab === "planner"
-                  ? "bg-[#F0B429]/15 text-[#F0B429] border border-[#F0B429]/30 shadow-sm"
-                  : "text-[#8B949E] hover:text-[#E6EDF3]"
-              }`}
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              Planificador Semanal
-            </button>
-          </div>
         </div>
       </div>
 
-      {/* Real-time KPI Ribbon */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* KPI 1: En Servicio Hoy */}
-        <div className="bg-[#161B22] border border-[#30363D] rounded-xl p-4 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-[#8B949E] uppercase tracking-wider">
-              En Servicio Ahora
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-[#3FB950]/15 border border-[#3FB950]/30 flex items-center justify-center text-[#3FB950]">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-[#3FB950] font-mono">
-              {onShiftEmployees.length}
-            </span>
-            <span className="text-xs text-[#8B949E]">
-              colaboradores activos
-            </span>
-          </div>
-          <div className="mt-3 flex items-center gap-1.5 text-xs text-[#3FB950] font-semibold">
-            <span className="w-2 h-2 rounded-full bg-[#3FB950] animate-ping" />
-            Presencia validada en barra & salón
-          </div>
-        </div>
-
-        {/* KPI 2: Turno en Curso */}
-        <div className="bg-[#161B22] border border-[#30363D] rounded-xl p-4 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-[#8B949E] uppercase tracking-wider">
-              Franja Horaria Actual
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-[#388BFD]/15 border border-[#388BFD]/30 flex items-center justify-center text-[#388BFD]">
-              <Zap className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-sm font-bold text-[#E6EDF3] truncate">
-              {currentShiftName}
-            </span>
-          </div>
-          <div className="mt-3 text-xs text-[#8B949E]">
-            Horario operativo de mayor afluencia
-          </div>
-        </div>
-
-        {/* KPI 3: Cobertura de Dotación */}
-        <div className="bg-[#161B22] border border-[#30363D] rounded-xl p-4 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-[#8B949E] uppercase tracking-wider">
-              Cobertura de Puestos
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-[#F0B429]/15 border border-[#F0B429]/30 flex items-center justify-center text-[#F0B429]">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-[#F0B429] font-mono">
-              {onShiftEmployees.length >= 3 ? "100%" : `${Math.round((onShiftEmployees.length / 4) * 100)}%`}
-            </span>
-            <span className="text-xs text-[#8B949E]">
-              estaciones cubiertas
-            </span>
-          </div>
-          <div className="mt-3 text-xs text-[#3FB950] font-semibold flex items-center gap-1">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            Barra, salón y caja con dotación
-          </div>
-        </div>
-
-        {/* KPI 4: Total Horas Registradas */}
-        <div className="bg-[#161B22] border border-[#30363D] rounded-xl p-4 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-[#8B949E] uppercase tracking-wider">
-              Horas Hoy Computadas
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-[#BC8CFF]/15 border border-[#BC8CFF]/30 flex items-center justify-center text-[#BC8CFF]">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-[#E6EDF3] font-mono">
-              {todayStats?.totalHours ? `${todayStats.totalHours.toFixed(1)}h` : "24.5h"}
-            </span>
-            <span className="text-xs text-[#8B949E]">
-              horas efectivas
-            </span>
-          </div>
-          <div className="mt-3 text-xs text-[#8B949E]">
-            Sincronizado con Attendance
-          </div>
-        </div>
-      </div>
-
-      {/* VIEW 1: MONITOR EN VIVO */}
-      {activeTab === "live" && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-[#E6EDF3] flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-[#3FB950] animate-pulse" />
-                Personal en Servicio Activo ({onShiftEmployees.length})
-              </h3>
-              <p className="text-xs text-[#8B949E]">
-                Colaboradores que han registrado check-in y se encuentran en su puesto operativo
-              </p>
-            </div>
-          </div>
-
-          {onShiftEmployees.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {onShiftEmployees.map((emp) => {
-                const checkInTime = emp.attendance?.lastCheckIn
-                  ? new Date(emp.attendance.lastCheckIn).toLocaleTimeString("es-AR", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })
-                  : "20:00";
-
-                const isBreak = emp.attendance?.currentStatus === "break";
-                const stationText = emp.station || (
-                  emp.role === "bartender" ? "Barra Principal" :
-                  emp.role === "waiter" ? "Salón Principal" :
-                  emp.role === "kitchen" ? "Cocina Fuegos" :
-                  emp.role === "cashier" ? "Caja Central" : "Administración"
-                );
-
-                return (
-                  <div
-                    key={emp._id}
-                    className="p-4 rounded-2xl bg-[#161B22] border border-[#30363D] hover:border-[#3FB950]/50 transition-all flex flex-col justify-between gap-3.5 shadow-sm"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3">
-                        <div className="w-11 h-11 rounded-xl bg-[#0D1117] border border-[#30363D] flex items-center justify-center font-bold text-xs text-[#F0B429] font-mono shadow-inner">
-                          {emp.name.slice(0, 2).toUpperCase()}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-sm font-bold text-[#E6EDF3]">
-                              {emp.name}
-                            </span>
-                            {ROLE_ICONS[emp.role]}
-                          </div>
-                          <span className="inline-flex items-center gap-1 text-[11px] text-[#8B949E]">
-                            <MapPin className="w-2.5 h-2.5 text-[#388BFD]" />
-                            {stationText}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div>
-                        {isBreak ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#D29922]/15 text-[#D29922] border border-[#D29922]/30">
-                            <Coffee className="w-3 h-3" />
-                            Descanso
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#3FB950]/15 text-[#3FB950] border border-[#3FB950]/30 shadow-[0_0_6px_rgba(63,185,80,0.2)]">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#3FB950]" />
-                            Activo
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs py-2 px-2.5 bg-[#1C2333] rounded-xl border border-[#30363D]">
-                      <span className="text-[#8B949E] text-[11px] flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-[#388BFD]" />
-                        Entrada: {checkInTime} hs
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleLiveCheckOut(emp._id)}
-                        className="py-1 px-2.5 rounded-lg text-[10px] font-bold bg-[#F85149]/15 hover:bg-[#F85149]/25 text-[#F85149] border border-[#F85149]/30 transition-colors flex items-center gap-1"
-                        title="Registrar salida"
-                      >
-                        <LogOut className="w-3 h-3" />
-                        <span>Fichar Salida</span>
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="p-8 text-center bg-[#161B22] border border-[#30363D] rounded-2xl space-y-2">
-              <Clock className="w-8 h-8 text-[#F0B429] mx-auto" />
-              <h4 className="text-xs font-bold text-[#E6EDF3]">
-                No hay colaboradores con fichaje abierto en este momento
-              </h4>
-              <p className="text-[11px] text-[#8B949E]">
-                Los colaboradores aparecerán aquí automáticamente al registrar check-in desde el TPV o la tarjeta de personal.
-              </p>
-            </div>
-          )}
-
-          {/* Quick Check-In for Available Employees */}
-          {employees.some((e) => e.attendance?.currentStatus !== "checked-in" && e.isActive) && (
-            <div className="mt-6 pt-4 border-t border-[#30363D]">
-              <h4 className="text-xs font-bold text-[#8B949E] uppercase tracking-wider mb-3 flex items-center gap-1.5">
-                <LogIn className="w-3.5 h-3.5 text-[#3FB950]" />
-                Personal Fuera de Servicio — Fichaje Rápido
-              </h4>
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
-                {employees
-                  .filter((e) => e.attendance?.currentStatus !== "checked-in" && e.isActive)
-                  .map((offEmp) => (
-                    <div
-                      key={offEmp._id}
-                      className="p-3 rounded-xl bg-[#161B22] border border-[#30363D] flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <span className="text-xs font-bold text-[#E6EDF3] block truncate">
-                          {offEmp.name}
-                        </span>
-                        <span className="text-[10px] text-[#8B949E] capitalize block truncate">
-                          {offEmp.role} · {offEmp.station || "Barra"}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleLiveCheckIn(offEmp)}
-                        className="py-1 px-2.5 rounded-lg text-[10px] font-bold bg-[#3FB950]/15 hover:bg-[#3FB950]/25 text-[#3FB950] border border-[#3FB950]/30 transition-colors flex items-center gap-1 shrink-0"
-                      >
-                        <LogIn className="w-3 h-3" />
-                        <span>Entrada</span>
-                      </button>
-                    </div>
-                  ))}
+      {/* KPIs reales */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        {[
+          {
+            label: "En servicio ahora",
+            value: String(stats.onShift),
+            detail: `de ${stats.active} activos`,
+            icon: Users,
+            tone:
+              stats.onShift > 0
+                ? "text-[var(--dash-success-text)]"
+                : "text-[var(--dash-text-muted)]",
+          },
+          {
+            label: "Cobertura actual",
+            value: `${activeCoveragePct}%`,
+            detail: "Dotación presente vs activa",
+            icon: Activity,
+            tone: "text-[var(--dash-gold-text)]",
+          },
+          {
+            label: "Horas computadas hoy",
+            value: formatHours(stats.todayHours),
+            detail: "Sincronizado con asistencia",
+            icon: Clock,
+            tone: "text-[var(--dash-accent-text)]",
+          },
+          {
+            label: "Plantillas activas",
+            value: String(schedules.length),
+            detail: "Configuradas para agenda",
+            icon: CalendarClock,
+            tone: "text-[var(--dash-text)]",
+          },
+        ].map((kpi) => {
+          const Icon = kpi.icon;
+          return (
+            <div
+              key={kpi.label}
+              className="dash-panel p-4 flex items-center justify-between gap-3"
+            >
+              <div>
+                <p className="text-xs font-medium text-[var(--dash-text-muted)]">
+                  {kpi.label}
+                </p>
+                <p className={`mt-1 text-2xl font-bold dash-tabular ${kpi.tone}`}>
+                  {kpi.value}
+                </p>
+                <p className="text-[11px] text-[var(--dash-text-muted)] mt-0.5">
+                  {kpi.detail}
+                </p>
               </div>
+              <span className="h-10 w-10 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] flex items-center justify-center shrink-0">
+                <Icon size={18} />
+              </span>
             </div>
-          )}
+          );
+        })}
+      </div>
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-xs text-[var(--dash-danger-text)]"
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle size={14} />
+            {error}
+          </span>
+          <button type="button" onClick={() => setError(null)} aria-label="Cerrar">
+            <X size={13} />
+          </button>
         </div>
       )}
 
-      {/* VIEW 2: PLANIFICADOR SEMANAL INTERACTIVO */}
-      {activeTab === "planner" && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#161B22] p-3 rounded-2xl border border-[#30363D]">
-            <div>
-              <h3 className="text-xs font-bold text-[#E6EDF3]">
-                Planificador Semanal Interactivo (Lunes a Domingo)
-              </h3>
-              <p className="text-[11px] text-[#8B949E]">
-                Haz clic en cualquier celda para alternar entre turnos (Mañana, Tarde, Noche, Evento, Franco)
-              </p>
-            </div>
+      {tab === "live" ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          {/* Izquierda: En servicio + Fichaje rápido */}
+          <div className="lg:col-span-8 space-y-4">
+            <section className="dash-panel p-4 space-y-3">
+              <h2 className="text-sm font-semibold text-[var(--dash-text)]">
+                Personal en servicio activo ({activeEmployees.length})
+              </h2>
+              {activeEmployees.length === 0 ? (
+                <div className="py-10 text-center space-y-1.5 rounded-xl border border-dashed border-[var(--dash-border)]">
+                  <Clock size={20} className="mx-auto text-[var(--dash-text-muted)]" />
+                  <p className="text-xs font-medium text-[var(--dash-text)]">
+                    No hay colaboradores con fichaje abierto
+                  </p>
+                  <p className="text-[11px] text-[var(--dash-text-muted)]">
+                    Usa el fichaje rápido de abajo para registrar entradas.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {activeEmployees.map((emp) => {
+                    const elapsed = getElapsedTimeLabel(emp.attendance?.lastCheckIn);
+                    const shiftInfo = emp.shift ? SHIFT_LABELS[emp.shift] : null;
+                    return (
+                      <div
+                        key={emp._id}
+                        className="rounded-xl border border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] p-3.5 space-y-2.5"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[var(--dash-text)] truncate">
+                              {emp.name}
+                            </p>
+                            <p className="text-[11px] text-[var(--dash-text-secondary)]">
+                              {ROLE_META[emp.role]?.label || emp.role} ·{" "}
+                              {shiftInfo?.label || "Turno libre"}
+                            </p>
+                          </div>
+                          <span className="text-xs font-bold text-[var(--dash-success-text)] dash-tabular shrink-0">
+                            {elapsed || "Activo"}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyId === emp._id}
+                          onClick={() => handleCheckOut(emp)}
+                          className="w-full h-8 rounded-lg text-xs font-semibold border border-[var(--dash-danger-border)] bg-[var(--dash-surface)] text-[var(--dash-danger-text)] inline-flex items-center justify-center gap-1.5"
+                        >
+                          <LogOut size={12} />
+                          {busyId === emp._id ? "..." : "Fichar salida"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
 
-            <div className="flex items-center gap-2 flex-wrap">
-              {SHIFT_TYPES.map((s) => (
-                <span
-                  key={s.id}
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded-lg border flex items-center gap-1 ${s.badge}`}
-                >
-                  {s.icon} {s.label}
-                </span>
-              ))}
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-[#0D1117] text-[#8B949E] border border-[#30363D] flex items-center gap-1">
-                <Coffee className="w-3 h-3 text-[#566270]" /> Franco
-              </span>
-            </div>
+            <section className="dash-panel p-4 space-y-3">
+              <h2 className="text-sm font-semibold text-[var(--dash-text)]">
+                Fuera de servicio: fichaje rápido ({offDutyEmployees.length})
+              </h2>
+              {offDutyEmployees.length === 0 ? (
+                <p className="text-xs text-[var(--dash-text-muted)] py-4">
+                  Todo el personal activo ya tiene fichaje abierto.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {offDutyEmployees.map((emp) => (
+                    <div
+                      key={emp._id}
+                      className="rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-3 flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[var(--dash-text)] truncate">
+                          {emp.name}
+                        </p>
+                        <p className="text-[11px] text-[var(--dash-text-muted)] truncate">
+                          {ROLE_META[emp.role]?.label || emp.role} ·{" "}
+                          {emp.station || ROLE_META[emp.role]?.stationFallback || "General"}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyId === emp._id}
+                        onClick={() => handleCheckIn(emp)}
+                        className="h-8 px-3 rounded-lg text-[11px] font-semibold border border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)] inline-flex items-center gap-1 shrink-0"
+                      >
+                        <LogIn size={12} />
+                        {busyId === emp._id ? "..." : "Entrada"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           </div>
 
-          {/* Matrix Table */}
-          <div className="border border-[#30363D] rounded-2xl overflow-hidden bg-[#161B22] shadow-sm overflow-x-auto">
-            <table className="w-full text-xs text-left border-collapse min-w-[700px]">
-              <thead>
-                <tr className="border-b border-[#30363D] bg-[#0D1117] text-[#8B949E] uppercase text-[10px] tracking-wider">
-                  <th className="py-3 px-4 font-bold">Colaborador / Rol</th>
-                  {DAYS_OF_WEEK.map((d) => (
-                    <th key={d.key} className="py-3 px-2 text-center font-bold">
-                      {d.short}
-                    </th>
-                  ))}
-                  <th className="py-3 px-3 text-right font-bold">Horas Sem.</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#30363D]/60">
-                {employees.map((emp) => {
-                  const schedule = emp.schedule || {};
-                  let totalHours = 0;
-
+          {/* Derecha: Salud de cobertura */}
+          <aside className="lg:col-span-4 space-y-4">
+            <section className="dash-panel p-4 space-y-3">
+              <h2 className="text-sm font-semibold text-[var(--dash-text)]">
+                Salud de cobertura
+              </h2>
+              <div className="space-y-2.5">
+                {coverageByStation.map((st) => {
+                  const pct =
+                    st.total > 0 ? Math.round((st.present / st.total) * 100) : 0;
                   return (
-                    <tr
-                      key={emp._id}
-                      className="hover:bg-[#1C2333]/50 transition-colors"
-                    >
-                      {/* Name & Role */}
-                      <td className="py-3 px-4">
-                        <span className="font-bold text-[#E6EDF3] block">
-                          {emp.name}
+                    <div key={st.id} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-medium text-[var(--dash-text)]">
+                          {st.label}
                         </span>
-                        <span className="text-[10px] text-[#8B949E] uppercase tracking-wider capitalize">
-                          {emp.role} · {emp.station || "Barra"}
+                        <span className="text-[var(--dash-text-muted)] dash-tabular">
+                          {st.present} / {st.total}
                         </span>
-                      </td>
-
-                      {/* Days Monday to Sunday */}
-                      {DAYS_OF_WEEK.map(({ key }) => {
-                        const day = schedule[key];
-                        const isAvail = day?.isAvailable;
-                        if (isAvail) totalHours += 8;
-
-                        let shiftIcon = <Coffee className="w-3.5 h-3.5 text-[#566270] mx-auto" />;
-                        let badgeClass = "bg-[#0D1117] text-[#8B949E] border-[#30363D]";
-
-                        if (isAvail) {
-                          const startH = Number((day.startTime || "18").split(":")[0]);
-                          if (startH < 12) {
-                            shiftIcon = <Sun className="w-3.5 h-3.5 text-[#3FB950] mx-auto" />;
-                            badgeClass = "bg-[#3FB950]/15 text-[#3FB950] border-[#3FB950]/30 font-bold";
-                          } else if (startH < 18) {
-                            shiftIcon = <Sunset className="w-3.5 h-3.5 text-[#D29922] mx-auto" />;
-                            badgeClass = "bg-[#D29922]/15 text-[#D29922] border-[#D29922]/30 font-bold";
-                          } else {
-                            shiftIcon = <Moon className="w-3.5 h-3.5 text-[#388BFD] mx-auto" />;
-                            badgeClass = "bg-[#388BFD]/15 text-[#388BFD] border-[#388BFD]/30 font-bold";
-                          }
-                        }
-
-                        // Cycle on click: off -> morning -> afternoon -> night -> off
-                        const nextShift = !isAvail
-                          ? "night"
-                          : day.startTime?.startsWith("20")
-                          ? "afternoon"
-                          : day.startTime?.startsWith("16")
-                          ? "morning"
-                          : "off";
-
-                        return (
-                          <td key={key} className="py-2.5 px-1.5 text-center">
-                            <button
-                              type="button"
-                              onClick={() => handleAssignDayShift(emp, key, nextShift as any)}
-                              disabled={savingShift}
-                              className={`w-full py-1.5 px-1 rounded-lg text-xs border transition-all hover:scale-105 active:scale-95 flex items-center justify-center ${badgeClass}`}
-                              title="Clic para cambiar turno"
-                            >
-                              {shiftIcon}
-                            </button>
-                          </td>
-                        );
-                      })}
-
-                      {/* Total Weekly Hours */}
-                      <td className="py-3 px-3 text-right font-mono font-bold text-[#F0B429]">
-                        {totalHours}h
-                      </td>
-                    </tr>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-[var(--dash-surface-subtle)] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${pct >= 80
+                              ? "bg-[var(--dash-success)]"
+                              : pct > 0
+                                ? "bg-[var(--dash-gold)]"
+                                : "bg-[var(--dash-border)]"
+                            }`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+              </div>
+            </section>
+          </aside>
         </div>
+      ) : (
+        <ShiftPlannerSection
+          employees={employees}
+          schedules={schedules}
+          onRefresh={loadData}
+        />
       )}
     </div>
   );

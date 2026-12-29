@@ -111,6 +111,7 @@ export interface ShiftSchedule {
   isActive: boolean;
   priority: number; // para ordenar turnos
   description?: string;
+  applicableDays?: string[];
   
   createdAt: string;
   updatedAt: string;

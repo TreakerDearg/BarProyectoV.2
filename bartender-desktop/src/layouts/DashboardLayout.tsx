@@ -37,7 +37,9 @@ export default function DashboardLayout({ children }: Props) {
     location.pathname === "/inventory" ||
     location.pathname.startsWith("/inventory/") ||
     location.pathname === "/recipes" ||
-    location.pathname.startsWith("/recipes/");
+    location.pathname.startsWith("/recipes/") ||
+    location.pathname === "/employees" ||
+    location.pathname.startsWith("/employees/");
   const appliedTheme = isThemedRoute ? theme : "dark";
 
   useEffect(() => {
@@ -59,9 +61,8 @@ export default function DashboardLayout({ children }: Props) {
     >
       {/* Sidebar fijo en escritorio con altura y recorte estrictos */}
       <div
-        className={`hidden lg:flex lg:flex-col h-full shrink-0 overflow-hidden transition-[width] duration-200 ${
-          collapsed ? "w-[72px] min-w-[72px]" : "w-[248px] min-w-[248px]"
-        }`}
+        className={`hidden lg:flex lg:flex-col h-full shrink-0 overflow-hidden transition-[width] duration-200 ${collapsed ? "w-[72px] min-w-[72px]" : "w-[248px] min-w-[248px]"
+          }`}
       >
         <Sidebar />
       </div>
@@ -104,9 +105,8 @@ export default function DashboardLayout({ children }: Props) {
         </header>
 
         <main
-          className={`flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden dash-scrollbar ${
-            isThemedRoute ? "bg-[var(--dash-bg)]" : "bg-[#0D1117]"
-          }`}
+          className={`flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden dash-scrollbar ${isThemedRoute ? "bg-[var(--dash-bg)]" : "bg-[#0D1117]"
+            }`}
         >
           <div className="w-full h-full p-4 sm:p-5 lg:p-6 flex flex-col">
             {children}

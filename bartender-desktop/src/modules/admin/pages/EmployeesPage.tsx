@@ -1,39 +1,31 @@
-"use client";
-
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Users,
-  UserPlus,
+  AlertCircle,
+  Clock,
   RefreshCw,
   Search,
-  Filter,
-  Wine,
-  UtensilsCrossed,
-  ChefHat,
-  CreditCard,
-  Crown,
-  Clock,
-  Sparkles,
-  Award,
-  AlertCircle,
-  CheckCircle2,
-  TrendingUp,
+  ShieldCheck,
+  UserPlus,
+  Users,
+  X,
 } from "lucide-react";
 import { useAuthStore } from "../../../store/authStore";
 import EmployeeCard from "../components/EmployeeCard";
 import EmployeeDetailDrawer from "../components/EmployeeDetailDrawer";
 import EmployeeForm from "../components/EmployeeForm";
 import PromoteModal from "../components/PromoteModal";
+import StaffSubNav from "../components/staff/StaffSubNav";
 import {
-  getEmployees,
-  getClients,
-  createEmployee,
-  updateUser,
-  deactivateUser,
   activateUser,
+  createEmployee,
+  deactivateUser,
+  getClients,
+  getEmployees,
+  updateUser,
 } from "../services/userService";
 import { recordCheckIn, recordCheckOut } from "../services/attendanceService";
 import type { User as UserType } from "../types/user";
+import { computeStaffStats, formatHours } from "../utils/staffHelpers";
 
 export default function EmployeesPage() {
   const currentUser = useAuthStore((s) => s.user);
@@ -43,121 +35,90 @@ export default function EmployeesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Filters
   const [search, setSearch] = useState("");
-  const [selectedRoleFilter, setSelectedRoleFilter] = useState<string>("all");
+  const [roleFilter, setRoleFilter] = useState<string>("all");
   const [onlyOnShift, setOnlyOnShift] = useState(false);
 
-  // Drawer & Modals
-  const [selectedUserForDrawer, setSelectedUserForDrawer] = useState<UserType | null>(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-
-  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<UserType | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
   const [createLoading, setCreateLoading] = useState(false);
 
   const [promoteCandidate, setPromoteCandidate] = useState<UserType | null>(null);
   const [clientsList, setClientsList] = useState<UserType[]>([]);
-  const [showClientSelector, setShowClientSelector] = useState(false);
+  const [showClientModal, setShowClientModal] = useState(false);
   const [clientsLoading, setClientsLoading] = useState(false);
 
-  // Load employees
   const loadEmployees = useCallback(async () => {
+    setLoading(true);
     try {
-      setLoading(true);
+      const list = await getEmployees();
+      setEmployees(Array.isArray(list) ? list : []);
       setError(null);
-      const data = await getEmployees();
-      setEmployees(Array.isArray(data) ? data : []);
-    } catch (err: any) {
-      console.error("Error loading employees:", err);
-      setError("No se pudieron cargar los colaboradores. Verifica la conexión.");
+    } catch {
+      setError("No se pudieron cargar los colaboradores.");
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadEmployees();
+    void loadEmployees();
   }, [loadEmployees]);
 
-  // Load clients for promotion
-  const loadClientsForPromotion = async () => {
+  const stats = useMemo(() => computeStaffStats(employees), [employees]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return employees.filter((emp) => {
+      if (roleFilter !== "all" && emp.role !== roleFilter) return false;
+      if (onlyOnShift && emp.attendance?.currentStatus !== "checked-in") return false;
+      if (!q) return true;
+      return (
+        emp.name.toLowerCase().includes(q) ||
+        emp.email.toLowerCase().includes(q) ||
+        (emp.phone || "").toLowerCase().includes(q) ||
+        (emp.station || "").toLowerCase().includes(q)
+      );
+    });
+  }, [employees, search, roleFilter, onlyOnShift]);
+
+  const handleSaveDrawer = async (userId: string, updates: Partial<UserType>) => {
+    await updateUser(userId, updates);
+    await loadEmployees();
+  };
+
+  const handleCreate = async (payload: {
+    name: string;
+    email: string;
+    password: string;
+    role: "admin" | "bartender" | "waiter" | "cashier" | "kitchen";
+  }) => {
+    setCreateLoading(true);
     try {
-      setClientsLoading(true);
-      const clients = await getClients();
-      setClientsList(clients);
-      setShowClientSelector(true);
+      await createEmployee(payload);
+      setCreateOpen(false);
+      await loadEmployees();
     } catch (err) {
-      console.warn("Could not load clients:", err);
+      setError(
+        err instanceof Error ? err.message : "No se pudo crear el colaborador."
+      );
     } finally {
-      setClientsLoading(false);
+      setCreateLoading(false);
     }
   };
 
-  // KPIs Calculations
-  const stats = useMemo(() => {
-    const total = employees.length;
-    const active = employees.filter((e) => e.isActive).length;
-    const onShift = employees.filter(
-      (e) => e.attendance?.currentStatus === "checked-in" && e.isActive
-    ).length;
-
-    const bartenders = employees.filter((e) => e.role === "bartender").length;
-    const waiters = employees.filter((e) => e.role === "waiter").length;
-    const kitchen = employees.filter((e) => e.role === "kitchen").length;
-    const cashiers = employees.filter((e) => e.role === "cashier").length;
-    const admins = employees.filter((e) => e.role === "admin").length;
-
-    const totalHoursThisMonth = employees.reduce(
-      (sum, e) => sum + (e.attendance?.thisMonth?.totalHours || 0),
-      0
-    );
-
-    return {
-      total,
-      active,
-      onShift,
-      bartenders,
-      waiters,
-      kitchen,
-      cashiers,
-      admins,
-      totalHoursThisMonth,
-    };
-  }, [employees]);
-
-  // Filtered employees list
-  const filteredEmployees = useMemo(() => {
-    return employees.filter((e) => {
-      // Role filter
-      if (selectedRoleFilter !== "all" && e.role !== selectedRoleFilter) {
-        return false;
+  const handleToggleStatus = async (user: UserType) => {
+    try {
+      if (user.isActive !== false) {
+        await deactivateUser(user._id);
+      } else {
+        await activateUser(user._id);
       }
-
-      // On-shift filter
-      if (onlyOnShift && e.attendance?.currentStatus !== "checked-in") {
-        return false;
-      }
-
-      // Search query
-      if (search.trim()) {
-        const q = search.toLowerCase();
-        const nameMatch = e.name?.toLowerCase().includes(q);
-        const emailMatch = e.email?.toLowerCase().includes(q);
-        const roleMatch = e.role?.toLowerCase().includes(q);
-        const phoneMatch = e.phone?.includes(q);
-        if (!nameMatch && !emailMatch && !roleMatch && !phoneMatch) {
-          return false;
-        }
-      }
-
-      return true;
-    });
-  }, [employees, selectedRoleFilter, onlyOnShift, search]);
-
-  // Handlers
-  const handleInspectUser = (user: UserType) => {
-    setSelectedUserForDrawer(user);
-    setIsDrawerOpen(true);
+      await loadEmployees();
+    } catch {
+      setError("No se pudo actualizar el estado de la cuenta.");
+    }
   };
 
   const handleQuickCheckIn = async (user: UserType) => {
@@ -165,502 +126,345 @@ export default function EmployeesPage() {
       await recordCheckIn({
         targetUserId: user._id,
         shift: user.shift || "night",
-        station: user.station || "Barra Principal",
+        station: user.station,
       });
       await loadEmployees();
-    } catch (err: any) {
-      console.error("Failed to quick check-in:", err);
-      alert(err?.response?.data?.message || err?.message || "Error al registrar entrada.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo registrar entrada."
+      );
     }
   };
 
   const handleQuickCheckOut = async (user: UserType) => {
     try {
-      await recordCheckOut({
-        targetUserId: user._id,
-        notes: "Salida registrada desde Tarjeta de Colaborador",
-      });
+      await recordCheckOut({ targetUserId: user._id });
       await loadEmployees();
-    } catch (err: any) {
-      console.error("Failed to quick check-out:", err);
-      alert(err?.response?.data?.message || err?.message || "Error al registrar salida.");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo registrar salida."
+      );
     }
   };
 
-  const handleToggleStatus = async (user: UserType) => {
+  const openPromoteClients = async () => {
+    setClientsLoading(true);
     try {
-      if (user.isActive) {
-        await deactivateUser(user._id);
-      } else {
-        await activateUser(user._id);
-      }
-      await loadEmployees();
-    } catch (err: any) {
-      console.error("Failed to toggle status:", err);
-      alert("No se pudo cambiar el estado del colaborador.");
-    }
-  };
-
-  const handleSaveDrawer = async (userId: string, updates: Partial<UserType>) => {
-    await updateUser(userId, updates);
-    await loadEmployees();
-  };
-
-  const handleCreateEmployee = async (formData: any) => {
-    try {
-      setCreateLoading(true);
-      await createEmployee(formData);
-      setIsCreateModalOpen(false);
-      await loadEmployees();
-    } catch (err: any) {
-      console.error("Failed to create employee:", err);
-      alert(err?.message || "Error al crear el colaborador.");
+      const list = await getClients();
+      setClientsList(Array.isArray(list) ? list : []);
+      setShowClientModal(true);
     } finally {
-      setCreateLoading(false);
+      setClientsLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-background text-text-primary p-6 space-y-6">
-      {/* Header Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-border/60 pb-5">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-gold" />
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-              Gestión de Personal & Talento
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-text-primary">
-            Directorio & Plantilla de Colaboradores
+    <div className="p-4 lg:p-6 max-w-[1600px] mx-auto space-y-4">
+      <StaffSubNav />
+
+      {/* Header */}
+      <div className="dash-panel p-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--dash-text)]">
+            Directorio de personal
           </h1>
-          <p className="text-xs text-text-muted">
-            Administración 360° del equipo de barra, salón, cocina, caja y administración
+          <p className="text-xs text-[var(--dash-text-muted)] dash-tabular mt-0.5">
+            {stats.active} activos de {stats.total} colaboradores registrados
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={loadEmployees}
-            title="Refrescar lista"
-            className="p-2.5 rounded-xl border border-border/60 hover:border-gold/40 hover:bg-surface-card text-text-muted hover:text-gold transition-colors"
+            onClick={() => void loadEmployees()}
+            disabled={loading}
+            aria-label="Actualizar personal"
+            className="inline-flex items-center justify-center h-9 w-9 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)]"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-gold" : ""}`} />
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
           </button>
 
           {isAdmin && (
             <>
               <button
                 type="button"
-                onClick={loadClientsForPromotion}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold bg-surface-card hover:bg-surface-hover text-text-primary border border-border/60 transition-colors"
+                onClick={openPromoteClients}
+                disabled={clientsLoading}
+                className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-medium border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]"
               >
-                <Sparkles className="w-3.5 h-3.5 text-gold" />
-                Ascender Cliente
+                <ShieldCheck size={14} />
+                Promover cliente
               </button>
 
               <button
                 type="button"
-                onClick={() => setIsCreateModalOpen(true)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold bg-gold hover:bg-gold-hover text-surface-dark transition-all shadow-sm hover:shadow"
+                onClick={() => setCreateOpen(true)}
+                className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-semibold bg-[var(--dash-gold)] text-[#09090b] hover:opacity-90"
               >
-                <UserPlus className="w-4 h-4" />
-                Nuevo Colaborador
+                <UserPlus size={14} />
+                Nuevo colaborador
               </button>
             </>
           )}
         </div>
       </div>
 
-      {/* KPI Ribbons: 4 columns */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* KPI 1: Total Plantilla */}
-        <div className="bg-surface-card border border-border/60 rounded-xl p-4 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-              Total Colaboradores
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-surface-dark border border-border/60 flex items-center justify-center text-gold">
-              <Users className="w-4 h-4" />
+      {/* KPIs reales */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        {[
+          {
+            label: "Total colaboradores",
+            value: String(stats.total),
+            detail: `${stats.active} cuentas activas`,
+            icon: Users,
+            tone: "text-[var(--dash-text)]",
+          },
+          {
+            label: "En turno ahora",
+            value: String(stats.onShift),
+            detail: stats.onBreak > 0 ? `${stats.onBreak} en descanso` : "Fichaje en tiempo real",
+            icon: Clock,
+            tone:
+              stats.onShift > 0
+                ? "text-[var(--dash-success-text)]"
+                : "text-[var(--dash-text-muted)]",
+          },
+          {
+            label: "Horas registradas del mes",
+            value: formatHours(stats.monthHours),
+            detail: stats.monthHours > 0 ? "Suma real de fichajes" : "Sin fichajes este mes",
+            icon: Clock,
+            tone: "text-[var(--dash-gold-text)]",
+          },
+          {
+            label: "Roles operativos",
+            value: String(stats.rolesCount),
+            detail: `${stats.byRole.bartender || 0} barra · ${stats.byRole.waiter || 0} salón · ${stats.byRole.kitchen || 0} cocina`,
+            icon: ShieldCheck,
+            tone: "text-[var(--dash-accent-text)]",
+          },
+        ].map((kpi) => {
+          const Icon = kpi.icon;
+          return (
+            <div
+              key={kpi.label}
+              className="dash-panel p-4 flex items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-[var(--dash-text-muted)]">
+                  {kpi.label}
+                </p>
+                <p className={`mt-1 text-2xl font-bold dash-tabular ${kpi.tone}`}>
+                  {kpi.value}
+                </p>
+                <p className="text-[11px] text-[var(--dash-text-muted)] mt-0.5 truncate">
+                  {kpi.detail}
+                </p>
+              </div>
+              <span className="h-10 w-10 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] flex items-center justify-center shrink-0">
+                <Icon size={18} />
+              </span>
             </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-text-primary font-mono">
-              {stats.total}
-            </span>
-            <span className="text-xs text-emerald font-semibold">
-              ({stats.active} activos)
-            </span>
-          </div>
-          <div className="mt-3 flex items-center gap-2 text-[11px] text-text-muted flex-wrap">
-            <span className="flex items-center gap-1">
-              <Wine className="w-3 h-3 text-[#388BFD]" />
-              {stats.bartenders} Barra
-            </span>
-            <span>·</span>
-            <span className="flex items-center gap-1">
-              <UtensilsCrossed className="w-3 h-3 text-[#3FB950]" />
-              {stats.waiters} Salón
-            </span>
-            <span>·</span>
-            <span className="flex items-center gap-1">
-              <ChefHat className="w-3 h-3 text-[#D29922]" />
-              {stats.kitchen} Cocina
-            </span>
-          </div>
-        </div>
-
-        {/* KPI 2: En Turno Ahora */}
-        <div className="bg-surface-card border border-border/60 rounded-xl p-4 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-              En Turno Ahora
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-emerald/15 border border-emerald/30 flex items-center justify-center text-emerald">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-emerald font-mono">
-              {stats.onShift}
-            </span>
-            <span className="text-xs text-text-muted">
-              colaboradores en servicio
-            </span>
-          </div>
-          <div className="mt-3 flex items-center gap-1.5 text-xs text-emerald font-semibold">
-            <span className="w-2 h-2 rounded-full bg-emerald animate-pulse" />
-            Dotación en tiempo real activa
-          </div>
-        </div>
-
-        {/* KPI 3: Horas Acumuladas */}
-        <div className="bg-surface-card border border-border/60 rounded-xl p-4 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-              Horas del Mes
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-gold/15 border border-gold/30 flex items-center justify-center text-gold">
-              <TrendingUp className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-gold font-mono">
-              {stats.totalHoursThisMonth > 0 ? `${stats.totalHoursThisMonth}h` : "Al día"}
-            </span>
-            <span className="text-xs text-text-muted">
-              horas registradas
-            </span>
-          </div>
-          <div className="mt-3 flex items-center gap-1.5 text-xs text-text-muted">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald" />
-            Cálculo continuo en Bóveda
-          </div>
-        </div>
-
-        {/* KPI 4: Roles & Jerarquía */}
-        <div className="bg-surface-card border border-border/60 rounded-xl p-4 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-              Estructura Operativa
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-purple-500/15 border border-purple-500/30 flex items-center justify-center text-purple-400">
-              <Crown className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-bold text-text-primary font-mono">
-              5
-            </span>
-            <span className="text-xs text-text-muted">
-              roles operativos activos
-            </span>
-          </div>
-          <div className="mt-3 flex items-center gap-2 text-[11px] text-text-muted">
-            <span className="flex items-center gap-1">
-              <Crown className="w-3 h-3 text-[#F0B429]" />
-              {stats.admins} Admins
-            </span>
-            <span>·</span>
-            <span className="flex items-center gap-1">
-              <CreditCard className="w-3 h-3 text-[#BC8CFF]" />
-              {stats.cashiers} Caja
-            </span>
-          </div>
-        </div>
+          );
+        })}
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-surface-dark/60 p-3 rounded-2xl border border-border/60">
-        {/* Search */}
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-text-muted absolute left-3 top-3" />
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-xs font-medium text-[var(--dash-danger-text)]"
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle size={14} />
+            {error}
+          </span>
+          <button type="button" onClick={() => setError(null)} aria-label="Cerrar error">
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {/* Buscador y filtros */}
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="relative w-full lg:w-72">
+          <Search
+            size={14}
+            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dash-text-muted)]"
+          />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por nombre, email, teléfono o rol..."
-            className="w-full text-xs bg-surface-card text-text-primary border border-border/60 rounded-xl pl-9 pr-4 py-2.5 focus:outline-none focus:border-gold/50"
+            placeholder="Buscar por nombre, email o estación..."
+            className="w-full h-9 pl-8 pr-7 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface)] text-xs text-[var(--dash-text)] placeholder:text-[var(--dash-text-muted)] focus:outline-none focus:border-[var(--dash-gold-border)]"
           />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="Limpiar búsqueda"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--dash-text-muted)]"
+            >
+              <X size={13} />
+            </button>
+          )}
         </div>
 
-        {/* Role Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedRoleFilter("all");
-              setOnlyOnShift(false);
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border shrink-0 ${selectedRoleFilter === "all" && !onlyOnShift
-                ? "bg-gold/15 text-gold border-gold/40 shadow-sm"
-                : "bg-surface-card text-text-muted border-border/60 hover:text-text-primary"
-              }`}
-          >
-            Todos ({stats.total})
-          </button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { id: "all", label: `Todos (${stats.total})` },
+            { id: "bartender", label: `Barra (${stats.byRole.bartender || 0})` },
+            { id: "waiter", label: `Salón (${stats.byRole.waiter || 0})` },
+            { id: "kitchen", label: `Cocina (${stats.byRole.kitchen || 0})` },
+            { id: "cashier", label: `Caja (${stats.byRole.cashier || 0})` },
+          ].map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setRoleFilter(f.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${roleFilter === f.id
+                  ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
+                  : "border-[var(--dash-border)] bg-[var(--dash-surface)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
+                }`}
+            >
+              {f.label}
+            </button>
+          ))}
 
           <button
             type="button"
-            onClick={() => {
-              setOnlyOnShift(!onlyOnShift);
-              setSelectedRoleFilter("all");
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border shrink-0 flex items-center gap-1.5 ${onlyOnShift
-                ? "bg-emerald/15 text-emerald border-emerald/40 shadow-sm"
-                : "bg-surface-card text-text-muted border-border/60 hover:text-text-primary"
+            onClick={() => setOnlyOnShift((v) => !v)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${onlyOnShift
+                ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
+                : "border-[var(--dash-border)] bg-[var(--dash-surface)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
               }`}
           >
-            <span className="w-2 h-2 rounded-full bg-emerald animate-pulse" />
-            En Turno ({stats.onShift})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedRoleFilter("bartender");
-              setOnlyOnShift(false);
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border shrink-0 flex items-center gap-1 ${selectedRoleFilter === "bartender"
-                ? "bg-cyan/15 text-cyan border-cyan/40 shadow-sm"
-                : "bg-surface-card text-text-muted border-border/60 hover:text-text-primary"
-              }`}
-          >
-            <Wine className="w-3 h-3" />
-            Barra ({stats.bartenders})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedRoleFilter("waiter");
-              setOnlyOnShift(false);
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border shrink-0 flex items-center gap-1 ${selectedRoleFilter === "waiter"
-                ? "bg-emerald/15 text-emerald border-emerald/40 shadow-sm"
-                : "bg-surface-card text-text-muted border-border/60 hover:text-text-primary"
-              }`}
-          >
-            <UtensilsCrossed className="w-3 h-3" />
-            Salón ({stats.waiters})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedRoleFilter("kitchen");
-              setOnlyOnShift(false);
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border shrink-0 flex items-center gap-1 ${selectedRoleFilter === "kitchen"
-                ? "bg-amber/15 text-amber border-amber/40 shadow-sm"
-                : "bg-surface-card text-text-muted border-border/60 hover:text-text-primary"
-              }`}
-          >
-            <ChefHat className="w-3 h-3" />
-            Cocina ({stats.kitchen})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedRoleFilter("cashier");
-              setOnlyOnShift(false);
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all border shrink-0 flex items-center gap-1 ${selectedRoleFilter === "cashier"
-                ? "bg-purple-500/15 text-purple-400 border-purple-500/40 shadow-sm"
-                : "bg-surface-card text-text-muted border-border/60 hover:text-text-primary"
-              }`}
-          >
-            <CreditCard className="w-3 h-3" />
-            Caja ({stats.cashiers})
+            En turno ({stats.onShift})
           </button>
         </div>
       </div>
 
-      {/* Grid of Employees */}
-      {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-5 animate-pulse">
-          {[...Array(6)].map((_, i) => (
-            <div
-              key={i}
-              className="h-64 bg-surface-card/60 rounded-2xl border border-border/40 p-5 flex flex-col justify-between"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 bg-surface-dark rounded-2xl" />
-                <div className="space-y-2 flex-1">
-                  <div className="h-4 bg-surface-dark rounded w-3/4" />
-                  <div className="h-3 bg-surface-dark rounded w-1/2" />
-                </div>
-              </div>
-              <div className="h-10 bg-surface-dark rounded-xl" />
-            </div>
-          ))}
-        </div>
-      ) : filteredEmployees.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-3 gap-5">
-          {filteredEmployees.map((emp) => (
-            <EmployeeCard
-              key={emp._id}
-              user={emp}
-              onInspect={handleInspectUser}
-              onToggleStatus={handleToggleStatus}
-              onQuickCheckIn={handleQuickCheckIn}
-              onQuickCheckOut={handleQuickCheckOut}
-            />
+      {/* Grilla de colaboradores */}
+      {loading && employees.length === 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div key={i} className="dash-panel h-60 animate-pulse" />
           ))}
         </div>
       ) : (
-        /* Empty State */
-        <div className="bg-surface-card border border-border/60 rounded-2xl p-12 text-center flex flex-col items-center justify-center space-y-4">
-          <div className="w-16 h-16 rounded-2xl bg-surface-dark border border-border/60 flex items-center justify-center text-text-muted">
-            <Users className="w-8 h-8 text-gold/60" />
-          </div>
-          <div className="space-y-1 max-w-md">
-            <h3 className="text-base font-semibold text-text-primary">
-              No se encontraron colaboradores
-            </h3>
-            <p className="text-xs text-text-muted">
-              {search || selectedRoleFilter !== "all" || onlyOnShift
-                ? "No hay personal que coincida con los criterios de búsqueda o filtros seleccionados."
-                : "Aún no se han registrado colaboradores en el sistema. Puedes dar de alta uno nuevo o ascender a un cliente."}
-            </p>
-          </div>
-          <div className="flex items-center gap-3 pt-2">
-            <button
-              onClick={() => {
-                setSearch("");
-                setSelectedRoleFilter("all");
-                setOnlyOnShift(false);
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filtered.map((emp) => (
+            <EmployeeCard
+              key={emp._id}
+              user={emp}
+              onInspect={(u) => {
+                setSelectedUser(u);
+                setDrawerOpen(true);
               }}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-surface-dark hover:bg-surface-hover text-text-primary border border-border/60 transition-colors"
-            >
-              Restablecer Filtros
-            </button>
+              onToggleStatus={handleToggleStatus}
+              onQuickCheckIn={isAdmin ? handleQuickCheckIn : undefined}
+              onQuickCheckOut={isAdmin ? handleQuickCheckOut : undefined}
+            />
+          ))}
+
+          {isAdmin && (
             <button
-              onClick={() => setIsCreateModalOpen(true)}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-gold hover:bg-gold-hover text-surface-dark transition-colors"
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="min-h-[220px] rounded-2xl border border-dashed border-[var(--dash-border)] bg-[var(--dash-surface)]/50 hover:border-[var(--dash-gold-border)] hover:bg-[var(--dash-gold-tint)]/30 flex flex-col items-center justify-center gap-2 p-6 text-center transition-colors"
             >
-              + Nuevo Colaborador
+              <span className="h-11 w-11 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-gold-text)] flex items-center justify-center">
+                <UserPlus size={20} />
+              </span>
+              <span className="text-sm font-semibold text-[var(--dash-text)]">
+                Incorporar colaborador
+              </span>
+              <span className="text-xs text-[var(--dash-text-muted)]">
+                Asigna rol, estación y disponibilidad semanal
+              </span>
             </button>
-          </div>
+          )}
         </div>
       )}
 
-      {/* Slide-over Drawer for 360° Management */}
       <EmployeeDetailDrawer
-        key={selectedUserForDrawer?._id || "drawer"}
-        user={selectedUserForDrawer}
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
+        user={selectedUser}
+        isOpen={drawerOpen}
+        onClose={() => {
+          setDrawerOpen(false);
+          setSelectedUser(null);
+        }}
         onSave={handleSaveDrawer}
       />
 
-      {/* Create Employee Modal */}
-      {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4">
-          <div
-            onClick={() => setIsCreateModalOpen(false)}
-            className="fixed inset-0 bg-background/80 backdrop-blur-sm transition-opacity"
-          />
-          <div className="relative z-10 w-full max-w-md">
-            <EmployeeForm
-              onClose={() => setIsCreateModalOpen(false)}
-              onSubmit={handleCreateEmployee}
-              loading={createLoading}
-            />
-          </div>
-        </div>
+      {createOpen && (
+        <EmployeeForm
+          loading={createLoading}
+          onSave={handleCreate}
+          onClose={() => setCreateOpen(false)}
+        />
       )}
 
-      {/* Client Selector for Promotion */}
-      {showClientSelector && (
-        <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4">
-          <div
-            onClick={() => setShowClientSelector(false)}
-            className="fixed inset-0 bg-background/80 backdrop-blur-sm transition-opacity"
-          />
-          <div className="relative z-10 bg-surface-card border border-border/70 rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-border/60 pb-3">
-              <h3 className="text-base font-bold text-text-primary flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-gold" />
-                Seleccionar Cliente para Ascender
-              </h3>
+      {showClientModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-[1px]">
+          <div className="dash-panel w-full max-w-md max-h-[80vh] flex flex-col overflow-hidden">
+            <div className="p-4 border-b border-[var(--dash-border)] flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[var(--dash-text)]">
+                Promover cliente a personal
+              </h2>
               <button
-                onClick={() => setShowClientSelector(false)}
-                className="p-1 rounded-lg text-text-muted hover:text-text-primary"
+                type="button"
+                aria-label="Cerrar"
+                onClick={() => setShowClientModal(false)}
+                className="p-1.5 rounded-lg border border-[var(--dash-border)] text-[var(--dash-text-muted)]"
               >
-                ✕
+                <X size={15} />
               </button>
             </div>
-
-            <div className="max-h-60 overflow-y-auto divide-y divide-border/40 space-y-1">
-              {clientsLoading ? (
-                <p className="text-xs text-text-muted py-6 text-center">
-                  Buscando clientes registrados...
+            <div className="p-4 overflow-y-auto space-y-2">
+              {clientsList.length === 0 ? (
+                <p className="text-xs text-[var(--dash-text-muted)] text-center py-6">
+                  No hay cuentas de cliente disponibles para promover.
                 </p>
-              ) : clientsList.length > 0 ? (
+              ) : (
                 clientsList.map((client) => (
                   <div
                     key={client._id}
-                    onClick={() => {
-                      setPromoteCandidate(client);
-                      setShowClientSelector(false);
-                    }}
-                    className="p-2.5 flex items-center justify-between hover:bg-surface-hover rounded-xl cursor-pointer transition-colors text-xs"
+                    className="p-3 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] flex items-center justify-between gap-2 text-xs"
                   >
-                    <div>
-                      <span className="font-semibold text-text-primary block">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[var(--dash-text)] truncate">
                         {client.name}
-                      </span>
-                      <span className="text-[11px] text-text-muted">
+                      </p>
+                      <p className="text-[11px] text-[var(--dash-text-muted)] truncate">
                         {client.email}
-                      </span>
+                      </p>
                     </div>
-                    <span className="text-gold font-bold text-xs hover:underline">
-                      Seleccionar →
-                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowClientModal(false);
+                        setPromoteCandidate(client);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] shrink-0"
+                    >
+                      Asignar rol
+                    </button>
                   </div>
                 ))
-              ) : (
-                <p className="text-xs text-text-muted py-6 text-center">
-                  No se encontraron usuarios con rol cliente para ascender.
-                </p>
               )}
             </div>
           </div>
         </div>
       )}
 
-      {/* Promote Modal */}
       {promoteCandidate && (
         <PromoteModal
           user={promoteCandidate}
-          adminRole={currentUser?.role || "admin"}
           onClose={() => setPromoteCandidate(null)}
-          onSuccess={async () => {
+          onSuccess={() => {
             setPromoteCandidate(null);
-            await loadEmployees();
+            void loadEmployees();
           }}
         />
       )}
