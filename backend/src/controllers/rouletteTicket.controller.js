@@ -6,6 +6,7 @@
 import crypto from 'crypto';
 import { ok, badRequest } from '../utils/response.js';
 import { getIO } from '../socket/index.js';
+import { createLog } from './rouletteLog.controller.js';
 
 const SECRET = process.env.TICKET_SECRET || 'nebula-secret-key-roulette-2026';
 const TTL_MS = 30 * 60 * 1000; // 30 minutes
@@ -120,6 +121,18 @@ export async function redeemTicket(req, res) {
         });
       }
     } catch (err) { }
+
+    await createLog({
+      type: 'system',
+      message: `Ticket VIP canjeado: "${payload.drinkName || payload.drinkId}" [${payload.rarity}]`,
+      drinkId: payload.drinkId || null,
+      performedBy: req.user?.id || null,
+      location: 'desktop',
+      resultDetails: {
+        rarity: payload.rarity,
+      },
+      meta: { tableId: payload.tableId ?? null, redeemed: true },
+    });
 
     return ok(res, {
       valid: true,

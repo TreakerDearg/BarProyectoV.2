@@ -39,7 +39,9 @@ export default function DashboardLayout({ children }: Props) {
     location.pathname === "/recipes" ||
     location.pathname.startsWith("/recipes/") ||
     location.pathname === "/employees" ||
-    location.pathname.startsWith("/employees/");
+    location.pathname.startsWith("/employees/") ||
+    location.pathname === "/roulette" ||
+    location.pathname.startsWith("/roulette/");
   const appliedTheme = isThemedRoute ? theme : "dark";
 
   useEffect(() => {

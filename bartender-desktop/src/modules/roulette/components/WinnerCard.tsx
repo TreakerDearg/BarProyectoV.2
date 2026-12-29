@@ -1,18 +1,34 @@
-"use client";
-
-import { Zap, FlaskConical, Printer, Sparkles, Award } from "lucide-react";
-import type { SpinPhase, RouletteSpinResult } from "../types/roulette";
+import { useState } from "react";
+import { Award, ChevronDown, ChevronUp, Printer, RotateCw, Wine, Sparkles } from "lucide-react";
+import type { RouletteSpinResult, SpinPhase } from "../types/roulette";
+import {
+  CATEGORY_LABELS,
+  formatCurrencyAR,
+  getDrinkUnitCost,
+  getDrinkUnitPrice,
+  getLinkedProduct,
+} from "../utils/rouletteMath";
 import RarityBadge from "./RarityBadge";
 
 interface WinnerCardProps {
   result: RouletteSpinResult | null;
   phase: SpinPhase;
   onSpin: () => void;
+  hasActiveDrinks: boolean;
+}
+
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function printPOSReceipt(result: RouletteSpinResult) {
   const drink = result.result;
-  const product = typeof drink.product === "object" && drink.product ? drink.product : null;
+  const price = getDrinkUnitPrice(drink);
 
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -24,29 +40,29 @@ function printPOSReceipt(result: RouletteSpinResult) {
           ${drink.recipe.ingredients
             .map(
               (ing) =>
-                `<li style="font-size:12px;margin:3px 0;">• ${ing.name} — ${ing.quantity} ${ing.unit}</li>`
+                `<li style="font-size:12px;margin:3px 0;">${escapeHtml(ing.name)}: ${ing.quantity} ${escapeHtml(ing.unit)}</li>`
             )
             .join("")}
          </ul>`
-      : "<p style='font-size:12px;color:#888;'>Sin receta adjunta</p>";
+      : "<p style='font-size:12px;color:#666;'>Sin receta vinculada</p>";
 
   const priceHTML =
-    product?.dynamicPrice != null
-      ? `<p style="font-size:14px;margin:6px 0;"><strong>Precio POS:</strong> $${product.dynamicPrice.toLocaleString("es-AR")}</p>`
+    price !== null
+      ? `<p style="font-size:13px;margin:6px 0;"><strong>Precio POS:</strong> ${formatCurrencyAR(price)}</p>`
       : "";
 
   const receiptHTML = `
     <div id="pos-receipt" style="font-family:monospace;max-width:280px;padding:16px;background:#fff;color:#000;">
-      <h2 style="text-align:center;font-size:16px;margin:0 0 8px 0;text-transform:uppercase;letter-spacing:1px;">
-        🍸 RULETA ROYALE
+      <h2 style="text-align:center;font-size:15px;margin:0 0 8px 0;text-transform:uppercase;letter-spacing:0.5px;">
+        Ruleta de tragos
       </h2>
       <hr style="border:1px dashed #000;margin:8px 0;"/>
-      <p style="font-size:15px;font-weight:bold;margin:4px 0;text-transform:uppercase;">${drink.name}</p>
-      <p style="font-size:12px;margin:2px 0;">Rareza: ${drink.rarity}</p>
-      <p style="font-size:12px;margin:2px 0;">Categoría: ${drink.category}</p>
+      <p style="font-size:15px;font-weight:bold;margin:4px 0;text-transform:uppercase;">${escapeHtml(drink.name)}</p>
+      <p style="font-size:12px;margin:2px 0;">Rareza: ${escapeHtml(drink.rarity)}</p>
+      <p style="font-size:12px;margin:2px 0;">Categoría: ${escapeHtml(CATEGORY_LABELS[drink.category] ?? drink.category)}</p>
       ${priceHTML}
       <hr style="border:1px dashed #000;margin:8px 0;"/>
-      <p style="font-size:12px;font-weight:bold;margin:4px 0;">COMPOSICIÓN / INGREDIENTES:</p>
+      <p style="font-size:12px;font-weight:bold;margin:4px 0;">Composición</p>
       ${ingredientsHTML}
       <hr style="border:1px dashed #000;margin:8px 0;"/>
       <p style="font-size:11px;color:#555;text-align:center;">${dateStr}</p>
@@ -54,187 +70,195 @@ function printPOSReceipt(result: RouletteSpinResult) {
   `;
 
   const style = document.createElement("style");
-  style.textContent = `@media print { body * { display: none !important; } #pos-receipt { display: block !important; } }`;
+  style.textContent = `@media print { body * { display: none !important; } #pos-receipt, #pos-receipt * { display: block !important; } #pos-receipt { position: fixed; top: 0; left: 0; } }`;
 
   const div = document.createElement("div");
   div.innerHTML = receiptHTML;
 
   document.head.appendChild(style);
   document.body.appendChild(div);
-
   window.print();
-
   setTimeout(() => {
     document.head.removeChild(style);
     document.body.removeChild(div);
-  }, 100);
+  }, 150);
 }
 
-export default function WinnerCard({ result, phase, onSpin }: WinnerCardProps) {
-  const isIdle = phase === "idle";
+export default function WinnerCard({
+  result,
+  phase,
+  onSpin,
+  hasActiveDrinks,
+}: WinnerCardProps) {
+  const [showRecipe, setShowRecipe] = useState(true);
+
   const isRevealed = phase === "revealed";
-  const canSpin = isIdle || isRevealed;
   const spinning = phase !== "idle" && phase !== "revealed";
+  const canSpin = !spinning && hasActiveDrinks;
 
   const drink = result?.result ?? null;
-  const product = drink && typeof drink.product === "object" && drink.product ? drink.product : null;
+  const product = drink ? getLinkedProduct(drink) : null;
+  const unitPrice = drink ? getDrinkUnitPrice(drink) : null;
+  const unitCost = drink ? getDrinkUnitCost(drink) : null;
+  const marginPct =
+    unitPrice !== null && unitCost !== null && unitPrice > 0
+      ? Math.round(((unitPrice - unitCost) / unitPrice) * 100)
+      : null;
 
   return (
-    <div className="bg-surface-2 border border-border rounded-3xl p-6 sm:p-7 shadow-xl flex-1 flex flex-col justify-between relative overflow-hidden min-h-[360px]">
-      {/* Marca de agua decorativa */}
-      <div className="absolute -right-8 -top-8 text-7xl font-black text-white/[0.03] pointer-events-none select-none uppercase tracking-tighter">
-        ROYALE
-      </div>
-
-      <div className="relative z-10">
-        {/* Cabecera del Podio */}
-        <div className="flex items-center justify-between pb-4 border-b border-border mb-5">
-          <div className="flex items-center gap-2">
-            <Award size={18} className="text-gold" />
-            <span className="text-xs font-black text-ivory uppercase tracking-widest">
-              Podio de la Tirada
-            </span>
-          </div>
-          {isRevealed && (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald/10 border border-emerald/30 text-emerald text-xs font-bold uppercase tracking-wider">
-              <Sparkles size={12} /> Ganador
-            </span>
-          )}
+    <div className="rounded-[var(--dash-radius-panel)] bg-[var(--dash-surface)] border border-[var(--dash-border)] p-5 flex flex-col gap-4 shadow-[var(--dash-shadow-card)]">
+      <div className="flex items-center justify-between border-b border-[var(--dash-border)] pb-3">
+        <div className="flex items-center gap-2">
+          <Award size={16} className="text-[var(--dash-gold)]" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-[var(--dash-text)]">
+            Resultado del giro
+          </h2>
         </div>
-
-        {/* Contenido Dinámico */}
-        {isRevealed && drink ? (
-          <div className="space-y-5 animate-fadeIn">
-            {/* Ficha Principal del Ganador */}
-            <div className="flex items-start gap-4">
-              {product?.image ? (
-                <img
-                  src={product.image}
-                  alt={drink.name}
-                  className="w-20 h-20 rounded-2xl object-cover border border-gold/40 shadow-md shrink-0"
-                />
-              ) : (
-                <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-gold to-gold-dark text-bg flex items-center justify-center text-3xl font-black shadow-gold-glow shrink-0">
-                  🍸
-                </div>
-              )}
-
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                  <RarityBadge rarity={drink.rarity} size="sm" />
-                  <span className="text-xs text-muted font-bold uppercase tracking-wider">
-                    {drink.category}
-                  </span>
-                </div>
-                <h3 className="text-xl sm:text-2xl font-black text-ivory tracking-tight uppercase truncate">
-                  {drink.name}
-                </h3>
-                {product?.description && (
-                  <p className="text-xs text-muted line-clamp-2 mt-1">
-                    {product.description}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {/* Métricas del Trago */}
-            <div className="grid grid-cols-3 gap-3 p-4 rounded-2xl bg-surface-3/60 border border-border">
-              <div>
-                <p className="text-xs text-muted font-bold uppercase tracking-wider mb-0.5">
-                  Probabilidad
-                </p>
-                <span className="text-lg sm:text-xl font-black text-gold">
-                  {(drink.probability ?? 0).toFixed(1)}%
-                </span>
-              </div>
-              <div>
-                <p className="text-xs text-muted font-bold uppercase tracking-wider mb-0.5">
-                  Tiradas
-                </p>
-                <span className="text-lg sm:text-xl font-black text-ivory">
-                  {drink.totalSpins ?? 0}
-                </span>
-              </div>
-              <div>
-                <p className="text-xs text-muted font-bold uppercase tracking-wider mb-0.5">
-                  Precio POS
-                </p>
-                <span className="text-lg sm:text-xl font-black text-emerald">
-                  {product?.dynamicPrice != null ? `$${product.dynamicPrice.toLocaleString("es-AR")}` : "Incluido"}
-                </span>
-              </div>
-            </div>
-
-            {/* Receta & Composición */}
-            {drink.recipe?.ingredients && drink.recipe.ingredients.length > 0 && (
-              <div className="p-4 rounded-2xl bg-surface-3/40 border border-border">
-                <div className="flex items-center gap-2 mb-2">
-                  <FlaskConical size={14} className="text-gold" />
-                  <span className="text-xs font-black text-ivory uppercase tracking-wider">
-                    Ingredientes de la Receta
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {drink.recipe.ingredients.map((ing, i) => (
-                    <div key={i} className="text-xs text-ivory/80 flex items-center justify-between bg-surface-2/60 px-2.5 py-1.5 rounded-lg border border-border">
-                      <span className="truncate">{ing.name}</span>
-                      <span className="text-gold font-bold shrink-0 ml-2">{ing.quantity} {ing.unit}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Acción de Comanda POS */}
-            <div className="flex items-center justify-end">
-              <button
-                onClick={() => printPOSReceipt(result!)}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-3 hover:bg-surface-4 border border-border hover:border-gold/30 text-ivory text-xs font-bold uppercase tracking-wider transition-all"
-              >
-                <Printer size={14} className="text-gold" />
-                Imprimir Comanda POS
-              </button>
-            </div>
-          </div>
-        ) : (
-          /* Estado Vacío / Espera de Giro */
-          <div className="flex flex-col items-center justify-center py-10 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-surface-3 border border-border flex items-center justify-center text-3xl mb-3 shadow-inner">
-              🎲
-            </div>
-            <h4 className="text-sm font-black text-ivory uppercase tracking-wider">
-              {spinning ? "Girando Ruleta..." : "Esperando Lanzamiento"}
-            </h4>
-            <p className="text-xs text-muted max-w-[260px] mt-1.5 leading-relaxed">
-              {spinning
-                ? "Determinando aleatoriamente el cóctel seleccionado según los pesos del pool."
-                : "Presiona el botón inferior para iniciar el sorteo y descubrir el trago ganador."}
-            </p>
-          </div>
+        {isRevealed && result?.meta.pityTriggered && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--dash-accent-tint)] text-[var(--dash-accent-text)] border border-[var(--dash-accent-border)]">
+            <Sparkles size={11} aria-hidden="true" />
+            Garantía Pity
+          </span>
         )}
       </div>
 
-      {/* Botón de Lanzamiento Heroico */}
-      <div className="pt-6 border-t border-border mt-6 relative z-10">
-        <button
-          onClick={onSpin}
-          disabled={!canSpin}
-          className={`w-full flex items-center justify-center gap-3 px-8 py-4 rounded-2xl font-black text-sm uppercase tracking-widest transition-all cursor-pointer shadow-lg ${
-            canSpin
-              ? "bg-gold hover:bg-gold-light text-bg shadow-gold-glow hover:scale-[1.01] active:scale-[0.99]"
-              : "bg-surface-3 text-muted border border-border cursor-not-allowed opacity-60"
-          }`}
-        >
-          <Zap size={18} className={spinning ? "animate-spin text-gold" : "text-bg"} />
-          <span>
-            {spinning
-              ? "Girando Ruleta..."
-              : isRevealed
-              ? "Lanzar Nuevamente"
-              : "Iniciar Giro Royale"}
-          </span>
-        </button>
-      </div>
+      {isRevealed && drink ? (
+        <div className="space-y-4">
+          <div className="flex items-start gap-3.5">
+            {product?.image ? (
+              <img
+                src={product.image}
+                alt={drink.name}
+                width={72}
+                height={72}
+                className="w-[72px] h-[72px] rounded-[var(--dash-radius-control)] object-cover border border-[var(--dash-gold-border)] shrink-0"
+              />
+            ) : (
+              <div
+                className="w-[72px] h-[72px] rounded-[var(--dash-radius-control)] bg-[var(--dash-gold-tint)] border border-[var(--dash-gold-border)] flex items-center justify-center text-[var(--dash-gold-text)] shrink-0"
+                aria-hidden="true"
+              >
+                <Wine size={28} />
+              </div>
+            )}
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <RarityBadge rarity={drink.rarity} size="sm" />
+                <span className="text-[11px] text-[var(--dash-text-muted)]">
+                  {CATEGORY_LABELS[drink.category] ?? drink.category}
+                </span>
+              </div>
+              <h3 className="text-xl font-bold text-[var(--dash-text)] capitalize mt-1.5 leading-tight">
+                {drink.name}
+              </h3>
+              {product?.description && (
+                <p className="text-xs text-[var(--dash-text-muted)] mt-1 line-clamp-2">
+                  {product.description}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="rounded-[var(--dash-radius-control)] bg-[var(--dash-surface-elevated)] border border-[var(--dash-border)] p-2.5">
+              <span className="text-[11px] text-[var(--dash-text-muted)] block">Probabilidad</span>
+              <span className="text-sm font-bold text-[var(--dash-gold-text)] tabular-nums">
+                {(drink.probability ?? 0).toFixed(1)}%
+              </span>
+            </div>
+            <div className="rounded-[var(--dash-radius-control)] bg-[var(--dash-surface-elevated)] border border-[var(--dash-border)] p-2.5">
+              <span className="text-[11px] text-[var(--dash-text-muted)] block">Precio POS</span>
+              <span className="text-sm font-bold text-[var(--dash-text)] tabular-nums">
+                {formatCurrencyAR(unitPrice)}
+              </span>
+            </div>
+            <div className="rounded-[var(--dash-radius-control)] bg-[var(--dash-surface-elevated)] border border-[var(--dash-border)] p-2.5">
+              <span className="text-[11px] text-[var(--dash-text-muted)] block">Margen</span>
+              <span className="text-sm font-bold text-[var(--dash-success-text)] tabular-nums">
+                {marginPct !== null ? `${marginPct}%` : "Sin dato"}
+              </span>
+            </div>
+          </div>
+
+          {drink.recipe?.ingredients && drink.recipe.ingredients.length > 0 && (
+            <div className="rounded-[var(--dash-radius-control)] border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowRecipe((v) => !v)}
+                aria-expanded={showRecipe}
+                className="w-full px-3 py-2 flex items-center justify-between text-xs font-medium text-[var(--dash-text)] hover:bg-[var(--dash-surface-hover)] transition-colors"
+              >
+                <span>Receta ({drink.recipe.ingredients.length} ingredientes)</span>
+                {showRecipe ? (
+                  <ChevronUp size={14} aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={14} aria-hidden="true" />
+                )}
+              </button>
+              {showRecipe && (
+                <ul className="px-3 pb-2.5 pt-1 space-y-1 border-t border-[var(--dash-border)]">
+                  {drink.recipe.ingredients.map((ing, i) => (
+                    <li
+                      key={i}
+                      className="flex items-center justify-between text-xs text-[var(--dash-text-secondary)]"
+                    >
+                      <span className="truncate capitalize">{ing.name}</span>
+                      <span className="text-[var(--dash-gold-text)] font-medium tabular-nums ml-2 shrink-0">
+                        {ing.quantity} {ing.unit}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onSpin}
+              disabled={!canSpin}
+              className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-[var(--dash-radius-control)] bg-[var(--dash-gold)] text-[#09090B] text-sm font-semibold hover:brightness-105 active:scale-[0.99] transition-all disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dash-gold)]"
+            >
+              <RotateCw size={15} aria-hidden="true" />
+              <span>Girar de nuevo</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => printPOSReceipt(result!)}
+              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-[var(--dash-radius-control)] border border-[var(--dash-border)] bg-[var(--dash-surface-elevated)] text-[var(--dash-text)] text-xs font-medium hover:border-[var(--dash-border-strong)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dash-gold)]"
+            >
+              <Printer size={14} aria-hidden="true" />
+              <span>Imprimir</span>
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="rounded-[var(--dash-radius-control)] border border-dashed border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] py-8 px-4 text-center">
+            <Wine size={28} className="mx-auto text-[var(--dash-text-muted)] opacity-60" aria-hidden="true" />
+            <p className="text-sm font-semibold text-[var(--dash-text)] mt-2.5">
+              {spinning ? "Calculando resultado..." : "Lista para el próximo giro"}
+            </p>
+            <p className="text-xs text-[var(--dash-text-muted)] mt-1 max-w-[260px] mx-auto">
+              {spinning
+                ? "Aplicando pesos base, rareza y stock disponible en el servidor."
+                : "Presiona el botón o el centro de la rueda para realizar el sorteo."}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onSpin}
+            disabled={!canSpin}
+            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-[var(--dash-radius-control)] bg-[var(--dash-gold)] text-[#09090B] text-sm font-semibold hover:brightness-105 active:scale-[0.99] transition-all disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dash-gold)]"
+          >
+            <RotateCw size={15} className={spinning ? "animate-spin" : ""} aria-hidden="true" />
+            <span>{spinning ? "Girando..." : "Iniciar giro"}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

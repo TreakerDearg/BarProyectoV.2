@@ -59,12 +59,17 @@ const rouletteLogSchema = new mongoose.Schema(
       category: String,
       pityTriggered: Boolean,
       pityTarget: String,
+      kpiScore: Number,
+      stockMult: Number,
+      luckMult: Number,
+      cost: Number,
+      price: Number,
     },
 
     // Location/context info
     location: {
       type: String,
-      enum: ["web", "desktop", "api", "system"],
+      enum: ["web", "desktop", "public", "api", "system"],
       default: "system",
     },
 

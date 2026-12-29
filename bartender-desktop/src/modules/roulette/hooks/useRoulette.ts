@@ -1,435 +1,402 @@
 import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import {
   getRouletteDrinks,
+  getRouletteConfig,
+  getRouletteLogs,
   createRouletteDrink,
   updateRouletteDrink,
   deleteRouletteDrink,
+  batchUpdateRouletteDrinks,
   spinRoulette,
   rouletteSocket,
-  batchUpdateRouletteDrinks,
 } from "../services/rouletteService";
-
 import type {
+  RouletteConfig,
   RouletteDrink,
+  RouletteLogEntry,
+  RouletteRarity,
   RouletteSpinResult,
   SpinPhase,
 } from "../types/roulette";
+import {
+  DEFAULT_CONFIG,
+  buildWheelSlices,
+  calculateTargetAngleFromSlices,
+  enrichDrinksWithProbabilities,
+} from "../utils/rouletteMath";
 
-/* ============================== */
-type LogLevel = "system" | "admin" | "event" | "alert";
+const MAX_LOGS = 120;
 
-interface RouletteLog {
-  id: string;
-  level: LogLevel;
-  message: string;
-  timestamp: string;
-}
-
-const MAX_LOGS = 50;
-
-/* ==============================
-   HELPER: calculateTargetAngle
-   Finds the winner slice center angle and adds 8-12 full rotations.
-   Uses weight/totalWeight (desktop drinks don't expose probability directly).
-============================== */
-export function calculateTargetAngle(
-  drinks: RouletteDrink[],
-  winner: RouletteDrink,
-  totalWeight: number
-): number {
-  let accumulated = 0;
-
-  for (const drink of drinks) {
-    const sliceAngle = (drink.weight / totalWeight) * 360;
-
-    if (drink._id === winner._id) {
-      const centerOfSlice = accumulated + sliceAngle / 2;
-      // 270° → top position (pointer). Consistent with polarToCartesian in RouletteSliceRoyale.
-      const baseOffset = (270 - centerOfSlice + 360) % 360;
-      const fullRotations = 8 + Math.floor(Math.random() * 5); // 8-12 spins
-      return fullRotations * 360 + baseOffset;
-    }
-
-    accumulated += sliceAngle;
-  }
-
-  // Fallback: 10 rotations
-  return 10 * 360;
-}
-
-/* ============================== */
 export const useRoulette = () => {
-  const [drinks, setDrinks] = useState<RouletteDrink[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [rawDrinks, setRawDrinks] = useState<RouletteDrink[]>([]);
+  const [config, setConfig] = useState<RouletteConfig>(DEFAULT_CONFIG);
+  const [logs, setLogs] = useState<RouletteLogEntry[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  // ── SpinPhase machine ─────────────────────────────────────────
+  // Spin state machine
   const [phase, setPhase] = useState<SpinPhase>("idle");
   const [pendingResult, setPendingResult] = useState<RouletteSpinResult | null>(null);
   const [revealedResult, setRevealedResult] = useState<RouletteSpinResult | null>(null);
   const [targetAngle, setTargetAngle] = useState<number | null>(null);
 
-  const [logs, setLogs] = useState<RouletteLog[]>([]);
-
   const drinksRef = useRef<RouletteDrink[]>([]);
-  const landingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Ref mirror of pendingResult — keeps onWheelLanded closure fresh even if
-  // a socket-driven re-render fires between "revealing" and the 400 ms timer.
   const pendingResultRef = useRef<RouletteSpinResult | null>(null);
+  const landingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // ── Backward compat aliases ───────────────────────────────────
-  // spinning: true while wheel is in motion (not idle, not revealed)
-  const spinning = phase !== "idle" && phase !== "revealed";
-  // lastResult: alias for revealedResult (consumed by RouletteStats etc.)
-  const lastResult = revealedResult;
+  // Always compute derived effectiveWeight + probability cleanly from baseWeight + rarityModifiers
+  const drinks = useMemo(
+    () => enrichDrinksWithProbabilities(rawDrinks, config),
+    [rawDrinks, config]
+  );
 
-  /* ==============================
-     KEEP REF SYNC
-  ============================== */
   useEffect(() => {
     drinksRef.current = drinks;
   }, [drinks]);
 
-  /* ==============================
-     LOG ENGINE
-  ============================== */
-  const pushLog = useCallback((level: LogLevel, message: string) => {
-    setLogs((prev) => {
-      if (prev[0]?.message === message) return prev;
+  const wheelSlices = useMemo(() => buildWheelSlices(drinks), [drinks]);
+  const wheelSlicesRef = useRef(wheelSlices);
+  useEffect(() => {
+    wheelSlicesRef.current = wheelSlices;
+  }, [wheelSlices]);
 
-      return [
-        {
-          id: crypto.randomUUID(),
-          level,
+  const spinning = phase !== "idle" && phase !== "revealed";
+  const lastResult = revealedResult;
+
+  const pushLocalLog = useCallback(
+    (type: RouletteLogEntry["type"], message: string) => {
+      setLogs((prev) => {
+        if (prev[0]?.message === message) return prev;
+        const entry: RouletteLogEntry = {
+          _id: `local-${crypto.randomUUID()}`,
+          type,
           message,
-          timestamp: new Date().toISOString(),
-        },
-        ...prev.slice(0, MAX_LOGS - 1),
-      ];
-    });
-  }, []);
+          location: "desktop",
+          createdAt: new Date().toISOString(),
+        };
+        return [entry, ...prev.slice(0, MAX_LOGS - 1)];
+      });
+    },
+    []
+  );
 
-  /* ==============================
-     LOAD
-  ============================== */
   const load = useCallback(async (silent = false) => {
-    setLoading(true);
-
+    if (!silent) setLoading(true);
+    setLoadError(null);
     try {
-      const data = await getRouletteDrinks();
-      setDrinks(data);
-
-      if (!silent) pushLog("system", "Roulette synced");
-    } catch {
-      pushLog("alert", "Error loading roulette");
+      const [drinksData, configData, logsData] = await Promise.all([
+        getRouletteDrinks(),
+        getRouletteConfig().catch(() => DEFAULT_CONFIG),
+        getRouletteLogs({ limit: 80 }).catch(() => []),
+      ]);
+      setRawDrinks(drinksData);
+      setConfig(configData);
+      setLogs(logsData);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "No se pudo cargar la ruleta";
+      setLoadError(msg);
+      pushLocalLog("system", `Error al sincronizar: ${msg}`);
     } finally {
       setLoading(false);
     }
-  }, [pushLog]);
+  }, [pushLocalLog]);
 
-  /* ==============================
-     CREATE
-  ============================== */
-  const create = useCallback(async (drink: Partial<RouletteDrink>) => {
-    // Foolproof validation: Check for duplicate drinks
-    const productId = typeof drink.product === "object" ? drink.product?._id : drink.product;
-    const existingDrink = drinksRef.current.find((d) => {
-      const dProductId = typeof d.product === "object" ? d.product?._id : d.product;
-      return d && dProductId === productId;
-    });
-
-    if (existingDrink) {
-      pushLog("alert", `Duplicate drink: ${drink.name}`);
-      return { success: false, error: "duplicate" };
-    }
-
-    if (!drink.name) {
-      pushLog("alert", "Missing drink name");
-      return { success: false, error: "missing_name" };
-    }
-
-    if (drink.weight && (drink.weight < 1 || drink.weight > 1000)) {
-      pushLog("alert", "Invalid weight range");
-      return { success: false, error: "invalid_weight" };
-    }
-
-    const drinkWithDefaults = {
-      ...drink,
-      weight: drink.weight || 10,
-      rarity: drink.rarity || "COMMON",
-      active: drink.active !== undefined ? drink.active : true,
-    };
-
+  const refreshLogs = useCallback(async () => {
     try {
-      const newDrink = await createRouletteDrink(drinkWithDefaults);
-
-      if (!newDrink) throw new Error("Server returned null response");
-      if (!newDrink.name) throw new Error("Server returned drink without name");
-      if (!newDrink._id) throw new Error("Server returned drink without ID");
-
-      setDrinks((prev) => [...prev, newDrink]);
-      pushLog("event", `Added '${newDrink.name}' (Weight: ${newDrink.weight}, Rarity: ${newDrink.rarity})`);
-      return { success: true, drink: newDrink };
-    } catch (error: unknown) {
-      console.error("Error creating drink:", error);
-      pushLog("alert", "Create failed");
-      return { success: false, error: error instanceof Error ? error.message : "unknown" };
+      const logsData = await getRouletteLogs({ limit: 80 });
+      setLogs(logsData);
+    } catch {
+      // Keep existing logs
     }
-  }, [pushLog]);
+  }, []);
 
-  /* ==============================
-     UPDATE (SAFE + NO STALE)
-  ============================== */
-  const update = useCallback(
-    async (id: string, updates: Partial<RouletteDrink>) => {
-      const prev = drinksRef.current;
+  const create = useCallback(
+    async (drink: Partial<RouletteDrink>) => {
+      const productId =
+        drink.product && typeof drink.product === "object"
+          ? drink.product._id
+          : typeof drink.product === "string"
+          ? drink.product
+          : null;
+      const normalizedName = (drink.name || "").trim().toLowerCase();
 
-      setDrinks((current) =>
-        current.map((d) => (d._id === id ? { ...d, ...updates } : d))
-      );
+      if (!normalizedName) {
+        return { success: false, error: "missing_name" as const };
+      }
+
+      const duplicate = drinksRef.current.find((d) => {
+        const dProdId =
+          d.product && typeof d.product === "object"
+            ? d.product._id
+            : typeof d.product === "string"
+            ? d.product
+            : null;
+        if (productId && dProdId && dProdId === productId) return true;
+        return d.name.trim().toLowerCase() === normalizedName;
+      });
+
+      if (duplicate) {
+        return { success: false, error: "duplicate" as const };
+      }
+
+      const payload: Partial<RouletteDrink> = {
+        ...drink,
+        name: normalizedName,
+        weight: Math.max(1, Math.min(1000, Math.round(drink.weight ?? 10))),
+        rarity: drink.rarity ?? "COMMON",
+        active: drink.active !== undefined ? drink.active : true,
+      };
 
       try {
-        await updateRouletteDrink(id, updates);
-
-        const target = prev.find((d) => d._id === id);
-        if (!target) return;
-
-        if (updates.weight !== undefined) {
-          pushLog("admin", `${target.name}: ${target.weight} → ${updates.weight}`);
-        }
-      } catch {
-        setDrinks(prev);
-        pushLog("alert", "Update failed (rollback)");
+        const created = await createRouletteDrink(payload);
+        setRawDrinks((prev) => {
+          const exists = prev.some((d) => d._id === created._id);
+          return exists ? prev.map((d) => (d._id === created._id ? created : d)) : [...prev, created];
+        });
+        return { success: true, drink: created };
+      } catch (err) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : "Error al crear trago",
+        };
       }
     },
-    [pushLog]
+    []
   );
 
-  /* ==============================
-     DELETE
-  ============================== */
+  const update = useCallback(
+    async (id: string, updates: Partial<RouletteDrink>) => {
+      let snapshot: RouletteDrink[] = [];
+      setRawDrinks((prev) => {
+        snapshot = prev;
+        return prev.map((d) =>
+          d._id === id
+            ? {
+                ...d,
+                ...updates,
+                baseWeight: updates.weight ?? d.baseWeight,
+              }
+            : d
+        );
+      });
+
+      try {
+        const serverDrink = await updateRouletteDrink(id, updates);
+        setRawDrinks((prev) => prev.map((d) => (d._id === id ? serverDrink : d)));
+        return { success: true, drink: serverDrink };
+      } catch (err) {
+        setRawDrinks(snapshot);
+        const msg = err instanceof Error ? err.message : "Error al actualizar";
+        pushLocalLog("system", `Error en actualización: ${msg}`);
+        return { success: false, error: msg };
+      }
+    },
+    [pushLocalLog]
+  );
+
+  const batchUpdate = useCallback(
+    async (
+      updates: Array<{
+        id: string;
+        weight?: number;
+        active?: boolean;
+        rarity?: RouletteRarity;
+        category?: string;
+        color?: string;
+      }>
+    ) => {
+      if (!updates.length) return { success: false, error: "Sin cambios" };
+
+      const map = new Map(updates.map((u) => [u.id, u]));
+      let snapshot: RouletteDrink[] = [];
+      setRawDrinks((prev) => {
+        snapshot = prev;
+        return prev.map((d) => {
+          const patch = map.get(d._id);
+          if (!patch) return d;
+          return {
+            ...d,
+            ...(patch.weight !== undefined ? { weight: patch.weight, baseWeight: patch.weight } : {}),
+            ...(patch.active !== undefined ? { active: patch.active } : {}),
+            ...(patch.rarity !== undefined ? { rarity: patch.rarity } : {}),
+            ...(patch.category !== undefined ? { category: patch.category as RouletteDrink["category"] } : {}),
+            ...(patch.color !== undefined ? { color: patch.color } : {}),
+          };
+        });
+      });
+
+      try {
+        const res = await batchUpdateRouletteDrinks(updates);
+        if (Array.isArray(res.drinks)) {
+          setRawDrinks(res.drinks);
+        }
+        return { success: true, modifiedCount: res.modifiedCount };
+      } catch (err) {
+        setRawDrinks(snapshot);
+        const msg = err instanceof Error ? err.message : "Error en actualización masiva";
+        pushLocalLog("system", msg);
+        return { success: false, error: msg };
+      }
+    },
+    [pushLocalLog]
+  );
+
   const remove = useCallback(async (id: string) => {
-    const prev = drinksRef.current;
-    const drink = prev.find((d) => d._id === id);
+    const target = drinksRef.current.find((d) => d._id === id);
+    if (!target) return { success: false, error: "not_found" };
 
-    if (!drink) {
-      pushLog("alert", "Drink not found");
-      return { success: false, error: "not_found" };
-    }
-
-    const activeDrinks = prev.filter((d) => d && d.active);
-    if (activeDrinks.length === 1 && drink.active) {
-      pushLog("alert", "Cannot remove last active drink");
+    const activeCount = drinksRef.current.filter((d) => d.active).length;
+    if (activeCount <= 1 && target.active) {
       return { success: false, error: "last_active" };
     }
 
-    setDrinks((current) => current.filter((d) => d._id !== id));
+    let snapshot: RouletteDrink[] = [];
+    setRawDrinks((prev) => {
+      snapshot = prev;
+      return prev.filter((d) => d._id !== id);
+    });
 
     try {
       await deleteRouletteDrink(id);
-      pushLog("alert", `Removed '${drink.name}' (Weight: ${drink.weight}, Rarity: ${drink.rarity})`);
       return { success: true };
-    } catch (error: unknown) {
-      console.error("Error removing drink:", error);
-      setDrinks(prev);
-      pushLog("alert", "Delete failed");
-      return { success: false, error: error instanceof Error ? error.message : "unknown" };
+    } catch (err) {
+      setRawDrinks(snapshot);
+      return {
+        success: false,
+        error: err instanceof Error ? err.message : "Error al eliminar",
+      };
     }
-  }, [pushLog]);
+  }, []);
 
-  /* ==============================
-     SPIN — SpinPhase machine
-     idle → launching → spinning (call backend) → revealing (set pendingResult + targetAngle)
-  ============================== */
   const spin = useCallback(async () => {
-    if (phase !== "idle") return;
+    if (phase !== "idle" && phase !== "revealed") return;
 
     setPhase("launching");
-
-    // Brief launching phase, then start spinning animation
-    await new Promise<void>((resolve) => setTimeout(resolve, 150));
-
+    await new Promise<void>((resolve) => setTimeout(resolve, 120));
     setPhase("spinning");
 
     try {
       const result = await spinRoulette();
-
-      // Calculate target angle using current drinks
-      const currentDrinks = drinksRef.current;
-      const tw = currentDrinks.filter((d) => d.active).reduce((a, d) => a + d.weight, 0);
-      const angle = calculateTargetAngle(currentDrinks, result.result, tw);
+      const angle = calculateTargetAngleFromSlices(wheelSlicesRef.current, result.result._id);
 
       setPendingResult(result);
       pendingResultRef.current = result;
       setTargetAngle(angle);
       setPhase("revealing");
 
-      // Update local spin stats
-      setDrinks((prev) =>
+      setRawDrinks((prev) =>
         prev.map((d) =>
           d._id === result.result._id
-            ? { ...d, totalSpins: (d.totalSpins ?? 0) + 1, lastSelectedAt: new Date().toISOString() }
+            ? {
+                ...d,
+                totalSpins: (d.totalSpins ?? 0) + 1,
+                totalWins: (d.totalWins ?? 0) + 1,
+                lastSelectedAt: new Date().toISOString(),
+              }
             : d
         )
       );
 
-      pushLog("system", `Result → ${result.result.name}`);
-
       return result;
-    } catch {
-      pushLog("alert", "Spin failed");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Error al girar la ruleta";
+      pushLocalLog("system", msg);
       setPhase("idle");
+      return undefined;
     }
-  }, [phase, pushLog]);
+  }, [phase, pushLocalLog]);
 
-  /* ==============================
-     onWheelLanded — called by RouletteWheelRoyale when animation completes
-     revealing → landing → (400ms) → revealed
-  ============================== */
   const onWheelLanded = useCallback(() => {
     setPhase("landing");
-
-    // Clear any stale timer
     if (landingTimerRef.current) clearTimeout(landingTimerRef.current);
 
     landingTimerRef.current = setTimeout(() => {
-      // Read from ref instead of closed-over state to avoid stale value
-      // if a socket update fires between "revealing" and this timer.
       const result = pendingResultRef.current;
       setRevealedResult(result);
       setPendingResult(null);
       pendingResultRef.current = null;
       setPhase("revealed");
-    }, 400);
+    }, 320);
   }, []);
 
-  // Cleanup landing timer on unmount
   useEffect(() => {
     return () => {
       if (landingTimerRef.current) clearTimeout(landingTimerRef.current);
     };
   }, []);
 
-  /* ==============================
-     AUTO BALANCE PRO
-  ============================== */
-  const autoBalance = useCallback(
-    async (mode: "equal" | "smart" | "smooth" = "smart") => {
-      const current = drinksRef.current.filter((d) => d && d.active);
-      if (!current.length) return;
-
-      let updated: RouletteDrink[] = [];
-
-      if (mode === "equal") {
-        const weight = Math.floor(100 / current.length);
-        updated = current.map((d) => ({ ...d, weight }));
-      }
-
-      if (mode === "smooth") {
-        const avg = current.reduce((acc, d) => acc + d.weight, 0) / current.length;
-        updated = current.map((d) => ({
-          ...d,
-          weight: Math.round((d.weight + avg) / 2),
-        }));
-      }
-
-      if (mode === "smart") {
-        const now = Date.now();
-        updated = current.map((d) => {
-          const spins = d.totalSpins ?? 0;
-          const last = d.lastSelectedAt ? new Date(d.lastSelectedAt).getTime() : 0;
-          const recency = last > 0 ? Math.min((now - last) / 3600000, 24) : 24;
-          const weight =
-            (1 / (spins + 1)) * 50 + (recency / 24) * 30 + (d.category === "premium" ? 20 : 10);
-          return { ...d, weight: Math.round(weight) };
-        });
-      }
-
-      setDrinks((prev) =>
-        prev.map((d) => {
-          const found = updated.find((u) => u._id === d._id);
-          return found ? found : d;
-        })
-      );
-
-      const batchUpdates = updated.map((d) => ({ id: d._id, weight: d.weight }));
-      await batchUpdateRouletteDrinks(batchUpdates);
-
-      pushLog("admin", `AutoBalance → ${mode.toUpperCase()}`);
-    },
-    [pushLog]
-  );
-
-  /* ==============================
-     DERIVED
-  ============================== */
-  const totalWeight = useMemo(() => {
-    return drinks.filter((d) => d && d.active).reduce((acc, d) => acc + d.weight, 0);
-  }, [drinks]);
-
-  const drinksWithProbability = useMemo(() => {
-    return drinks
-      .filter((d) => d !== null)
-      .map((d) => ({
-        ...d,
-        probability: d.active && totalWeight ? (d.weight / totalWeight) * 100 : 0,
-      }));
-  }, [drinks, totalWeight]);
-
-  /* ==============================
-     SOCKETS (MERGE SAFE)
-  ============================== */
+  // Realtime socket sync (with exact handler cleanup)
   useEffect(() => {
-    rouletteSocket.onUpdate((data) => {
-      setDrinks((prev) => {
+    const offUpdate = rouletteSocket.onUpdate((data) => {
+      setRawDrinks((prev) => {
+        if (data.length > 1) return data;
         const map = new Map(prev.map((d) => [d._id, d]));
         data.forEach((d) => map.set(d._id, d));
         return Array.from(map.values());
       });
-      pushLog("system", "Realtime sync");
     });
 
-    rouletteSocket.onSpin((result) => {
-      // Remote spins: show immediately as revealed (no local animation)
-      setRevealedResult(result);
-      pushLog("event", `Remote → ${result.result.name}`);
+    const offDeleted = rouletteSocket.onDeleted(({ id }) => {
+      setRawDrinks((prev) => prev.filter((d) => d._id !== id));
     });
 
-    return () => rouletteSocket.offAll();
-  }, [pushLog]);
+    const offSpin = rouletteSocket.onSpin((result) => {
+      setRevealedResult((prev) => prev?.result._id === result.result._id && pendingResultRef.current ? prev : result);
+    });
 
-  /* ==============================
-     INIT
-  ============================== */
+    const offLog = rouletteSocket.onLog((log) => {
+      setLogs((prev) => {
+        if (prev.some((l) => l._id === log._id)) return prev;
+        return [log, ...prev.slice(0, MAX_LOGS - 1)];
+      });
+    });
+
+    const offConfig = rouletteSocket.onConfigUpdate((nextConfig) => {
+      setConfig(nextConfig);
+    });
+
+    return () => {
+      offUpdate();
+      offDeleted();
+      offSpin();
+      offLog();
+      offConfig();
+    };
+  }, []);
+
   useEffect(() => {
     load();
   }, [load]);
 
-  /* ==============================
-     EXPORT
-  ============================== */
+  const totalWeight = useMemo(
+    () => drinks.filter((d) => d.active).reduce((sum, d) => sum + (d.effectiveWeight ?? d.weight), 0),
+    [drinks]
+  );
+
   return {
     drinks,
+    wheelSlices,
+    config,
+    setConfig,
+    logs,
     loading,
-    // SpinPhase machine
+    loadError,
     phase,
     pendingResult,
     revealedResult,
     targetAngle,
     onWheelLanded,
-    // Backward compat aliases
     spinning,
     lastResult,
-    // Other
-    logs,
     totalWeight,
-    drinksWithProbability,
     actions: {
       load,
+      refreshLogs,
       create,
       update,
+      batchUpdate,
       remove,
       spin,
-      autoBalance,
     },
   };
 };

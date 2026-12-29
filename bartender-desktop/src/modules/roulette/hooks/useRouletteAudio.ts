@@ -32,7 +32,7 @@ export function useRouletteAudio() {
   /* ── playTick ────────────────────────────────────────────────── */
   /**
    * Plays a brief tick sound.
-   * @param speed 0-1 — scales gain amplitude (faster → louder)
+   * @param speed 0-1, scales gain amplitude (faster -> louder)
    */
   const playTick = useCallback(
     (speed: number) => {
@@ -58,7 +58,7 @@ export function useRouletteAudio() {
         osc.start(now);
         osc.stop(now + 0.08);
       } catch {
-        // AudioContext may not be available in all environments — fail silently
+        // AudioContext may not be available in all environments: fail silently
       }
     },
     [getCtx]

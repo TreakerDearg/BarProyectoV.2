@@ -19,7 +19,7 @@ import {
 import { getRouletteLogs, getRouletteAnalytics } from "../controllers/rouletteLog.controller.js";
 import { generateTicket, redeemTicket } from "../controllers/rouletteTicket.controller.js";
 import { validate } from "../middlewares/validate.js";
-import { createRouletteDrinkSchema } from "../utils/schemas.js";
+import { createRouletteDrinkSchema, updateRouletteDrinkSchema } from "../utils/schemas.js";
 import { protect, authorizeRoles } from "../middlewares/auth.middleware.js";
 
 const router = Router();
@@ -48,7 +48,7 @@ router.get("/employees-stats",...adminOnly, getAllUserRouletteStats);
 router.patch("/batch",        ...adminOnly, batchUpdateRouletteDrinks);
 
 router.post("/",              ...adminOnly, validate(createRouletteDrinkSchema), createRouletteDrink);
-router.patch("/:id",          ...adminOnly, updateRouletteDrink);
+router.patch("/:id",          ...adminOnly, validate(updateRouletteDrinkSchema), updateRouletteDrink);
 router.delete("/:id",         ...adminOnly, deleteRouletteDrink);
 router.get("/:id/recipe",     ...adminOnly, getRoulettedrinkRecipe);
 

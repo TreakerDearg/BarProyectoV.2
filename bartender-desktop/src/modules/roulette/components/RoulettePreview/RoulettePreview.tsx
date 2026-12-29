@@ -1,42 +1,34 @@
-"use client";
-
-import { useMemo } from "react";
-import type { RouletteDrink, SpinPhase } from "../../types/roulette";
+import type { SpinPhase, RouletteDrink } from "../../types/roulette";
+import type { ContiguousSlice } from "../../utils/rouletteMath";
 import RouletteWheelRoyale from "./RouletteWheelRoyale";
 
 interface Props {
-  drinks: RouletteDrink[];
+  slices: ContiguousSlice[];
   phase: SpinPhase;
   targetAngle: number | null;
   onWheelLanded: () => void;
   revealedResult?: RouletteDrink | null;
+  onSpinClick?: () => void;
 }
 
 export default function RoulettePreview({
-  drinks,
+  slices,
   phase,
   targetAngle,
   onWheelLanded,
   revealedResult,
+  onSpinClick,
 }: Props) {
-  const totalWeight = useMemo(
-    () => drinks.reduce((acc, d) => acc + (d.weight || 0), 0),
-    [drinks]
-  );
-
   return (
-    <div className="flex flex-col items-center justify-center w-full relative">
-      {/* Contenedor de la Rueda Royale */}
-      <div className="relative flex items-center justify-center w-full py-4">
-        <RouletteWheelRoyale
-          drinks={drinks}
-          totalWeight={totalWeight}
-          phase={phase}
-          targetAngle={targetAngle}
-          onLanded={onWheelLanded}
-          revealedDrinkId={revealedResult?._id ?? null}
-        />
-      </div>
+    <div className="flex items-center justify-center w-full py-2">
+      <RouletteWheelRoyale
+        slices={slices}
+        phase={phase}
+        targetAngle={targetAngle}
+        onLanded={onWheelLanded}
+        revealedDrinkId={revealedResult?._id ?? null}
+        onSpinClick={onSpinClick}
+      />
     </div>
   );
 }

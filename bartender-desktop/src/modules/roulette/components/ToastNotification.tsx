@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useState } from "react";
 import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from "lucide-react";
 
@@ -18,55 +16,64 @@ interface ToastProps {
   onClose: (id: string) => void;
 }
 
+const STYLE_MAP: Record<ToastType, { border: string; iconClass: string; Icon: typeof Info }> = {
+  success: {
+    border: "border-[var(--dash-success-border)]",
+    iconClass: "text-[var(--dash-success-text)]",
+    Icon: CheckCircle,
+  },
+  error: {
+    border: "border-[var(--dash-danger-border)]",
+    iconClass: "text-[var(--dash-danger-text)]",
+    Icon: AlertCircle,
+  },
+  info: {
+    border: "border-[var(--dash-accent-border)]",
+    iconClass: "text-[var(--dash-accent-text)]",
+    Icon: Info,
+  },
+  warning: {
+    border: "border-[var(--dash-gold-border)]",
+    iconClass: "text-[var(--dash-gold-text)]",
+    Icon: AlertTriangle,
+  },
+};
+
 function ToastItem({ toast, onClose }: ToastProps) {
   const [isVisible, setIsVisible] = useState(true);
+  const { border, iconClass, Icon } = STYLE_MAP[toast.type];
 
   useEffect(() => {
     const timer = setTimeout(() => {
       setIsVisible(false);
-      setTimeout(() => onClose(toast.id), 300);
-    }, toast.duration || 5000);
+      setTimeout(() => onClose(toast.id), 250);
+    }, toast.duration || 4500);
 
     return () => clearTimeout(timer);
   }, [toast.id, toast.duration, onClose]);
 
-  const icons = {
-    success: <CheckCircle size={18} className="text-emerald" />,
-    error: <AlertCircle size={18} className="text-red" />,
-    info: <Info size={18} className="text-[#388BFD]" />,
-    warning: <AlertTriangle size={18} className="text-gold" />,
-  };
-
-  const colors = {
-    success: "border-emerald/30 bg-surface-3 text-emerald",
-    error: "border-red/30 bg-surface-3 text-red",
-    info: "border-[#388BFD]/30 bg-surface-3 text-[#388BFD]",
-    warning: "border-gold/30 bg-surface-3 text-gold",
-  };
-
   return (
     <div
-      className={`relative flex items-start gap-3 p-4 rounded-2xl border shadow-xl transition-all duration-300 ${
-        colors[toast.type]
-      } ${isVisible ? "opacity-100 translate-x-0" : "opacity-0 translate-x-full"}`}
+      role="status"
+      className={`flex items-start gap-2.5 p-3.5 rounded-[var(--dash-radius-panel)] bg-[var(--dash-surface)] border shadow-[var(--dash-shadow-popover)] transition-all duration-200 ${border} ${
+        isVisible ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-2"
+      }`}
     >
-      <div className="shrink-0 mt-0.5">{icons[toast.type]}</div>
+      <Icon size={16} className={`shrink-0 mt-0.5 ${iconClass}`} aria-hidden="true" />
       <div className="flex-1 min-w-0">
-        <h4 className="text-xs font-black text-ivory uppercase tracking-wider mb-1">
-          {toast.title}
-        </h4>
-        <p className="text-xs text-muted leading-relaxed">
-          {toast.message}
-        </p>
+        <p className="text-xs font-semibold text-[var(--dash-text)]">{toast.title}</p>
+        <p className="text-xs text-[var(--dash-text-muted)] mt-0.5">{toast.message}</p>
       </div>
       <button
+        type="button"
+        aria-label="Cerrar notificación"
         onClick={() => {
           setIsVisible(false);
-          setTimeout(() => onClose(toast.id), 300);
+          setTimeout(() => onClose(toast.id), 200);
         }}
-        className="shrink-0 p-1 rounded-lg hover:bg-surface-4 text-muted hover:text-ivory transition-colors cursor-pointer"
+        className="p-1 rounded-[6px] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)] hover:bg-[var(--dash-surface-hover)]"
       >
-        <X size={14} />
+        <X size={13} aria-hidden="true" />
       </button>
     </div>
   );
@@ -78,8 +85,10 @@ interface ToastContainerProps {
 }
 
 export default function ToastContainer({ toasts, onClose }: ToastContainerProps) {
+  if (!toasts.length) return null;
+
   return (
-    <div className="fixed top-5 right-5 z-50 flex flex-col gap-3 max-w-sm w-full pointer-events-none">
+    <div className="fixed top-4 right-4 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none">
       {toasts.map((toast) => (
         <div key={toast.id} className="pointer-events-auto">
           <ToastItem toast={toast} onClose={onClose} />

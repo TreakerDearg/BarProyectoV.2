@@ -7,43 +7,43 @@ import { z } from "zod";
 
 /* ─────────────────── AUTH ─────────────────── */
 export const loginSchema = z.object({
-  email:    z.string().email("Email inválido").toLowerCase(),
+  email: z.string().email("Email inválido").toLowerCase(),
   password: z.string().min(6, "Mínimo 6 caracteres"),
 });
 
 export const registerSchema = z.object({
-  name:     z.string().min(2).max(50).trim(),
-  email:    z.string().email().toLowerCase(),
+  name: z.string().min(2).max(50).trim(),
+  email: z.string().email().toLowerCase(),
   password: z.string().min(6),
 });
 
 /* ─────────────────── USERS ─────────────────── */
-const ROLES   = ["admin", "bartender", "waiter", "cashier", "kitchen", "client"];
-const SHIFTS  = ["morning", "afternoon", "night", "event"];
+const ROLES = ["admin", "bartender", "waiter", "cashier", "kitchen", "client"];
+const SHIFTS = ["morning", "afternoon", "night", "event"];
 
 export const createEmployeeSchema = z.object({
-  name:        z.string().min(2).max(50).trim(),
-  email:       z.string().email().toLowerCase(),
-  password:    z.string().min(6),
-  role:        z.enum(ROLES),
-  shift:       z.enum(SHIFTS).nullable().optional(),
+  name: z.string().min(2).max(50).trim(),
+  email: z.string().email().toLowerCase(),
+  password: z.string().min(6),
+  role: z.enum(ROLES),
+  shift: z.enum(SHIFTS).nullable().optional(),
   permissions: z.record(z.boolean()).optional().default({}),
 });
 
-export const assignShiftSchema  = z.object({ shift: z.enum(SHIFTS) });
+export const assignShiftSchema = z.object({ shift: z.enum(SHIFTS) });
 export const changePasswordSchema = z.object({ password: z.string().min(6) });
 export const updateUserSchema = z.object({
-  name:        z.string().min(2).max(50).trim().optional(),
-  email:       z.string().email().optional(),
-  phone:       z.string().nullable().optional(),
-  role:        z.enum(ROLES).optional(),
-  shift:       z.enum(SHIFTS).nullable().optional(),
-  station:     z.string().max(80).trim().optional(),
+  name: z.string().min(2).max(50).trim().optional(),
+  email: z.string().email().optional(),
+  phone: z.string().nullable().optional(),
+  role: z.enum(ROLES).optional(),
+  shift: z.enum(SHIFTS).nullable().optional(),
+  station: z.string().max(80).trim().optional(),
   permissions: z.record(z.boolean()).optional(),
-  isActive:    z.boolean().optional(),
-  schedule:    z.any().optional(),
-  hourlyRate:  z.number().min(0).optional(),
-  notes:       z.string().optional(),
+  isActive: z.boolean().optional(),
+  schedule: z.any().optional(),
+  hourlyRate: z.number().min(0).optional(),
+  notes: z.string().optional(),
 }).refine(
   (data) => Object.keys(data).length > 0,
   { message: "Debes enviar al menos un campo para actualizar" }
@@ -55,81 +55,81 @@ export const updatePermissionsSchema = z.object({
 
 /* ─────────────────── PRODUCTS ─────────────────── */
 export const createProductSchema = z.object({
-  name:            z.string().min(2).max(100).trim(),
-  description:     z.string().max(300).optional().default(""),
-  price:           z.number().min(0),
-  cost:            z.number().min(0).optional().default(0),
-  category:        z.string().min(1).trim(),
-  subcategory:     z.string().optional().default(""),
-  type:            z.enum(["drink", "food"]),
-  available:       z.boolean().optional().default(true),
-  isActiveForPOS:  z.boolean().optional().default(true),
-  image:           z.string().url().optional().or(z.literal("")).default(""),
-  featured:        z.boolean().optional().default(false),
-  tags:            z.array(z.string()).optional().default([]),
+  name: z.string().min(2).max(100).trim(),
+  description: z.string().max(300).optional().default(""),
+  price: z.number().min(0),
+  cost: z.number().min(0).optional().default(0),
+  category: z.string().min(1).trim(),
+  subcategory: z.string().optional().default(""),
+  type: z.enum(["drink", "food"]),
+  available: z.boolean().optional().default(true),
+  isActiveForPOS: z.boolean().optional().default(true),
+  image: z.string().url().optional().or(z.literal("")).default(""),
+  featured: z.boolean().optional().default(false),
+  tags: z.array(z.string()).optional().default([]),
   preparationTime: z.number().min(0).optional().default(0),
-  isAlcohol:       z.boolean().optional().default(false),
-  stockImpact:     z.boolean().optional().default(true),
-  hasRecipe:       z.boolean().optional().default(false),
+  isAlcohol: z.boolean().optional().default(false),
+  stockImpact: z.boolean().optional().default(true),
+  hasRecipe: z.boolean().optional().default(false),
 });
 
 export const updateProductSchema = createProductSchema.partial();
 
 /* ─────────────────── INVENTORY ─────────────────── */
-const UNITS    = ["ml", "l", "g", "kg", "unit", "oz", "portion"];
-const SECTORS  = ["bar", "kitchen", "general"];
+const UNITS = ["ml", "l", "g", "kg", "unit", "oz", "portion"];
+const SECTORS = ["bar", "kitchen", "general"];
 const LOCATIONS = ["bar", "kitchen", "storage"];
 
 export const createInventorySchema = z.object({
-  name:     z.string().min(2).max(80).trim(),
+  name: z.string().min(2).max(80).trim(),
   category: z.string().min(1).trim(),
-  unit:     z.enum(UNITS).optional().default("unit"),
-  stock:    z.number().min(0).optional().default(0),
+  unit: z.enum(UNITS).optional().default("unit"),
+  stock: z.number().min(0).optional().default(0),
   minStock: z.number().min(0).optional().default(5),
   maxStock: z.number().min(0).optional().default(100),
-  cost:     z.number().min(0).optional().default(0),
+  cost: z.number().min(0).optional().default(0),
   supplier: z.string().optional().default(""),
-  sector:   z.enum(SECTORS).optional().default("general"),
+  sector: z.enum(SECTORS).optional().default("general"),
   location: z.enum(LOCATIONS).optional().default("storage"),
   description: z.string().max(200).optional().default(""),
 });
 
 export const adjustStockSchema = z.object({
   amount: z.number().min(0, "amount no puede ser negativo"),
-  type:   z.enum(["add", "subtract", "waste", "adjustment"]),
+  type: z.enum(["add", "subtract", "waste", "adjustment"]),
   reason: z.string().optional().default(""),
 });
 
 /* ─────────────────── TABLES ─────────────────── */
 export const createTableSchema = z.object({
-  number:   z.number().int().positive(),
+  number: z.number().int().positive(),
   capacity: z.number().int().min(1),
   location: z.enum(["indoor", "outdoor", "bar"]).optional().default("indoor"),
-  notes:    z.string().optional().default(""),
-  x:        z.number().optional().default(0),
-  y:        z.number().optional().default(0),
-  width:    z.number().optional().default(120),
-  height:   z.number().optional().default(120),
-  shape:    z.enum(["rect", "circle", "square"]).optional().default("square"),
+  notes: z.string().optional().default(""),
+  x: z.number().optional().default(0),
+  y: z.number().optional().default(0),
+  width: z.number().optional().default(120),
+  height: z.number().optional().default(120),
+  shape: z.enum(["rect", "circle", "square"]).optional().default("square"),
 });
 
 /* ─────────────────── ORDERS ─────────────────── */
 export const createOrderSchema = z.object({
-  table:     z.string().min(1, "table es obligatorio"),
+  table: z.string().min(1, "table es obligatorio"),
   sessionId: z.string().min(1, "sessionId es obligatorio"),
-  items:     z.array(z.object({
-    product:     z.string().optional(),
-    menu:        z.string().optional(),
-    quantity:    z.number().int().positive().optional().default(1),
-    price:       z.number().min(0).optional(), // Para menús o variantes con precio personalizado
-    notes:       z.string().optional().default(""),
-    variantId:   z.string().optional(),
+  items: z.array(z.object({
+    product: z.string().optional(),
+    menu: z.string().optional(),
+    quantity: z.number().int().positive().optional().default(1),
+    price: z.number().min(0).optional(), // Para menús o variantes con precio personalizado
+    notes: z.string().optional().default(""),
+    variantId: z.string().optional(),
     variantName: z.string().optional(),
-    recipeId:    z.string().optional(),
+    recipeId: z.string().optional(),
   })).refine((items) => items.length > 0 && items.some(item => item.product || item.menu), {
     message: "Debes agregar al menos un producto o menú",
   }),
-  notes:    z.string().optional().default(""),
+  notes: z.string().optional().default(""),
   priority: z.enum(["low", "normal", "high"]).optional().default("normal"),
 });
 
@@ -143,18 +143,18 @@ export const updateItemStatusSchema = z.object({
 
 /* ─────────────────── RESERVATIONS ─────────────────── */
 export const createReservationSchema = z.object({
-  customerName:  z.string().min(2).trim(),
+  customerName: z.string().min(2).trim(),
   customerPhone: z.string().min(6).trim(),
   customerEmail: z.string().email().optional().or(z.literal("")).default(""),
-  startTime:     z.string().datetime({ offset: true }).or(z.string().min(1)),
-  endTime:       z.string().datetime({ offset: true }).or(z.string().min(1)),
-  guests:        z.number().int().min(1),
-  tableId:       z.string().optional().nullable(),
-  notes:         z.string().optional().default(""),
-  source:        z.enum(["web", "app", "admin"]).optional().default("admin"),
-  isVIP:         z.boolean().optional().default(false),
-  deposit:       z.number().optional().default(0),
-  date:          z.string().optional(),
+  startTime: z.string().datetime({ offset: true }).or(z.string().min(1)),
+  endTime: z.string().datetime({ offset: true }).or(z.string().min(1)),
+  guests: z.number().int().min(1),
+  tableId: z.string().optional().nullable(),
+  notes: z.string().optional().default(""),
+  source: z.enum(["web", "app", "admin"]).optional().default("admin"),
+  isVIP: z.boolean().optional().default(false),
+  deposit: z.number().optional().default(0),
+  date: z.string().optional(),
   preferredZone: z.string().optional(),
   guestDietaryRestrictions: z.array(
     z.union([
@@ -166,7 +166,7 @@ export const createReservationSchema = z.object({
       }),
     ])
   ).optional().default([]),
-  tags:          z.array(z.object({
+  tags: z.array(z.object({
     label: z.string().min(1),
     type: z.enum(["allergy", "diet", "preference", "vip", "other"]).optional().default("other"),
     priority: z.enum(["low", "medium", "high"]).optional().default("low"),
@@ -210,11 +210,11 @@ export const createMenuSchema = z.object({
 /* ─────────────────── DISCOUNTS ─────────────────── */
 export const applyDiscountSchema = z.object({
   orderId: z.string().min(1).optional(),
-  items:   z.array(z.string().min(1)).optional().default([]),
-  type:   z.enum(["PERCENT", "FLAT"]),
-  value:  z.number().positive(),
+  items: z.array(z.string().min(1)).optional().default([]),
+  type: z.enum(["PERCENT", "FLAT"]),
+  value: z.number().positive(),
   reason: z.enum(["WAIT_TIME", "QUALITY_ISSUE", "COMP", "EMPLOYEE", "OTHER"]),
-  note:   z.string().max(500).optional().default(""),
+  note: z.string().max(500).optional().default(""),
 });
 
 export const applyManualDiscountSchema = z.object({
@@ -238,22 +238,41 @@ export const applyManualDiscountSchema = z.object({
 });
 
 /* ─────────────────── ROULETTE ─────────────────── */
+const rouletteRarityEnum = z.enum(["COMMON", "RARE", "EPIC", "LEGENDARY"]);
+const rouletteCategoryEnum = z.enum(["clasico", "autor", "sin alcohol", "shot", "premium", "general"]);
+
 export const createRouletteDrinkSchema = z.object({
-  product:  z.string().optional().nullable(),
-  name:     z.string().min(2).trim(),
-  weight:   z.number().positive(),
-  color:    z.string().optional().default("#D4A340"),
-  category: z.string().optional().default("general"),
-  price:    z.number().min(0).optional().default(0),
+  product: z.string().optional().nullable(),
+  name: z.string().min(2).trim(),
+  weight: z.number().min(1).max(1000),
+  rarity: rouletteRarityEnum.optional().default("COMMON"),
+  pityThreshold: z.number().int().min(0).optional().default(0),
+  active: z.boolean().optional().default(true),
+  color: z.string().regex(/^#([0-9A-F]{3}){1,2}$/i, "Color HEX inválido").optional().default("#F0B429"),
+  category: rouletteCategoryEnum.optional().default("general"),
+  price: z.number().min(0).optional().default(0),
 });
+
+export const updateRouletteDrinkSchema = z.object({
+  product: z.string().optional().nullable(),
+  name: z.string().min(2).trim().optional(),
+  weight: z.number().min(1).max(1000).optional(),
+  rarity: rouletteRarityEnum.optional(),
+  pityThreshold: z.number().int().min(0).optional(),
+  active: z.boolean().optional(),
+  color: z.string().regex(/^#([0-9A-F]{3}){1,2}$/i, "Color HEX inválido").optional(),
+  category: rouletteCategoryEnum.optional(),
+  price: z.number().min(0).optional(),
+  displayOrder: z.number().int().min(0).optional(),
+}).strict();
 
 /* ─────────────────── PAYMENTS ─────────────────── */
 export const createPaymentSchema = z.object({
-  tableId:   z.string().min(1, "tableId es obligatorio"),
-  orderId:   z.string().min(1, "orderId es obligatorio"),
-  method:    z.enum(["cash", "transfer"]),
+  tableId: z.string().min(1, "tableId es obligatorio"),
+  orderId: z.string().min(1, "orderId es obligatorio"),
+  method: z.enum(["cash", "transfer"]),
   amountPaid: z.number().positive("amountPaid debe ser positivo").optional(),
-  notes:     z.string().max(500).optional().default(""),
+  notes: z.string().max(500).optional().default(""),
 }).refine(
   (data) => {
     if (data.method === "cash" && !data.amountPaid) {
@@ -265,11 +284,11 @@ export const createPaymentSchema = z.object({
 );
 
 export const createSplitPaymentSchema = z.object({
-  tableId:     z.string().min(1, "tableId es obligatorio"),
-  orderId:     z.string().min(1, "orderId es obligatorio"),
+  tableId: z.string().min(1, "tableId es obligatorio"),
+  orderId: z.string().min(1, "orderId es obligatorio"),
   totalSplits: z.number().int().min(2, "totalSplits debe ser al menos 2"),
-  method:      z.enum(["cash", "transfer", "card"]),
-  amounts:     z.array(z.number().positive()).optional(),
+  method: z.enum(["cash", "transfer", "card"]),
+  amounts: z.array(z.number().positive()).optional(),
 }).refine(
   (data) => {
     if (data.amounts && data.amounts.length !== data.totalSplits) {
@@ -281,10 +300,10 @@ export const createSplitPaymentSchema = z.object({
 );
 
 export const createPartialPaymentSchema = z.object({
-  tableId:    z.string().min(1, "tableId es obligatorio"),
-  orderId:    z.string().min(1, "orderId es obligatorio"),
-  method:     z.enum(["cash", "transfer", "card"]),
-  amount:     z.number().positive("amount debe ser positivo"),
+  tableId: z.string().min(1, "tableId es obligatorio"),
+  orderId: z.string().min(1, "orderId es obligatorio"),
+  method: z.enum(["cash", "transfer", "card"]),
+  amount: z.number().positive("amount debe ser positivo"),
   amountPaid: z.number().positive("amountPaid debe ser positivo").optional(),
 }).refine(
   (data) => {
@@ -297,13 +316,13 @@ export const createPartialPaymentSchema = z.object({
 );
 
 export const createCardPaymentSchema = z.object({
-  tableId:     z.string().min(1, "tableId es obligatorio"),
-  orderId:     z.string().min(1, "orderId es obligatorio"),
+  tableId: z.string().min(1, "tableId es obligatorio"),
+  orderId: z.string().min(1, "orderId es obligatorio"),
   cardDetails: z.object({
-    lastFour:            z.string().length(4).regex(/^\d+$/, "lastFour debe ser 4 dígitos"),
-    cardType:            z.enum(["visa", "mastercard", "amex", "other"]).optional().default("other"),
-    authorizationCode:  z.string().optional(),
-    terminalId:          z.string().optional(),
+    lastFour: z.string().length(4).regex(/^\d+$/, "lastFour debe ser 4 dígitos"),
+    cardType: z.enum(["visa", "mastercard", "amex", "other"]).optional().default("other"),
+    authorizationCode: z.string().optional(),
+    terminalId: z.string().optional(),
   }),
   amount: z.number().positive().optional(),
 });
