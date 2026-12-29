@@ -10,6 +10,7 @@ import {
   getInventoryWithProducts,
   updateInventoryItem,
   type BulkRestockEntry,
+  type BulkRestockResult,
   type StockAdjustType,
 } from "../services/inventoryService";
 import { useInventoryUiStore } from "../store/inventoryUiStore";
@@ -30,6 +31,9 @@ import InventoryCard from "../components/InventoryCard";
 import InventoryDetailDrawer from "../components/InventoryDetailDrawer";
 import InventoryForm from "../components/InventoryForm";
 import InventoryTutorial from "../components/tutorial/InventoryTutorial";
+import InventoryPagination from "../components/shared/InventoryPagination";
+
+const PAGE_SIZE = 10;
 
 type StatusFilter = "all" | InventoryStockStatus;
 type SectorFilter = "" | "bar" | "kitchen" | "general";
@@ -61,6 +65,7 @@ export default function InventoryPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sectorFilter, setSectorFilter] = useState<SectorFilter>("");
+  const [stockPage, setStockPage] = useState(1);
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
   const [adjustingItem, setAdjustingItem] = useState<InventoryItem | null>(null);
 
@@ -129,6 +134,13 @@ export default function InventoryPage() {
     });
   }, [items, search, statusFilter, sectorFilter]);
 
+  const totalStockPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safeStockPage = Math.min(Math.max(stockPage, 1), totalStockPages);
+  const paginatedItems = useMemo(() => {
+    const start = (safeStockPage - 1) * PAGE_SIZE;
+    return filteredItems.slice(start, start + PAGE_SIZE);
+  }, [filteredItems, safeStockPage]);
+
   const handleSave = async (item: InventoryItem, imageFile?: File | null) => {
     if (item._id) {
       await updateInventoryItem(item._id, item, imageFile);
@@ -168,9 +180,23 @@ export default function InventoryPage() {
     await loadData();
   };
 
-  const handleBulkRestock = async (entries: BulkRestockEntry[]) => {
-    await bulkRestock(entries);
-    await loadData();
+  const handleBulkRestock = async (
+    entries: BulkRestockEntry[]
+  ): Promise<BulkRestockResult> => {
+    const result = await bulkRestock(entries);
+    if (result.updated.length > 0) {
+      const updatedMap = new Map(
+        result.updated.map((u) => [String(u._id), u.stock])
+      );
+      setItems((prev) =>
+        prev.map((entry) => {
+          const nextStock = entry._id ? updatedMap.get(String(entry._id)) : undefined;
+          return nextStock !== undefined ? { ...entry, stock: nextStock } : entry;
+        })
+      );
+      void loadData();
+    }
+    return result;
   };
 
   const handleExportCsv = () => {
@@ -240,7 +266,10 @@ export default function InventoryPage() {
         totalCount={analytics.total}
         alertCount={analytics.alertCount}
         search={search}
-        onSearchChange={setSearch}
+        onSearchChange={(val) => {
+          setSearch(val);
+          setStockPage(1);
+        }}
         loading={loading}
         onRefresh={() => void loadData()}
         onExport={handleExportCsv}
@@ -289,7 +318,10 @@ export default function InventoryPage() {
                   <button
                     key={pill.id}
                     type="button"
-                    onClick={() => setStatusFilter(pill.id)}
+                    onClick={() => {
+                      setStatusFilter(pill.id);
+                      setStockPage(1);
+                    }}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
                       active
                         ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
@@ -319,7 +351,10 @@ export default function InventoryPage() {
                   <button
                     key={sec.id || "all"}
                     type="button"
-                    onClick={() => setSectorFilter(sec.id)}
+                    onClick={() => {
+                      setSectorFilter(sec.id);
+                      setStockPage(1);
+                    }}
                     className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
                       active
                         ? "border-[var(--dash-accent-border)] bg-[var(--dash-accent-tint)] text-[var(--dash-accent-text)]"
@@ -349,31 +384,47 @@ export default function InventoryPage() {
               </p>
             </div>
           ) : view === "list" ? (
-            <InventoryTableView
-              items={filteredItems}
-              onView={openDrawer}
-              onEdit={(item) => {
-                setEditingItem(item);
-                setPageView("form");
-              }}
-              onAdjust={setAdjustingItem}
-              onDelete={handleDelete}
-            />
+            <div className="space-y-3">
+              <InventoryTableView
+                items={paginatedItems}
+                onView={openDrawer}
+                onEdit={(item) => {
+                  setEditingItem(item);
+                  setPageView("form");
+                }}
+                onAdjust={setAdjustingItem}
+                onDelete={handleDelete}
+              />
+              <InventoryPagination
+                page={safeStockPage}
+                pageSize={PAGE_SIZE}
+                totalItems={filteredItems.length}
+                onPageChange={setStockPage}
+              />
+            </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
-              {filteredItems.map((item) => (
-                <InventoryCard
-                  key={item._id}
-                  item={item}
-                  onView={openDrawer}
-                  onEdit={(i) => {
-                    setEditingItem(i);
-                    setPageView("form");
-                  }}
-                  onAdjust={setAdjustingItem}
-                  onDelete={handleDelete}
-                />
-              ))}
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
+                {paginatedItems.map((item) => (
+                  <InventoryCard
+                    key={item._id}
+                    item={item}
+                    onView={openDrawer}
+                    onEdit={(i) => {
+                      setEditingItem(i);
+                      setPageView("form");
+                    }}
+                    onAdjust={setAdjustingItem}
+                    onDelete={handleDelete}
+                  />
+                ))}
+              </div>
+              <InventoryPagination
+                page={safeStockPage}
+                pageSize={PAGE_SIZE}
+                totalItems={filteredItems.length}
+                onPageChange={setStockPage}
+              />
             </div>
           )}
         </>

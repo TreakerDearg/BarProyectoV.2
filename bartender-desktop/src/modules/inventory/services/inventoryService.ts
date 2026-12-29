@@ -227,9 +227,56 @@ export interface BulkRestockEntry {
   reason?: string;
 }
 
+export interface BulkRestockResult {
+  updated: { _id: string; name: string; stock: number }[];
+  errors: { id: string; reason: string }[];
+}
+
 export const bulkRestock = async (
   items: BulkRestockEntry[]
-): Promise<{ updated: { _id: string; name: string; stock: number }[]; errors: { id: string; reason: string }[] }> => {
-  const res = await api.post("/inventory/bulk-restock", { items });
-  return unwrap<{ updated: { _id: string; name: string; stock: number }[]; errors: { id: string; reason: string }[] }>(res);
+): Promise<BulkRestockResult> => {
+  try {
+    const res = await api.post("/inventory/bulk-restock", { items });
+    const data = unwrap<BulkRestockResult>(res);
+    return {
+      updated: Array.isArray(data?.updated) ? data.updated : [],
+      errors: Array.isArray(data?.errors) ? data.errors : [],
+    };
+  } catch (err: unknown) {
+    const status =
+      (err as { statusCode?: number; response?: { status?: number } })?.statusCode ??
+      (err as { response?: { status?: number } })?.response?.status;
+
+    if (status === 404 || status === 405) {
+      const updated: BulkRestockResult["updated"] = [];
+      const errors: BulkRestockResult["errors"] = [];
+      for (const entry of items) {
+        try {
+          const item = await adjustStock(
+            entry.id,
+            entry.quantity,
+            "add",
+            entry.reason || "Reposición masiva"
+          );
+          if (item?._id) {
+            updated.push({
+              _id: item._id,
+              name: item.name,
+              stock: Number(item.stock ?? 0),
+            });
+          }
+        } catch (itemErr: unknown) {
+          errors.push({
+            id: entry.id,
+            reason:
+              itemErr instanceof Error
+                ? itemErr.message
+                : "No se pudo reponer el insumo",
+          });
+        }
+      }
+      return { updated, errors };
+    }
+    throw err;
+  }
 };
