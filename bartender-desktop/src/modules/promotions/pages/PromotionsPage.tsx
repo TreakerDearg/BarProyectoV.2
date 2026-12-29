@@ -9,8 +9,6 @@ import {
   Search,
   Sparkles,
   Tag,
-  ToggleLeft,
-  ToggleRight,
   Trash2,
   Zap,
 } from "lucide-react";
@@ -114,13 +112,15 @@ export default function PromotionsPage() {
 
   useEffect(() => {
     fetchPromotions();
-    const socket = socketService.connect();
-    const onPromoUpdate = () => fetchPromotions();
-    socket?.on("promotion:update", onPromoUpdate);
-    socket?.on("promotion:change", onPromoUpdate);
+    socketService.connect();
+    const onPromoUpdate = () => {
+      void fetchPromotions();
+    };
+    socketService.on("promotion:update", onPromoUpdate);
+    socketService.on("promotion:change", onPromoUpdate);
     return () => {
-      socket?.off("promotion:update", onPromoUpdate);
-      socket?.off("promotion:change", onPromoUpdate);
+      socketService.off("promotion:update", onPromoUpdate);
+      socketService.off("promotion:change", onPromoUpdate);
     };
   }, [fetchPromotions]);
 
@@ -167,12 +167,45 @@ export default function PromotionsPage() {
     }
   };
 
-  const handleToggle = async (id: string) => {
+  const handleToggle = async (promo: Promotion) => {
+    const id = promo._id || "";
+    if (!id) return;
+
+    const group = promoStatusGroup(promo);
+    if (group === "expired") {
+      setEditing(promo);
+      setFormOpen(true);
+      return;
+    }
+
+    const prevActive = promo.isActive;
+    const optimisticActive = !prevActive;
+    setError(null);
     setTogglingId(id);
+    setPromotions((prev) =>
+      prev.map((p) => (p._id === id ? { ...p, isActive: optimisticActive } : p))
+    );
+
     try {
-      await togglePromotion(id);
-      await fetchPromotions();
+      const updated = await togglePromotion(id);
+      setPromotions((prev) =>
+        prev.map((p) =>
+          p._id === id
+            ? {
+                ...p,
+                ...updated,
+                isActive:
+                  typeof updated?.isActive === "boolean"
+                    ? updated.isActive
+                    : optimisticActive,
+              }
+            : p
+        )
+      );
     } catch (err) {
+      setPromotions((prev) =>
+        prev.map((p) => (p._id === id ? { ...p, isActive: prevActive } : p))
+      );
       setError(err instanceof Error ? err.message : "No se pudo cambiar estado");
     } finally {
       setTogglingId(null);
@@ -246,8 +279,8 @@ export default function PromotionsPage() {
         </div>
       </div>
 
-      {/* KPIs opcionales en modo Métricas */}
-      {salonMode === "metricas" && (
+      {/* KPIs opcionales en modo Avanzado */}
+      {salonMode === "advanced" && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
             { label: "Total registradas", value: stats.total, tone: "text-[var(--dash-text)]" },
@@ -420,13 +453,45 @@ export default function PromotionsPage() {
 
                 {/* Footer acciones */}
                 <div className="pt-2.5 border-t border-[var(--dash-border)] flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-[var(--dash-text-muted)]">
-                    {promo.audience === "app"
-                      ? "Solo App"
-                      : promo.audience === "web"
-                        ? "Solo Web"
-                        : "Web + App"}
-                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={promo.isActive && group !== "expired"}
+                    aria-label={
+                      group === "expired"
+                        ? "Reactivar promoción expirada con nueva vigencia"
+                        : promo.isActive
+                          ? "Pausar promoción"
+                          : "Activar promoción"
+                    }
+                    disabled={isToggling}
+                    onClick={() => handleToggle(promo)}
+                    className="inline-flex items-center gap-2 text-xs font-medium text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)] disabled:opacity-50"
+                  >
+                    <span
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                        promo.isActive && group !== "expired"
+                          ? "border-[var(--dash-success-border)] bg-[var(--dash-success)]"
+                          : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)]"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
+                          promo.isActive && group !== "expired"
+                            ? "translate-x-[18px]"
+                            : "translate-x-[2px]"
+                        }`}
+                      />
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      {isToggling && <Loader2 size={12} className="animate-spin" />}
+                      {group === "expired"
+                        ? "Reactivar"
+                        : promo.isActive
+                          ? "Activa"
+                          : "Pausada"}
+                    </span>
+                  </button>
 
                   {confirmingDelete ? (
                     <div className="flex items-center gap-1.5">
@@ -447,24 +512,13 @@ export default function PromotionsPage() {
                     </div>
                   ) : (
                     <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={isToggling}
-                        onClick={() => handleToggle(id)}
-                        aria-label={promo.isActive ? "Desactivar promoción" : "Activar promoción"}
-                        className={`p-1.5 rounded-lg border transition-colors ${promo.isActive
-                            ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
-                            : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)]"
-                          }`}
-                      >
-                        {isToggling ? (
-                          <Loader2 size={15} className="animate-spin" />
-                        ) : promo.isActive ? (
-                          <ToggleRight size={17} />
-                        ) : (
-                          <ToggleLeft size={17} />
-                        )}
-                      </button>
+                      <span className="text-[11px] font-medium text-[var(--dash-text-muted)] mr-1">
+                        {promo.audience === "app"
+                          ? "Solo App"
+                          : promo.audience === "web"
+                            ? "Solo Web"
+                            : "Web + App"}
+                      </span>
                       <button
                         type="button"
                         onClick={() => {

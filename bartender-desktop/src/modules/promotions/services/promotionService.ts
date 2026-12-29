@@ -58,8 +58,8 @@ export const updatePromotion = async (
 ========================================================= */
 export const togglePromotion = async (
   id: string
-): Promise<{ isActive: boolean }> => {
-  return safeRequest<{ isActive: boolean }>(
+): Promise<Partial<Promotion> & { isActive: boolean }> => {
+  return safeRequest<Partial<Promotion> & { isActive: boolean }>(
     api.patch(`/promotions/${id}/toggle`)
   );
 };

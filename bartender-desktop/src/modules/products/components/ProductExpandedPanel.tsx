@@ -26,8 +26,11 @@ export default function ProductExpandedPanel({ product }: Props) {
           </div>
 
           <div className="space-y-2">
-            {ingredients.map((ingredient: any, idx: number) => {
-              const inventoryItem = ingredient.inventoryItem;
+            {ingredients.map((ingredient, idx: number) => {
+              const withStock = ingredient as typeof ingredient & {
+                inventoryItem?: { stock?: number };
+              };
+              const inventoryItem = withStock.inventoryItem;
               const availableStock = inventoryItem?.stock || 0;
               const requiredQuantity = ingredient.quantity || 0;
               const isAvailable = availableStock >= requiredQuantity;

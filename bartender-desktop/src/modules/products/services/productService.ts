@@ -16,13 +16,23 @@ export interface ProductCategory {
 
 // ── Error extractor ───────────────────────────────────────────────
 
-const extractError = (error: any): string =>
-  String(
-    error?.response?.data?.message ||
-    error?.data?.message ||
-    error?.message ||
-    "Unexpected error"
+const extractError = (error: unknown): string => {
+  const err = error as {
+    response?: { data?: { message?: string } };
+    data?: { message?: string };
+    message?: string;
+  };
+  return String(
+    err?.response?.data?.message ||
+      err?.data?.message ||
+      err?.message ||
+      "Error inesperado"
   );
+};
+
+interface ApiListEnvelope<T> {
+  data?: T;
+}
 
 // ── Helpers ───────────────────────────────────────────────────────
 
@@ -67,9 +77,10 @@ function buildProductFormData(
   if (imageFile instanceof File) {
     fd.append("image", imageFile);
   } else if (product.image && product.image.includes("cloudinary.com")) {
-    fd.append("image",         product.image);
-    if ((product as any).imagePublicId) {
-      fd.append("imagePublicId", (product as any).imagePublicId);
+    fd.append("image", product.image);
+    const withPublicId = product as Product & { imagePublicId?: string };
+    if (withPublicId.imagePublicId) {
+      fd.append("imagePublicId", withPublicId.imagePublicId);
     }
   }
 
@@ -87,8 +98,8 @@ function buildProductFormData(
  * Lista todos los productos (admin).
  */
 export const getProducts = async (): Promise<Product[]> => {
-  const data = await api.get("/products");
-  const list = (data as any)?.data ?? data;
+  const data = (await api.get("/products")) as ApiListEnvelope<Product[]> | Product[];
+  const list = Array.isArray(data) ? data : data?.data;
   return Array.isArray(list) ? list : [];
 };
 
@@ -97,8 +108,8 @@ export const getProducts = async (): Promise<Product[]> => {
  */
 export const getBeverageProducts = async (params?: { category?: string }): Promise<Product[]> => {
   const qs = params?.category ? `?category=${params.category}` : "";
-  const data = await api.get(`/products/beverages${qs}`);
-  const list = (data as any)?.data ?? data;
+  const data = (await api.get(`/products/beverages${qs}`)) as ApiListEnvelope<Product[]> | Product[];
+  const list = Array.isArray(data) ? data : data?.data;
   return Array.isArray(list) ? list : [];
 };
 
@@ -110,10 +121,12 @@ export const getCategories = async (params?: {
   activeOnly?: boolean;
 }): Promise<ProductCategory[]> => {
   const qs = new URLSearchParams();
-  if (params?.type)       qs.set("type",       params.type);
-  if (params?.activeOnly) qs.set("activeOnly",  "true");
-  const data = await api.get(`/products/categories?${qs.toString()}`);
-  const list = (data as any)?.data ?? data;
+  if (params?.type) qs.set("type", params.type);
+  if (params?.activeOnly) qs.set("activeOnly", "true");
+  const data = (await api.get(`/products/categories?${qs.toString()}`)) as
+    | ApiListEnvelope<ProductCategory[]>
+    | ProductCategory[];
+  const list = Array.isArray(data) ? data : data?.data;
   return Array.isArray(list) ? list : [];
 };
 
@@ -130,10 +143,10 @@ export const createProduct = async (
     const fd = buildProductFormData(product, imageFile, galleryFiles);
 
     // El interceptor de Axios del desktop NO debe serializar FormData como JSON
-    const data = await api.post("/products", fd, {
+    const data = (await api.post("/products", fd, {
       headers: { "Content-Type": "multipart/form-data" },
-    });
-    return ((data as any)?.data ?? data) as Product;
+    })) as ApiListEnvelope<Product> | Product;
+    return (data && typeof data === "object" && "data" in data && data.data ? data.data : data) as Product;
   } catch (error) {
     throw new Error(extractError(error));
   }
@@ -151,10 +164,10 @@ export const updateProduct = async (
   try {
     const fd = buildProductFormData(product, imageFile, galleryFiles);
 
-    const data = await api.put(`/products/${id}`, fd, {
+    const data = (await api.put(`/products/${id}`, fd, {
       headers: { "Content-Type": "multipart/form-data" },
-    });
-    return ((data as any)?.data ?? data) as Product;
+    })) as ApiListEnvelope<Product> | Product;
+    return (data && typeof data === "object" && "data" in data && data.data ? data.data : data) as Product;
   } catch (error) {
     throw new Error(extractError(error));
   }
@@ -176,8 +189,10 @@ export const deleteProduct = async (id: string): Promise<void> => {
  */
 export const toggleAvailability = async (id: string): Promise<Product> => {
   try {
-    const data = await api.patch(`/products/${id}/toggle-availability`);
-    return ((data as any)?.data ?? data) as Product;
+    const data = (await api.patch(`/products/${id}/toggle-availability`)) as
+      | ApiListEnvelope<Product>
+      | Product;
+    return (data && typeof data === "object" && "data" in data && data.data ? data.data : data) as Product;
   } catch (error) {
     throw new Error(extractError(error));
   }

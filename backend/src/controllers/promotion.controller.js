@@ -169,27 +169,38 @@ export const updatePromotion = async (req, res, next) => {
 export const togglePromotion = async (req, res, next) => {
   try {
     const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return badRequest(res, "ID de promoción inválido");
+    }
 
-    const promotion = await Promotion.findById(id);
+    const existing = await Promotion.findById(id).select("name isActive").lean();
+    if (!existing) return notFound(res, "Promoción no encontrada");
+
+    const nextActive = !existing.isActive;
+    const promotion = await Promotion.findByIdAndUpdate(
+      id,
+      { $set: { isActive: nextActive } },
+      { returnDocument: "after" }
+    ).populate("applicableProducts", "name price image available");
+
     if (!promotion) return notFound(res, "Promoción no encontrada");
 
-    promotion.isActive = !promotion.isActive;
-    await promotion.save();
-
-    const action = promotion.isActive ? "activada" : "desactivada";
+    const action = nextActive ? "activada" : "desactivada";
 
     await PricingEvent.create({
       type: "PROMOTION_ACTIVATED",
       title: `Promoción ${action}`,
-      detail: `Promoción '${promotion.name}' ${action} por ${req.user.name || req.user.id}.`,
-      level: promotion.isActive ? "info" : "warning",
-      createdBy: req.user.id,
+      detail: `Promoción '${existing.name}' ${action} por ${req.user?.name || req.user?.id || "admin"}.`,
+      level: nextActive ? "info" : "warn",
+      createdBy: req.user?.id,
     }).catch(() => {});
 
-    broadcastPromotionChange(promotion.isActive ? "activated" : "deactivated", promotion);
+    broadcastPromotionChange(nextActive ? "activated" : "deactivated", promotion);
 
-    return ok(res, { isActive: promotion.isActive }, `Promoción ${action} correctamente`);
-  } catch (error) { throw error; }
+    return ok(res, promotion, `Promoción ${action} correctamente`);
+  } catch (error) {
+    return next(error);
+  }
 };
 
 export const deletePromotion = async (req, res, next) => {

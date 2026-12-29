@@ -1,312 +1,384 @@
-"use client";
-
-import { useState, useEffect } from "react";
-import { X, Martini, UtensilsCrossed, Beaker, AlertTriangle, CheckCircle, Layers, DollarSign, Activity, Package, Star, Clock, Tag, Zap, Pencil, Trash2, Sparkles } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Clock,
+  Pencil,
+  Star,
+  Tag,
+  Trash2,
+  UtensilsCrossed,
+  Wine,
+  X,
+} from "lucide-react";
 import type { Product } from "../../../types/product";
-import { useProductUiStore } from "../store/productUiStore";
-import { getRecipesByProduct } from "../../recipes/services/recipeService";
-import type { Recipe } from "../../recipes/types/recipe";
+import {
+  computeProductMargin,
+  formatNaturalTitle,
+  formatProductPrice,
+  getDietaryLabel,
+  getEffectivePrice,
+  getMarginToneClass,
+  getPromoBadgeLabel,
+} from "../utils/productFormatters";
+import ProductCostCalculator from "./drawer/ProductCostCalculator";
 
-interface Props {
-  product: Product;
-  onEdit?: (product: Product) => void;
-  onDelete?: (id: string) => void;
+type DrawerTab = "summary" | "costs" | "variants";
+
+interface ProductDetailDrawerProps {
+  product: Product | null;
+  isOpen: boolean;
+  onClose: () => void;
+  onEdit: (product: Product) => void;
+  onDelete: (id: string) => Promise<void>;
 }
 
-export default function ProductDetailDrawer({ product, onEdit, onDelete }: Props) {
-  const { closeDrawer } = useProductUiStore();
-  const [variants, setVariants] = useState<Recipe[]>([]);
+export default function ProductDetailDrawer({
+  product,
+  isOpen,
+  onClose,
+  onEdit,
+  onDelete,
+}: ProductDetailDrawerProps) {
+  const [tab, setTab] = useState<DrawerTab>("summary");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    if (product._id) {
-      getRecipesByProduct(product._id)
-        .then((data) => {
-          if (Array.isArray(data)) {
-            setVariants(data.filter((r: Recipe) => !r.isPrimary));
-          }
-        })
-        .catch(() => setVariants([]));
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen || !product) return null;
+
+  const effectivePrice = getEffectivePrice(product);
+  const hasDiffPrice = Math.abs(effectivePrice - product.price) > 0.5;
+  const promoBadge = getPromoBadgeLabel(product);
+  const margin = computeProductMargin(effectivePrice, product.cost);
+
+  const handleConfirmDelete = async () => {
+    if (!product._id) return;
+    setDeleting(true);
+    try {
+      await onDelete(product._id);
+      setConfirmDelete(false);
+      onClose();
+    } finally {
+      setDeleting(false);
     }
-  }, [product._id]);
-
-  const recipe = product.recipe;
-  const ingredients = recipe?.ingredients || [];
-  const menuIds = product.menuIds || [];
-
-  const price = product.price ?? 0;
-  const dynamicPrice = (product.dynamicPrice ?? price) as number;
-  const activePromo = product.activePromotion ?? null;
-  const hasPriceDelta = Math.abs(dynamicPrice - price) >= 0.01;
-  const cost = product.cost ?? 0;
-  const margin = dynamicPrice > 0 ? Math.round(((dynamicPrice - cost) / dynamicPrice) * 100) : 0;
-  const isDrink = product.type === "drink";
-
-  const statusConfig = product.available
-    ? { color: "text-[#3FB950]", bg: "bg-[rgba(63,185,80,0.12)]", border: "border-[rgba(63,185,80,0.30)]", label: "DISPONIBLE" }
-    : { color: "text-[#F85149]", bg: "bg-[rgba(248,81,73,0.12)]", border: "border-[rgba(248,81,73,0.30)]", label: "NO DISPONIBLE" };
+  };
 
   return (
-    <>
+    <div className="fixed inset-0 z-50 flex justify-end">
       {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[90] transition-opacity duration-300"
-        onClick={closeDrawer}
+      <button
+        type="button"
+        aria-label="Cerrar detalle"
+        onClick={onClose}
+        className="absolute inset-0 bg-black/60 backdrop-blur-[1px]"
       />
 
       {/* Drawer */}
-      <div className="fixed top-0 right-0 h-full w-full max-w-lg bg-[#161B22] border-l border-[#30363D] z-[100] shadow-2xl animate-slide-in-right flex flex-col">
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label={product.name}
+        className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-[var(--dash-border)] bg-[var(--dash-surface)] shadow-2xl"
+      >
         {/* Header */}
-        <div className="p-5 border-b border-[#30363D] flex items-center justify-between shrink-0 bg-[#1C2333]">
-          <div className="flex items-center gap-3">
-            <div className={`p-2 rounded-xl border ${isDrink
-              ? "bg-[rgba(240,180,41,0.12)] border-[rgba(240,180,41,0.30)] text-[#F0B429]"
-              : "bg-[rgba(63,185,80,0.12)] border-[rgba(63,185,80,0.30)] text-[#3FB950]"
-              }`}>
-              {isDrink ? <Martini size={20} /> : <UtensilsCrossed size={20} />}
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-[#E6EDF3] leading-snug">{product.name}</h2>
-              <p className="text-xs text-[#8B949E] mt-0.5">
-                {product.category || "General"} · {isDrink ? "Bebida" : "Comida"}
-              </p>
+        <div className="flex items-start justify-between gap-3 p-4 border-b border-[var(--dash-border)]">
+          <div className="flex items-start gap-3 min-w-0">
+            {product.image ? (
+              <img
+                src={product.image}
+                alt={product.name}
+                className="h-12 w-12 rounded-xl object-cover border border-[var(--dash-border)] shrink-0"
+              />
+            ) : (
+              <div
+                className={`h-12 w-12 rounded-xl border flex items-center justify-center shrink-0 ${
+                  product.type === "drink"
+                    ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
+                    : "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
+                }`}
+              >
+                {product.type === "drink" ? (
+                  <Wine size={20} />
+                ) : (
+                  <UtensilsCrossed size={20} />
+                )}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-[11px] font-medium text-[var(--dash-text-muted)]">
+                  {formatNaturalTitle(product.category) || "Sin categoría"}
+                </span>
+                {product.featured && (
+                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] border border-[var(--dash-gold-border)]">
+                    <Star size={9} className="fill-current" />
+                    Destacado
+                  </span>
+                )}
+              </div>
+              <h2 className="text-base font-semibold text-[var(--dash-text)] leading-snug truncate">
+                {formatNaturalTitle(product.name)}
+              </h2>
             </div>
           </div>
+
           <button
-            onClick={closeDrawer}
-            className="p-2 text-[#8B949E] hover:text-[#E6EDF3] hover:bg-[#21283A] rounded-lg transition-colors"
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar"
+            className="p-1.5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
           >
-            <X size={20} />
+            <X size={16} />
           </button>
         </div>
 
-        {/* Content Scroll */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4 custom-scrollbar">
-          {/* Status Badge */}
-          <div className={`p-3.5 rounded-xl border ${statusConfig.bg} ${statusConfig.border} flex items-center justify-between`}>
-            <span className={`px-2.5 py-1 rounded-md text-xs font-bold ${statusConfig.color}`}>
-              {statusConfig.label}
-            </span>
-            {product.featured && (
-              <div className="flex items-center gap-1.5 text-[#F0B429] bg-[#161B22] px-2.5 py-1 rounded-md border border-[rgba(240,180,41,0.30)]">
-                <Star size={13} className="fill-[#F0B429]" />
-                <span className="text-xs font-bold">Destacado</span>
-              </div>
-            )}
-          </div>
+        {/* Tabs */}
+        <div className="flex items-center gap-1 px-4 pt-3 border-b border-[var(--dash-border)]">
+          {(
+            [
+              { id: "summary", label: "Resumen" },
+              { id: "costs", label: "Costos y margen" },
+              { id: "variants", label: "Variantes" },
+            ] as const
+          ).map((item) => {
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors ${
+                  active
+                    ? "border-[var(--dash-gold)] text-[var(--dash-gold-text)]"
+                    : "border-transparent text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
 
-          {/* Quick Info Grid */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="p-3.5 bg-[#1C2333] rounded-xl border border-[#30363D]">
-              <div className="flex items-center gap-1.5 mb-1 text-xs font-semibold text-[#8B949E]">
-                <DollarSign size={14} className="text-[#F0B429]" />
-                <span>Precio Vigente</span>
-              </div>
-              <div className="flex items-baseline gap-2 flex-wrap">
-                <p className="text-lg font-black text-[#F0B429]">${dynamicPrice.toLocaleString("es-AR")}</p>
-                {hasPriceDelta && (
-                  <span className="text-xs text-[#8B949E] line-through">${price.toLocaleString("es-AR")}</span>
-                )}
-              </div>
-              {activePromo && (
-                <p className="text-[11px] font-semibold text-[#3FB950] mt-0.5">
-                  Promo activa: {activePromo.name}
-                </p>
-              )}
-            </div>
-            <div className="p-3.5 bg-[#1C2333] rounded-xl border border-[#30363D]">
-              <div className="flex items-center gap-1.5 mb-1 text-xs font-semibold text-[#8B949E]">
-                <Activity size={14} className="text-[#388BFD]" />
-                <span>Margen</span>
-              </div>
-              <p className={`text-lg font-black ${margin >= 45 ? "text-[#3FB950]" : margin >= 25 ? "text-[#F0B429]" : "text-[#FF7B54]"}`}>
-                {margin}%
-              </p>
-            </div>
-            <div className="p-3.5 bg-[#1C2333] rounded-xl border border-[#30363D]">
-              <div className="flex items-center gap-1.5 mb-1 text-xs font-semibold text-[#8B949E]">
-                <Package size={14} className="text-[#8B949E]" />
-                <span>Costo</span>
-              </div>
-              <p className="text-lg font-bold text-[#E6EDF3]">${cost.toFixed(2)}</p>
-            </div>
-            <div className="p-3.5 bg-[#1C2333] rounded-xl border border-[#30363D]">
-              <div className="flex items-center gap-1.5 mb-1 text-xs font-semibold text-[#8B949E]">
-                <Clock size={14} className="text-[#8B949E]" />
-                <span>Preparación</span>
-              </div>
-              <p className="text-lg font-bold text-[#E6EDF3]">{product.preparationTime || 5} min</p>
-            </div>
-          </div>
-
-          {/* Ingredients Section */}
-          {recipe && ingredients.length > 0 && (
-            <div className="space-y-3 bg-[#1C2333] p-4 rounded-xl border border-[#30363D]">
-              <div className="flex items-center justify-between pb-2 border-b border-[#30363D]">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#F0B429] uppercase tracking-wider">
-                  <Beaker size={15} />
-                  <span>Mapeo de Ingredientes</span>
-                </div>
-                <span className="text-xs text-[#8B949E] font-semibold">{ingredients.length} ingredientes</span>
-              </div>
-              <div className="space-y-2">
-                {ingredients.map((ingredient: any, idx: number) => {
-                  const inventoryItem = ingredient.inventoryItem;
-                  const availableStock = inventoryItem?.stock || 0;
-                  const requiredQuantity = ingredient.quantity || 0;
-                  const isAvailable = availableStock >= requiredQuantity;
-                  const stockPercent = availableStock > 0 ? (availableStock / requiredQuantity) * 100 : 0;
-
-                  return (
-                    <div
-                      key={idx}
-                      className="flex items-center justify-between bg-[#161B22] p-2.5 rounded-lg border border-[#30363D]"
-                    >
-                      <div className="flex items-center gap-2.5 flex-1 min-w-0">
-                        <div className={`p-1.5 rounded-md ${isAvailable ? "bg-[rgba(63,185,80,0.15)] text-[#3FB950]" : "bg-[rgba(248,81,73,0.15)] text-[#F85149]"}`}>
-                          {isAvailable ? <CheckCircle size={13} /> : <AlertTriangle size={13} />}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-bold text-[#E6EDF3] truncate">
-                            {inventoryItem?.name || "Ítem desconocido"}
-                          </p>
-                          <div className="flex items-center gap-2 mt-0.5 text-xs text-[#8B949E]">
-                            <span>Requerido: {requiredQuantity} {ingredient.unit}</span>
-                            <span>·</span>
-                            <span className={isAvailable ? "text-[#3FB950]" : "text-[#F85149]"}>
-                              Disponible: {availableStock} {inventoryItem?.unit || ingredient.unit}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex flex-col items-end gap-1 ml-3 shrink-0">
-                        <span className="text-xs font-bold text-[#8B949E]">{stockPercent.toFixed(0)}%</span>
-                        <div className="w-14 h-1.5 bg-[#0D1117] rounded-full overflow-hidden">
-                          <div
-                            className={`h-full ${isAvailable ? "bg-[#3FB950]" : "bg-[#F85149]"}`}
-                            style={{ width: `${Math.min(100, stockPercent)}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Variantes del Producto */}
-          {variants.length > 0 && (
-            <div className="space-y-2.5 bg-[#1C2333] p-4 rounded-xl border border-[#30363D]">
-              <div className="flex items-center justify-between pb-2 border-b border-[#30363D]">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#F0B429] uppercase tracking-wider">
-                  <Sparkles size={15} />
-                  <span>Variantes Registradas</span>
-                </div>
-                <span className="text-xs text-[#8B949E]">{variants.length} presentaciones</span>
-              </div>
-              <div className="space-y-2">
-                {variants.map((v) => {
-                  const vCost = v.totalCost ?? 0;
-                  const vPrice = (v as any).newPrice || product.price;
-                  const vMargin = vPrice > 0 ? Math.round(((vPrice - vCost) / vPrice) * 100) : 0;
-                  return (
-                    <div
-                      key={v._id}
-                      className="p-3 bg-[#161B22] border border-[#30363D] rounded-lg flex items-center justify-between"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="text-xs font-bold text-[#E6EDF3]">
-                            {v.variantName || v.name}
-                          </p>
-                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#388BFD]/15 text-[#388BFD] border border-[#388BFD]/30 uppercase">
-                            Variante
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-[#8B949E] mt-0.5">
-                          Costo: ${vCost.toFixed(1)} · PVP: ${vPrice.toFixed(0)}
-                        </p>
-                      </div>
-                      <span className={`text-xs font-black ${vMargin >= 40 ? "text-[#3FB950]" : "text-[#F0B429]"}`}>
-                        {vMargin}% mg
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          {tab === "summary" && (
+            <>
+              {/* Hero de precios */}
+              <div className="rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] text-[var(--dash-text-muted)]">
+                    Precio vigente en carta
+                  </p>
+                  <div className="flex items-baseline gap-2 mt-0.5">
+                    <span className="text-2xl font-bold text-[var(--dash-text)] dash-tabular">
+                      {formatProductPrice(effectivePrice)}
+                    </span>
+                    {hasDiffPrice && (
+                      <span className="text-xs text-[var(--dash-text-muted)] line-through dash-tabular">
+                        {formatProductPrice(product.price)}
                       </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Menus Section */}
-          {menuIds && menuIds.length > 0 && (
-            <div className="space-y-2.5 bg-[#1C2333] p-4 rounded-xl border border-[#30363D]">
-              <div className="flex items-center justify-between pb-2 border-b border-[#30363D]">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#388BFD] uppercase tracking-wider">
-                  <Layers size={15} />
-                  <span>Menús Asociados</span>
-                </div>
-                <span className="text-xs text-[#8B949E]">{menuIds.length} menús</span>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {menuIds.map((menuId: string, idx: number) => (
-                  <div
-                    key={idx}
-                    className="px-2.5 py-1.5 bg-[#161B22] border border-[#30363D] rounded-lg flex items-center gap-1.5 text-xs font-medium text-[#E6EDF3]"
-                  >
-                    <Layers size={12} className="text-[#388BFD]" />
-                    <span>Menú #{menuId.slice(0, 8)}</span>
+                    )}
                   </div>
-                ))}
+                  {product.activePromotion && (
+                    <p className="text-[11px] font-medium text-[var(--dash-gold-text)] mt-1">
+                      Promo activa: {product.activePromotion.name} ({promoBadge})
+                    </p>
+                  )}
+                </div>
+
+                <div className="text-right">
+                  <p className="text-[11px] text-[var(--dash-text-muted)]">
+                    Margen
+                  </p>
+                  <p
+                    className={`text-xl font-bold dash-tabular mt-0.5 ${getMarginToneClass(
+                      margin
+                    )}`}
+                  >
+                    {margin !== null ? `${margin}%` : "N/A"}
+                  </p>
+                </div>
+              </div>
+
+              {/* Estado y tiempo */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-3">
+                  <p className="text-[11px] text-[var(--dash-text-muted)]">Estado</p>
+                  <p
+                    className={`text-xs font-semibold mt-1 ${
+                      product.available
+                        ? "text-[var(--dash-success-text)]"
+                        : "text-[var(--dash-danger-text)]"
+                    }`}
+                  >
+                    {product.available ? "Disponible en carta" : "Pausado"}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-3">
+                  <p className="text-[11px] text-[var(--dash-text-muted)]">
+                    Tiempo de preparación
+                  </p>
+                  <p className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--dash-text)] mt-1 dash-tabular">
+                    <Clock size={12} className="text-[var(--dash-text-muted)]" />
+                    {product.preparationTime || 0} min
+                  </p>
+                </div>
+              </div>
+
+              {/* Descripción */}
+              {product.description && (
+                <div className="space-y-1.5">
+                  <h3 className="text-xs font-semibold text-[var(--dash-text)]">
+                    Descripción comercial
+                  </h3>
+                  <p className="text-xs text-[var(--dash-text-secondary)] leading-relaxed">
+                    {product.description}
+                  </p>
+                </div>
+              )}
+
+              {/* Restricciones dietéticas */}
+              {(product.dietaryRestrictions?.length ?? 0) > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-semibold text-[var(--dash-text)]">
+                    Restricciones dietéticas
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {product.dietaryRestrictions.map((code) => (
+                      <span
+                        key={code}
+                        className="px-2 py-0.5 rounded-full text-[11px] font-medium border border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
+                      >
+                        {getDietaryLabel(code)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Tags */}
+              {(product.tags?.length ?? 0) > 0 && (
+                <div className="space-y-2">
+                  <h3 className="text-xs font-semibold text-[var(--dash-text)]">
+                    Etiquetas
+                  </h3>
+                  <div className="flex flex-wrap gap-1.5">
+                    {product.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)]"
+                      >
+                        <Tag size={10} />
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+
+          {tab === "costs" && <ProductCostCalculator product={product} />}
+
+          {tab === "variants" && (
+            <div className="space-y-3 text-xs">
+              <div className="rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-4 space-y-2">
+                <p className="font-semibold text-[var(--dash-text)]">
+                  Clasificación en carta
+                </p>
+                <dl className="grid grid-cols-2 gap-y-2 gap-x-3 pt-1">
+                  <dt className="text-[var(--dash-text-muted)]">Tipo</dt>
+                  <dd className="text-[var(--dash-text)] font-medium">
+                    {product.type === "drink" ? "Bebida / Mixología" : "Comida / Plato"}
+                  </dd>
+                  {product.type === "drink" && (
+                    <>
+                      <dt className="text-[var(--dash-text-muted)]">Estilo</dt>
+                      <dd className="text-[var(--dash-text)] font-medium">
+                        {product.drinkStyle === "author" ? "De autor" : "Clásico"}
+                      </dd>
+                    </>
+                  )}
+                  <dt className="text-[var(--dash-text-muted)]">Subcategoría</dt>
+                  <dd className="text-[var(--dash-text)] font-medium">
+                    {formatNaturalTitle(product.subcategory) || "No definida"}
+                  </dd>
+                </dl>
+              </div>
+
+              <div className="rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-4 space-y-1.5">
+                <p className="font-semibold text-[var(--dash-text)]">
+                  Menús asignados
+                </p>
+                <p className="text-[var(--dash-text-muted)]">
+                  {(product.menuIds?.length ?? 0) > 0
+                    ? `Presente en ${product.menuIds!.length} menú${
+                        product.menuIds!.length === 1 ? "" : "s"
+                      }.`
+                    : "Disponible en la carta general sin restricción de menú."}
+                </p>
               </div>
             </div>
           )}
+        </div>
 
-          {/* Description & Tags */}
-          <div className="bg-[#1C2333] p-4 rounded-xl border border-[#30363D] space-y-3">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#8B949E] uppercase tracking-wider pb-2 border-b border-[#30363D]">
-              <Tag size={14} />
-              <span>Información Comercial</span>
-            </div>
-            {product.description ? (
-              <p className="text-xs text-[#8B949E] leading-relaxed">{product.description}</p>
-            ) : (
-              <p className="text-xs text-[#8B949E]/50 italic">Sin descripción registrada</p>
-            )}
-
-            {Array.isArray(product.tags) && product.tags.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {product.tags.map((tag, idx) => (
-                  <span key={idx} className="text-xs px-2 py-0.5 bg-[#21283A] text-[#8B949E] rounded-md border border-[#30363D]">
-                    #{tag}
-                  </span>
-                ))}
+        {/* Footer sticky */}
+        <div className="p-4 border-t border-[var(--dash-border)] bg-[var(--dash-surface)] flex items-center justify-between gap-2">
+          {confirmDelete ? (
+            <>
+              <span className="text-xs font-medium text-[var(--dash-danger-text)]">
+                ¿Eliminar este producto?
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="px-3 py-2 rounded-xl text-xs font-medium border border-[var(--dash-border)] text-[var(--dash-text-secondary)]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={handleConfirmDelete}
+                  className="px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--dash-danger)] text-white"
+                >
+                  {deleting ? "Eliminando..." : "Confirmar"}
+                </button>
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* Footer Actions */}
-        <div className="p-4 border-t border-[#30363D] shrink-0 flex gap-2.5 bg-[#1C2333]">
-          {onEdit && (
-            <button
-              onClick={() => { onEdit(product); closeDrawer(); }}
-              className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-[rgba(240,180,41,0.15)] border border-[rgba(240,180,41,0.30)] text-[#F0B429] hover:bg-[rgba(240,180,41,0.25)] rounded-lg transition-colors font-bold text-xs uppercase tracking-wider"
-            >
-              <Pencil size={14} />
-              <span>Editar</span>
-            </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-danger-text)] hover:border-[var(--dash-danger-border)]"
+              >
+                <Trash2 size={14} />
+                Eliminar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onEdit(product);
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[var(--dash-gold)] text-[#09090b] hover:opacity-90"
+              >
+                <Pencil size={14} />
+                Editar producto
+              </button>
+            </>
           )}
-          {onDelete && (
-            <button
-              onClick={() => { if (confirm("¿Eliminar este producto?")) { onDelete(product._id!); closeDrawer(); } }}
-              className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[rgba(248,81,73,0.12)] border border-[rgba(248,81,73,0.30)] text-[#F85149] hover:bg-[rgba(248,81,73,0.22)] rounded-lg transition-colors font-bold text-xs uppercase tracking-wider"
-            >
-              <Trash2 size={14} />
-              <span>Eliminar</span>
-            </button>
-          )}
         </div>
-      </div>
-    </>
+      </aside>
+    </div>
   );
 }

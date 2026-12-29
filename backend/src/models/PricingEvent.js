@@ -4,7 +4,18 @@ const pricingEventSchema = new mongoose.Schema(
   {
     type: {
       type: String,
-      enum: ["MULTIPLIER_CHANGE", "PROMOTION_ACTIVATED", "CAPACITY_WARNING", "MANUAL_ADJUSTMENT"],
+      enum: [
+        "MULTIPLIER_CHANGE",
+        "PROMOTION_ACTIVATED",
+        "HAPPY_HOUR_STARTED",
+        "CAPACITY_WARNING",
+        "MANUAL_ADJUSTMENT",
+        "SYSTEM_CONFIG",
+        "DISCOUNT_APPLIED",
+        "DISCOUNT_APPROVED",
+        "DISCOUNT_REJECTED",
+        "DISCOUNT_REMOVED",
+      ],
       required: true,
     },
     title: {
