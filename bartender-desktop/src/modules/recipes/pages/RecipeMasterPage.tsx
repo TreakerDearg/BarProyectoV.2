@@ -1,286 +1,406 @@
-"use client";
-
-import { useState, useEffect, useMemo, useCallback } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import {
-  getRecipes,
-  createRecipe,
-  updateRecipe,
-  deleteRecipe,
-  createRecipeVariant,
-} from "../services/recipeService";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertCircle, BookOpen } from "lucide-react";
 import type { Recipe } from "../types/recipe";
-import RecipeHeader from "../components/RecipeHeader";
-import RecipeGrid from "../components/RecipeGrid";
-import RecipeDetailDrawer from "../components/RecipeDetailDrawer";
-import RecipeBuilderModal from "../components/RecipeBuilderModal";
-import RecipeVariantModal from "../components/RecipeVariantModal";
-import RecipeExecutiveDashboard from "../components/RecipeExecutiveDashboard";
+import type { InventoryItem } from "../../inventory/types/inventory";
+import type { Product } from "../../../types/product";
+import {
+  createRecipe,
+  createRecipeVariant,
+  deleteRecipe,
+  getRecipes,
+  updateRecipe,
+} from "../services/recipeService";
+import {
+  createProduct,
+  getProducts,
+} from "../../products/services/productService";
+import { getInventory } from "../../inventory/services/inventoryService";
+import { socketService } from "../../../services/socket";
+import {
+  computeRecipeMargin,
+  computeRecipeTotalCost,
+  getIngredientDisplayName,
+  getRecipeDisplayName,
+  getRecipeSalePrice,
+} from "../utils/recipeViewHelpers";
+import RecipesTopBar, {
+  type RecipesTab,
+  type RegistryView,
+  type StationFilter,
+} from "../components/redesign/RecipesTopBar";
+import HeroRecipeSpotlight from "../components/redesign/HeroRecipeSpotlight";
+import RecipeRegistryList from "../components/redesign/RecipeRegistryList";
+import RecipeDesignerView, {
+  type DesignerSavePayload,
+} from "../components/redesign/RecipeDesignerView";
+import RecipesCostControlPanel from "../components/redesign/RecipesCostControlPanel";
 
 export default function RecipeMasterPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const location = useLocation();
-  const navigate = useNavigate();
-
-  // Primary state
   const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Active filters
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("all");
+  const [tab, setTab] = useState<RecipesTab>("library");
+  const [station, setStation] = useState<StationFilter>("all");
+  const [view, setView] = useState<RegistryView>("grid");
+  const [search, setSearch] = useState("");
 
-  // Determine active view / station from URL or state
-  const activeStation = useMemo<"all" | "drink" | "food" | "dashboard">(() => {
-    const viewParam = searchParams.get("view");
-    if (viewParam === "dashboard") return "dashboard";
+  const [heroRecipeId, setHeroRecipeId] = useState<string | null>(null);
+  const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
+  const [variantParent, setVariantParent] = useState<Recipe | null>(null);
+  const [defaultCreateType, setDefaultCreateType] = useState<"drink" | "food">("drink");
 
-    const typeParam = searchParams.get("type");
-    if (typeParam === "drink" || typeParam === "food") return typeParam;
-
-    return "all";
-  }, [searchParams]);
-
-  // Drawer & Modal States
-  const [selectedRecipeForDrawer, setSelectedRecipeForDrawer] = useState<Recipe | null>(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-
-  const [isBuilderOpen, setIsBuilderOpen] = useState(false);
-  const [recipeToEdit, setRecipeToEdit] = useState<Recipe | null>(null);
-  const [builderStation, setBuilderStation] = useState<"drink" | "food">("drink");
-
-  const [isVariantModalOpen, setIsVariantModalOpen] = useState(false);
-  const [parentRecipeForVariant, setParentRecipeForVariant] = useState<Recipe | null>(null);
-
-  // Fetch all recipes
-  const loadRecipes = useCallback(async () => {
+  const loadData = useCallback(async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      setError(null);
-      const data = await getRecipes();
-      setRecipes(Array.isArray(data) ? data : []);
-    } catch (err: any) {
-      console.error("Failed to load recipes:", err);
-      setError("No se pudo cargar el recetario & escandallos. Intenta nuevamente.");
-      setRecipes([]);
+      const [recRes, invRes, prodRes] = await Promise.allSettled([
+        getRecipes(),
+        getInventory({ limit: 500 }),
+        getProducts(),
+      ]);
+
+      if (recRes.status === "fulfilled") {
+        setRecipes(Array.isArray(recRes.value) ? recRes.value : []);
+        setError(null);
+      } else {
+        setError("No se pudieron cargar las recetas.");
+      }
+
+      if (invRes.status === "fulfilled") {
+        setInventory(Array.isArray(invRes.value) ? invRes.value : []);
+      }
+      if (prodRes.status === "fulfilled") {
+        setProducts(Array.isArray(prodRes.value) ? prodRes.value : []);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Error cargando el recetario"
+      );
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadRecipes();
-  }, [loadRecipes]);
+    void loadData();
+    socketService.connect();
+    const onRefresh = () => {
+      void loadData();
+    };
+    socketService.on("recipe:created", onRefresh);
+    socketService.on("recipe:updated", onRefresh);
+    socketService.on("recipe:deleted", onRefresh);
+    socketService.on("inventory:stock_changed", onRefresh);
+    return () => {
+      socketService.off("recipe:created", onRefresh);
+      socketService.off("recipe:updated", onRefresh);
+      socketService.off("recipe:deleted", onRefresh);
+      socketService.off("inventory:stock_changed", onRefresh);
+    };
+  }, [loadData]);
 
-  // Handle station change
-  const handleStationChange = (station: "all" | "drink" | "food" | "dashboard") => {
-    if (station === "dashboard") {
-      setSearchParams({ view: "dashboard" });
-    } else if (station === "all") {
-      setSearchParams({});
-    } else {
-      setSearchParams({ type: station });
+  const inventoryMap = useMemo(() => {
+    const map = new Map<string, InventoryItem>();
+    for (const i of inventory) {
+      if (i._id) map.set(String(i._id), i);
     }
-  };
+    return map;
+  }, [inventory]);
 
-  const safeRecipes = useMemo(() => (Array.isArray(recipes) ? recipes : []), [recipes]);
+  const productsById = useMemo(() => {
+    const map = new Map<string, Product>();
+    for (const p of products) {
+      if (p._id) map.set(String(p._id), p);
+    }
+    return map;
+  }, [products]);
 
-  // Categories list extracted from recipes
-  const categories = useMemo(() => {
-    const set = new Set<string>();
-    safeRecipes.forEach((r) => {
-      if (r && r.category) set.add(r.category);
-    });
-    return Array.from(set).sort();
-  }, [safeRecipes]);
-
-  // Symmetrical KPIs for Header
-  const totalCount = safeRecipes.length;
-  const drinksCount = useMemo(() => safeRecipes.filter((r) => r?.type === "drink").length, [safeRecipes]);
-  const foodCount = useMemo(() => safeRecipes.filter((r) => r?.type === "food").length, [safeRecipes]);
-  const avgMargin = useMemo(() => {
-    let totalRev = 0;
-    let totalCost = 0;
-    safeRecipes.forEach((r) => {
-      if (!r) return;
-      const price = typeof r.product === "object" && r.product?.price ? r.product.price : 0;
-      const cost = r.totalCost || 0;
-      if (price > 0) {
-        totalRev += price;
-        totalCost += cost;
+  const variantsByParent = useMemo(() => {
+    const map = new Map<string, Recipe[]>();
+    for (const r of recipes) {
+      if (r.parentId) {
+        const list = map.get(String(r.parentId)) || [];
+        list.push(r);
+        map.set(String(r.parentId), list);
       }
+    }
+    return map;
+  }, [recipes]);
+
+  const counts = useMemo(
+    () => ({
+      all: recipes.length,
+      drink: recipes.filter((r) => r.type === "drink").length,
+      food: recipes.filter((r) => r.type === "food").length,
+    }),
+    [recipes]
+  );
+
+  const filteredRecipes = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return recipes.filter((r) => {
+      if (station !== "all" && r.type !== station) return false;
+      if (!q) return true;
+      const name = getRecipeDisplayName(r).toLowerCase();
+      const cat = (r.category || "").toLowerCase();
+      const ingMatch = (r.ingredients ?? []).some((ing) =>
+        getIngredientDisplayName(ing, inventoryMap).toLowerCase().includes(q)
+      );
+      return name.includes(q) || cat.includes(q) || ingMatch;
     });
-    return totalRev > 0 ? Math.round(((totalRev - totalCost) / totalRev) * 100) : 72;
-  }, [safeRecipes]);
+  }, [recipes, station, search, inventoryMap]);
 
-  // Drawer handlers
-  const handleViewRecipe = (recipe: Recipe) => {
-    setSelectedRecipeForDrawer(recipe);
-    setIsDrawerOpen(true);
-  };
-
-  // Builder handlers
-  const handleCreateNew = (type: "drink" | "food") => {
-    setRecipeToEdit(null);
-    setBuilderStation(type);
-    setIsBuilderOpen(true);
-  };
-
-  const handleEditRecipe = (recipe: Recipe) => {
-    setRecipeToEdit(recipe);
-    setBuilderStation(recipe.type || "drink");
-    setIsDrawerOpen(false);
-    setIsBuilderOpen(true);
-  };
-
-  const handleSaveRecipe = async (recipeData: Recipe) => {
-    if (recipeData._id) {
-      await updateRecipe(recipeData._id, recipeData);
-    } else {
-      await createRecipe(recipeData);
+  // Hero por defecto: la seleccionada o la de mayor margen
+  const heroRecipe = useMemo(() => {
+    if (heroRecipeId) {
+      const found = filteredRecipes.find((r) => r._id === heroRecipeId);
+      if (found) return found;
     }
-    await loadRecipes();
+    if (filteredRecipes.length === 0) return null;
+    return [...filteredRecipes].sort((a, b) => {
+      const ma =
+        computeRecipeMargin(
+          computeRecipeTotalCost(a, inventoryMap),
+          getRecipeSalePrice(a, productsById)
+        ).marginPct ?? -999;
+      const mb =
+        computeRecipeMargin(
+          computeRecipeTotalCost(b, inventoryMap),
+          getRecipeSalePrice(b, productsById)
+        ).marginPct ?? -999;
+      return mb - ma;
+    })[0];
+  }, [filteredRecipes, heroRecipeId, inventoryMap, productsById]);
+
+  const openNewDesigner = (type: "drink" | "food") => {
+    setDefaultCreateType(type);
+    setEditingRecipe(null);
+    setVariantParent(null);
+    setTab("designer");
   };
 
-  // Variant Modal handlers
-  const handleOpenAddVariant = (recipe: Recipe) => {
-    setParentRecipeForVariant(recipe);
-    setIsVariantModalOpen(true);
+  const openEditDesigner = (recipe: Recipe) => {
+    setEditingRecipe(recipe);
+    setVariantParent(null);
+    setTab("designer");
   };
 
-  const handleSaveVariant = async (data: {
-    parentRecipeId: string;
-    variantName: string;
-    variantType: "size" | "spirit" | "dietary";
-    productId?: string;
-    multiplier?: number;
-    ingredientReplacements?: Array<{
-      originalItemId: string;
-      newItemId: string;
-      newQuantity?: number;
-      newUnit?: string;
-    }>;
-    excludedIngredientIds?: string[];
-    additionalIngredients?: Array<{
-      inventoryItem: string;
-      quantity: number;
-      unit: string;
-    }>;
-    newPrice?: number;
-    additionalCost?: number;
-  }) => {
-    if (!parentRecipeForVariant) return;
+  const openVariantDesigner = (parent: Recipe) => {
+    setEditingRecipe(null);
+    setVariantParent(parent);
+    setTab("designer");
+  };
 
-    try {
-      await createRecipeVariant(data.parentRecipeId, {
-        productId: data.productId,
-        variantName: data.variantName,
-        variantType: data.variantType,
-        multiplier: data.multiplier,
-        ingredientReplacements: data.ingredientReplacements,
-        excludedIngredientIds: data.excludedIngredientIds,
-        additionalIngredients: data.additionalIngredients,
-        newPrice: data.newPrice,
-        additionalCost: data.additionalCost,
+  const handleSaveDesigner = async (payload: DesignerSavePayload) => {
+    let productId = payload.existingProductId;
+
+    if (payload.productMode === "create") {
+      const createdProduct = await createProduct({
+        name: payload.newProductName,
+        description: payload.method || "",
+        price: payload.newProductPrice,
+        cost: 0,
+        category: payload.category,
+        type: payload.type,
+        drinkStyle: payload.type === "drink" ? "author" : undefined,
+        image: payload.image || undefined,
+        available: true,
+        featured: false,
+        tags: [],
+        dietaryRestrictions: [],
+        preparationTime: Math.max(
+          1,
+          Math.round(
+            payload.steps.reduce((acc, s) => acc + Number(s.time || 0), 0) / 60
+          )
+        ),
       });
-    } catch (err) {
-      console.error("Error creando receta variante via API, usando fallback:", err);
-      // Create new clone variant
-      const mult = data.multiplier || 1.0;
-      const baseCost = parentRecipeForVariant.totalCost || 0;
-      const parentName =
-        typeof parentRecipeForVariant.product === "object" && parentRecipeForVariant.product?.name
-          ? parentRecipeForVariant.product.name
-          : parentRecipeForVariant.name || "Receta";
-
-      const clonedRecipe: Recipe = {
-        ...parentRecipeForVariant,
-        _id: undefined,
-        name: `${parentName} (${data.variantName})`,
-        variantName: data.variantName,
-        variantType: data.variantType,
-        newPrice: data.newPrice,
-        parentId: data.parentRecipeId,
-        isPrimary: false,
-        totalCost: Math.round(baseCost * mult + (data.additionalCost || 0)),
-      };
-      await createRecipe(clonedRecipe);
+      if (!createdProduct?._id) {
+        throw new Error("No se pudo crear el producto en la carta.");
+      }
+      productId = createdProduct._id;
     }
-    await loadRecipes();
+
+    const recipeBody: Recipe = {
+      product: { _id: productId, name: payload.newProductName || "" },
+      type: payload.type,
+      category: payload.category,
+      method: payload.method,
+      image: payload.image || "",
+      isPrimary: payload.isPrimary,
+      parentId: payload.parentId,
+      variantName: payload.variantName,
+      variantType: payload.variantType,
+      ingredients: payload.ingredients.map((i, idx) => ({
+        inventoryItem: { _id: i.inventoryItem, name: "" },
+        quantity: i.quantity,
+        unit: i.unit,
+        order: idx,
+      })),
+      steps: payload.steps,
+    };
+
+    if (payload.recipeId) {
+      await updateRecipe(payload.recipeId, recipeBody);
+    } else if (payload.parentId && !payload.isPrimary) {
+      await createRecipeVariant(payload.parentId, {
+        ...recipeBody,
+        variantName: payload.variantName || "Variante",
+        isPrimary: false,
+      });
+    } else {
+      await createRecipe(recipeBody);
+    }
+
+    setEditingRecipe(null);
+    setVariantParent(null);
+    setTab("library");
+    await loadData();
   };
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteRecipe(id);
+      setRecipes((prev) => prev.filter((r) => r._id !== id));
+      if (heroRecipeId === id) setHeroRecipeId(null);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo eliminar la receta"
+      );
+    }
+  };
+
+  const currentDesignerVariants = editingRecipe?._id
+    ? variantsByParent.get(editingRecipe._id) ?? []
+    : [];
 
   return (
-    <div className="min-h-screen bg-background text-text-primary p-6 space-y-6">
-      {/* Unified Header */}
-      <RecipeHeader
-        activeStation={activeStation}
-        onStationChange={handleStationChange}
-        search={searchQuery}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-        selectedCategory={selectedCategory}
-        onCategoryChange={setSelectedCategory}
-        categories={categories}
-        recipes={safeRecipes}
-        totalCount={totalCount}
-        drinksCount={drinksCount}
-        foodCount={foodCount}
-        avgMargin={avgMargin}
-        onNewRecipe={(station) => handleCreateNew(station)}
-        onCreateDrink={() => handleCreateNew("drink")}
-        onCreateFood={() => handleCreateNew("food")}
+    <div className="p-4 lg:p-6 max-w-[1600px] mx-auto space-y-4">
+      <RecipesTopBar
+        tab={tab}
+        onTabChange={(next) => {
+          if (next === "designer" && !editingRecipe && !variantParent && heroRecipe) {
+            setEditingRecipe(heroRecipe);
+          }
+          setTab(next);
+        }}
+        station={station}
+        onStationChange={setStation}
+        counts={counts}
+        view={view}
+        onViewChange={setView}
+        search={search}
+        onSearchChange={setSearch}
+        loading={loading}
+        onRefresh={() => void loadData()}
+        onCreate={openNewDesigner}
       />
 
-      {/* Main Content: Executive Dashboard OR Recipe Grid */}
-      {activeStation === "dashboard" ? (
-        <RecipeExecutiveDashboard
-          recipes={recipes}
-          onCreateNew={handleCreateNew}
-          onSelectRecipe={handleViewRecipe}
-        />
-      ) : (
-        <RecipeGrid
-          recipes={recipes}
-          activeStation={activeStation}
-          selectedCategory={selectedCategory}
-          searchQuery={searchQuery}
-          loading={loading}
-          onViewRecipe={handleViewRecipe}
-          onEditRecipe={handleEditRecipe}
-          onAddVariant={handleOpenAddVariant}
-          onCreateNew={handleCreateNew}
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-xs font-medium text-[var(--dash-danger-text)]"
+        >
+          <AlertCircle size={14} />
+          {error}
+        </div>
+      )}
+
+      {tab === "library" && (
+        <>
+          {loading && recipes.length === 0 ? (
+            <div className="space-y-4">
+              <div className="dash-panel h-64 animate-pulse" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="dash-panel h-40 animate-pulse" />
+                ))}
+              </div>
+            </div>
+          ) : filteredRecipes.length === 0 ? (
+            <div className="dash-panel py-14 text-center space-y-2">
+              <BookOpen
+                size={24}
+                className="mx-auto text-[var(--dash-text-muted)]"
+              />
+              <p className="text-sm font-medium text-[var(--dash-text)]">
+                No encontramos fichas técnicas
+              </p>
+              <p className="text-xs text-[var(--dash-text-muted)]">
+                Crea una nueva bebida o plato para comenzar tu recetario.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {heroRecipe && (
+                <HeroRecipeSpotlight
+                  recipe={heroRecipe}
+                  variantsCount={
+                    heroRecipe._id
+                      ? (variantsByParent.get(heroRecipe._id) ?? []).length
+                      : 0
+                  }
+                  inventoryMap={inventoryMap}
+                  productsById={productsById}
+                  onOpenDesigner={openEditDesigner}
+                  onCreateVariant={openVariantDesigner}
+                />
+              )}
+
+              <div className="space-y-2.5">
+                <h2 className="text-xs font-semibold text-[var(--dash-text-muted)]">
+                  Registro de recetas ({filteredRecipes.length})
+                </h2>
+                <RecipeRegistryList
+                  recipes={filteredRecipes}
+                  selectedRecipeId={heroRecipe?._id}
+                  view={view}
+                  variantsByParent={variantsByParent}
+                  inventoryMap={inventoryMap}
+                  productsById={productsById}
+                  onSelectHero={(r) => setHeroRecipeId(r._id || null)}
+                  onEdit={openEditDesigner}
+                  onDelete={handleDelete}
+                />
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "designer" && (
+        <RecipeDesignerView
+          key={
+            editingRecipe?._id ||
+            (variantParent?._id ? `var-${variantParent._id}` : `new-${defaultCreateType}`)
+          }
+          initialRecipe={editingRecipe}
+          defaultType={defaultCreateType}
+          variantParent={variantParent}
+          variants={currentDesignerVariants}
+          inventory={inventory}
+          products={products}
+          onSave={handleSaveDesigner}
+          onCancel={() => {
+            setEditingRecipe(null);
+            setVariantParent(null);
+            setTab("library");
+          }}
+          onCreateVariant={openVariantDesigner}
+          onSelectRecipe={openEditDesigner}
         />
       )}
 
-      {/* Slide-over Detail Drawer */}
-      <RecipeDetailDrawer
-        recipe={selectedRecipeForDrawer}
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        onEdit={handleEditRecipe}
-        onAddVariant={handleOpenAddVariant}
-        onSelectVariant={(variant) => setSelectedRecipeForDrawer(variant)}
-        allVariants={recipes}
-      />
-
-      {/* 3-Step Clean Recipe Builder Modal */}
-      <RecipeBuilderModal
-        isOpen={isBuilderOpen}
-        onClose={() => setIsBuilderOpen(false)}
-        onSave={handleSaveRecipe}
-        recipeToEdit={recipeToEdit}
-        defaultStation={builderStation}
-      />
-
-      {/* Rapid Variant Creator Modal */}
-      <RecipeVariantModal
-        parentRecipe={parentRecipeForVariant}
-        isOpen={isVariantModalOpen}
-        onClose={() => setIsVariantModalOpen(false)}
-        onSaveVariant={handleSaveVariant}
-      />
+      {tab === "costs" && (
+        <RecipesCostControlPanel
+          recipes={recipes}
+          inventoryMap={inventoryMap}
+          productsById={productsById}
+          onOpenDesigner={openEditDesigner}
+        />
+      )}
     </div>
   );
 }
-

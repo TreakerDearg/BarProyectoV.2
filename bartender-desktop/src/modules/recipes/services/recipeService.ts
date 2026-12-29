@@ -72,6 +72,7 @@ const normalizeRecipe = (r: Recipe) => ({
     ? r.steps.map((s, index) => ({
         stepNumber: s.stepNumber || index + 1,
         instruction: s.instruction || "",
+        time: Number(s.time ?? 30),
       }))
     : [],
 });
