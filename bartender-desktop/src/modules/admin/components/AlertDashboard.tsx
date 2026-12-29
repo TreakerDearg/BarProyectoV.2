@@ -1,241 +1,157 @@
-"use client";
-
-import { useState, useEffect } from "react";
-import { Bell, Check, Filter, AlertTriangle, Loader2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { AlertTriangle, Bell, Check, Loader2 } from "lucide-react";
 import {
-  getAlertTriggers,
   acknowledgeAlertTrigger,
+  getAlertTriggers,
   resolveAlertTrigger,
   type AlertTrigger,
 } from "../services/alertService";
 
-export default function AlertDashboard() {
+const STATUS_META: Record<AlertTrigger["status"], { label: string; cls: string }> = {
+  active: {
+    label: "Activa",
+    cls: "border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-[var(--dash-danger-text)]",
+  },
+  acknowledged: {
+    label: "Reconocida",
+    cls: "border-[var(--dash-warning-border)] bg-[var(--dash-warning-tint)] text-[var(--dash-warning-text)]",
+  },
+  resolved: {
+    label: "Resuelta",
+    cls: "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]",
+  },
+};
+
+export default function AlertDashboard({ refreshKey = 0 }: { refreshKey?: number }) {
   const [triggers, setTriggers] = useState<AlertTrigger[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  // Fetch triggers
-  const fetchTriggers = async () => {
+  const fetchTriggers = useCallback(async () => {
     setLoading(true);
     try {
       const data = await getAlertTriggers({
         status: filterStatus !== "all" ? filterStatus : undefined,
+        limit: 80,
       });
       setTriggers(data);
-    } catch (error) {
-      console.error("Error fetching alert triggers:", error);
+    } catch {
+      setTriggers([]);
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchTriggers();
   }, [filterStatus]);
 
-  // Handle acknowledge
-  const handleAcknowledge = async (triggerId: string) => {
+  useEffect(() => {
+    void fetchTriggers();
+  }, [fetchTriggers, refreshKey]);
+
+  const handleAck = async (id: string) => {
+    setBusyId(id);
     try {
-      await acknowledgeAlertTrigger(triggerId, "current_user");
+      await acknowledgeAlertTrigger(id);
       await fetchTriggers();
-    } catch (error) {
-      console.error("Error acknowledging trigger:", error);
-      alert("Error al reconocer alerta");
+    } finally {
+      setBusyId(null);
     }
   };
 
-  // Handle resolve
-  const handleResolve = async (triggerId: string) => {
+  const handleResolve = async (id: string) => {
+    setBusyId(id);
     try {
-      await resolveAlertTrigger(triggerId);
+      await resolveAlertTrigger(id);
       await fetchTriggers();
-    } catch (error) {
-      console.error("Error resolving trigger:", error);
-      alert("Error al resolver alerta");
+    } finally {
+      setBusyId(null);
     }
   };
-
-  // Get status badge
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "active":
-        return "bg-red-500/20 border-red-500/30 text-red-400";
-      case "acknowledged":
-        return "bg-yellow-500/20 border-yellow-500/30 text-yellow-400";
-      case "resolved":
-        return "bg-green-500/20 border-green-500/30 text-green-400";
-      default:
-        return "bg-fused-bg-tertiary border-fused-glass-border text-fused-text-secondary";
-    }
-  };
-
-  // Get status label
-  const getStatusLabel = (status: string) => {
-    switch (status) {
-      case "active":
-        return "Activa";
-      case "acknowledged":
-        return "Reconocida";
-      case "resolved":
-        return "Resuelta";
-      default:
-        return status;
-    }
-  };
-
-  // Filter triggers
-  const filteredTriggers = triggers;
 
   return (
-    <div className="space-y-6">
-      {/* ================= HEADER ================= */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-lg bg-fused-violet/10 border border-fused-violet/20">
-            <Bell size={20} className="text-fused-violet" />
-          </div>
-          <div>
-            <h2 className="text-lg font-bold text-fused-text-primary">Historial de Alertas</h2>
-            <p className="text-xs text-fused-text-secondary">Monitoreo de disparos de alertas</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white/5 border border-fused-glass-border">
-            <Filter size={14} className="text-fused-text-muted" />
-            <select
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="bg-transparent text-xs text-fused-text-primary border-none outline-none cursor-pointer"
-            >
-              <option value="all">Todos los estados</option>
-              <option value="active">Activas</option>
-              <option value="acknowledged">Reconocidas</option>
-              <option value="resolved">Resueltas</option>
-            </select>
-          </div>
-        </div>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <p className="text-xs text-[var(--dash-text-muted)]">
+          Historial de disparos registrados por el motor de alertas.
+        </p>
+        <select
+          aria-label="Filtrar disparos por estado"
+          value={filterStatus}
+          onChange={(e) => setFilterStatus(e.target.value)}
+          className="h-8 px-2.5 rounded-[var(--dash-radius-control)] border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-xs text-[var(--dash-text)]"
+        >
+          <option value="all">Todos los estados</option>
+          <option value="active">Activas</option>
+          <option value="acknowledged">Reconocidas</option>
+          <option value="resolved">Resueltas</option>
+        </select>
       </div>
 
-      {/* ================= TRIGGERS LIST ================= */}
       {loading ? (
-        <div className="fused-glass-card p-8 text-center">
-          <Loader2 size={32} className="text-fused-text-muted mx-auto animate-spin" />
-          <p className="text-fused-text-muted text-sm mt-2">Cargando historial de alertas...</p>
+        <div className="py-10 text-center">
+          <Loader2 size={22} className="mx-auto animate-spin text-[var(--dash-gold)]" />
         </div>
-      ) : filteredTriggers.length === 0 ? (
-        <div className="fused-glass-card p-8 text-center">
-          <Bell size={48} className="text-fused-text-tertiary mx-auto mb-4" />
-          <h3 className="text-lg font-semibold text-fused-text-primary mb-2">No hay alertas registradas</h3>
-          <p className="text-fused-text-secondary text-sm">
-            {filterStatus === "all"
-              ? "No hay disparos de alerta en el historial"
-              : `No hay alertas con estado "${getStatusLabel(filterStatus)}"`}
+      ) : triggers.length === 0 ? (
+        <div className="py-10 text-center rounded-[var(--dash-radius-control)] border border-dashed border-[var(--dash-border)] space-y-1.5">
+          <Bell size={28} className="mx-auto text-[var(--dash-text-muted)] opacity-45" aria-hidden="true" />
+          <p className="text-xs font-medium text-[var(--dash-text)]">Sin disparos registrados</p>
+          <p className="text-[11px] text-[var(--dash-text-muted)]">
+            Pulsa Evaluar ahora para comprobar todas las reglas activas contra los datos reales.
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredTriggers.map((trigger) => (
-            <div key={trigger._id} className="fused-nebula-panel p-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="flex-1 space-y-3">
-                  {/* Header */}
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-fused-violet/10 border border-fused-violet/20">
-                      <AlertTriangle size={16} className="text-fused-violet" />
-                    </div>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <h4 className="text-sm font-semibold text-fused-text-primary">
-                          {trigger.ruleName}
-                        </h4>
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider border ${getStatusBadge(
-                            trigger.status
-                          )}`}
-                        >
-                          {getStatusLabel(trigger.status)}
-                        </span>
-                      </div>
-                      <p className="text-xs text-fused-text-secondary">
-                        {new Date(trigger.triggeredAt).toLocaleString("es-MX", {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Condition */}
-                  <div className="bg-fused-bg-tertiary rounded-lg p-3 border border-fused-glass-border">
-                    <div className="flex items-center gap-4 text-sm">
-                      <span className="text-fused-text-tertiary">Valor:</span>
-                      <span className="text-fused-text-primary font-semibold">
-                        {trigger.metricValue}
-                      </span>
-                      <span className="text-fused-text-tertiary">|</span>
-                      <span className="text-fused-text-tertiary">Condición:</span>
-                      <span className="text-fused-text-primary font-mono text-xs">
-                        {trigger.condition.metric} {trigger.condition.operator}{" "}
-                        {trigger.condition.value}
+        <ul className="space-y-2">
+          {triggers.map((t) => {
+            const st = STATUS_META[t.status] || STATUS_META.active;
+            return (
+              <li
+                key={t._id}
+                className="rounded-[var(--dash-radius-control)] border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <AlertTriangle size={15} className="text-[var(--dash-warning-text)] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-semibold text-[var(--dash-text)]">{t.ruleName}</span>
+                      <span className={`px-2 py-0.5 rounded-[6px] border text-[10px] font-semibold ${st.cls}`}>
+                        {st.label}
                       </span>
                     </div>
-                  </div>
-
-                  {/* Timestamps */}
-                  <div className="flex items-center gap-4 text-xs text-fused-text-tertiary">
-                    {trigger.acknowledgedAt && (
-                      <div className="flex items-center gap-1">
-                        <Check size={12} />
-                        <span>Reconocida: {new Date(trigger.acknowledgedAt).toLocaleString("es-MX")}</span>
-                      </div>
-                    )}
-                    {trigger.resolvedAt && (
-                      <div className="flex items-center gap-1">
-                        <Check size={12} />
-                        <span>Resuelta: {new Date(trigger.resolvedAt).toLocaleString("es-MX")}</span>
-                      </div>
-                    )}
+                    <p className="text-xs text-[var(--dash-text-secondary)] mt-0.5">
+                      {t.message || `Valor medido: ${t.metricValue} (${t.condition.metric} ${t.condition.operator} ${t.condition.value})`}
+                    </p>
+                    <p className="text-[11px] text-[var(--dash-text-muted)] mt-1 tabular-nums">
+                      {new Date(t.triggeredAt).toLocaleString("es-AR")}
+                    </p>
                   </div>
                 </div>
 
-                {/* Actions */}
-                <div className="flex flex-col gap-2">
-                  {trigger.status === "active" && (
-                    <>
+                {t.status !== "resolved" && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {t.status === "active" && (
                       <button
-                        onClick={() => handleAcknowledge(trigger._id)}
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-yellow-500/10 border border-yellow-500/20 text-yellow-400 hover:bg-yellow-500/20 transition-all"
+                        type="button"
+                        disabled={busyId === t._id}
+                        onClick={() => void handleAck(t._id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] border border-[var(--dash-warning-border)] bg-[var(--dash-warning-tint)] text-[11px] font-medium text-[var(--dash-warning-text)]"
                       >
-                        <Check size={14} />
                         Reconocer
                       </button>
-                      <button
-                        onClick={() => handleResolve(trigger._id)}
-                        className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-green-500/10 border border-green-500/20 text-green-400 hover:bg-green-500/20 transition-all"
-                      >
-                        <Check size={14} />
-                        Resolver
-                      </button>
-                    </>
-                  )}
-                  {trigger.status === "acknowledged" && (
+                    )}
                     <button
-                      onClick={() => handleResolve(trigger._id)}
-                      className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-green-500/10 border border-green-500/20 text-green-400 hover:bg-green-500/20 transition-all"
+                      type="button"
+                      disabled={busyId === t._id}
+                      onClick={() => void handleResolve(t._id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[6px] border border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[11px] font-medium text-[var(--dash-success-text)]"
                     >
-                      <Check size={14} />
+                      <Check size={12} />
                       Resolver
                     </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

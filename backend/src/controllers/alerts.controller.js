@@ -1,152 +1,197 @@
-import { ok, badRequest } from '../utils/response.js';
-import { logger } from '../config/logger.js';
+import mongoose from "mongoose";
+import AlertRule from "../models/AlertRule.js";
+import AlertTrigger from "../models/AlertTrigger.js";
+import { ok, created, badRequest, notFound } from "../utils/response.js";
+import { evaluateRuleCondition, runAlertEvaluation } from "../services/alertEngine.js";
+import { logger } from "../config/logger.js";
 
-/**
- * Create a custom alert
- */
-export const createAlert = async (req, res) => {
-  try {
-    const { name, type, condition, threshold, message, enabled } = req.body;
+const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
-    // TODO: Save alert to database
-    // For now, just log the alert creation
-    logger.info('[Alerts] Custom alert created', {
-      userId: req.user?.id,
-      alert: { name, type, condition, threshold, message, enabled },
-    });
-
-    return ok(res, {
-      message: 'Alert created successfully',
-      alert: {
-        id: Date.now().toString(),
-        name,
-        type,
-        condition,
-        threshold,
-        message,
-        enabled,
-        createdAt: new Date().toISOString(),
-      },
-    });
-  } catch (error) {
-    logger.error('[Alerts] Error creating alert:', error);
-    return badRequest(res, 'Error creating alert');
-  }
+export const getAlertRules = async (req, res) => {
+  const rules = await AlertRule.find().sort({ createdAt: -1 }).lean();
+  return ok(res, { rules });
 };
 
-/**
- * Get all custom alerts
- */
-export const getAlerts = async (req, res) => {
-  try {
-    // TODO: Fetch alerts from database
-    // For now, return sample data
-    const alerts = [
-      {
-        id: '1',
-        name: 'Low Stock Alert',
-        type: 'inventory',
-        condition: 'stock_below',
-        threshold: 10,
-        message: 'Stock is running low',
-        enabled: true,
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: '2',
-        name: 'High Sales Alert',
-        type: 'sales',
-        condition: 'sales_above',
-        threshold: 1000,
-        message: 'Sales target exceeded',
-        enabled: true,
-        createdAt: new Date().toISOString(),
-      },
-    ];
-
-    logger.info('[Alerts] Alerts retrieved successfully');
-    return ok(res, { alerts });
-  } catch (error) {
-    logger.error('[Alerts] Error fetching alerts:', error);
-    return badRequest(res, 'Error fetching alerts');
-  }
+export const getAlertRuleById = async (req, res) => {
+  const { id } = req.params;
+  if (!isValidId(id)) return badRequest(res, "ID inválido");
+  const rule = await AlertRule.findById(id).lean();
+  if (!rule) return notFound(res, "Regla no encontrada");
+  return ok(res, { rule });
 };
 
-/**
- * Update an alert
- */
-export const updateAlert = async (req, res) => {
-  try {
-    const { id } = req.params;
-    const { name, type, condition, threshold, message, enabled } = req.body;
+export const createAlertRule = async (req, res) => {
+  const { name, description, enabled, condition, channels, webhookUrl, priority, cooldownMinutes } = req.body;
+  if (!name || !condition?.metric || !condition?.operator || condition?.value === undefined) {
+    return badRequest(res, "Nombre y condición completa son obligatorios");
+  }
 
-    // TODO: Update alert in database
-    logger.info('[Alerts] Alert updated', {
-      alertId: id,
-      userId: req.user?.id,
-      updates: { name, type, condition, threshold, message, enabled },
-    });
+  const rule = await AlertRule.create({
+    name: String(name).trim(),
+    description: String(description || "").trim(),
+    enabled: enabled !== undefined ? Boolean(enabled) : true,
+    condition: {
+      type: condition.type || "threshold",
+      metric: condition.metric,
+      operator: condition.operator,
+      value: Number(condition.value),
+      timeWindow: condition.timeWindow || "",
+      aggregation: condition.aggregation || "count",
+    },
+    channels: Array.isArray(channels) && channels.length > 0 ? channels : ["in_app"],
+    webhookUrl: String(webhookUrl || "").trim(),
+    priority: priority || "medium",
+    cooldownMinutes: Math.max(0, Number(cooldownMinutes ?? 30)),
+    createdBy: req.user?._id || req.user?.id || null,
+  });
 
-    return ok(res, {
-      message: 'Alert updated successfully',
-      alert: {
-        id,
-        name,
-        type,
-        condition,
-        threshold,
-        message,
-        enabled,
-        updatedAt: new Date().toISOString(),
+  logger.info(`[Alerts] Regla creada: ${rule.name}`);
+  return created(res, { rule }, "Regla creada correctamente");
+};
+
+export const updateAlertRule = async (req, res) => {
+  const { id } = req.params;
+  if (!isValidId(id)) return badRequest(res, "ID inválido");
+
+  const allowed = {};
+  const fields = ["name", "description", "enabled", "condition", "channels", "webhookUrl", "priority", "cooldownMinutes"];
+  for (const field of fields) {
+    if (req.body[field] !== undefined) allowed[field] = req.body[field];
+  }
+
+  const rule = await AlertRule.findByIdAndUpdate(
+    id,
+    { $set: allowed },
+    { returnDocument: "after", runValidators: true }
+  ).lean();
+
+  if (!rule) return notFound(res, "Regla no encontrada");
+  return ok(res, { rule }, "Regla actualizada");
+};
+
+export const toggleAlertRule = async (req, res) => {
+  const { id } = req.params;
+  if (!isValidId(id)) return badRequest(res, "ID inválido");
+
+  const existing = await AlertRule.findById(id);
+  if (!existing) return notFound(res, "Regla no encontrada");
+
+  const nextEnabled = req.body?.enabled !== undefined ? Boolean(req.body.enabled) : !existing.enabled;
+  existing.enabled = nextEnabled;
+  await existing.save();
+
+  return ok(res, { rule: existing }, nextEnabled ? "Regla activada" : "Regla desactivada");
+};
+
+export const deleteAlertRule = async (req, res) => {
+  const { id } = req.params;
+  if (!isValidId(id)) return badRequest(res, "ID inválido");
+
+  const deleted = await AlertRule.findByIdAndDelete(id).lean();
+  if (!deleted) return notFound(res, "Regla no encontrada");
+  await AlertTrigger.deleteMany({ ruleId: id });
+
+  return ok(res, { id, deleted: true }, "Regla eliminada");
+};
+
+export const testAlertRule = async (req, res) => {
+  const condition = req.body?.condition;
+  if (!condition?.metric || !condition?.operator || condition?.value === undefined) {
+    return badRequest(res, "Condición inválida para probar la regla");
+  }
+
+  const evalRes = await evaluateRuleCondition(condition);
+  return ok(res, {
+    success: true,
+    ...evalRes,
+  });
+};
+
+export const evaluateAllAlerts = async (req, res) => {
+  const respectCooldown = req.body?.respectCooldown !== undefined ? Boolean(req.body.respectCooldown) : false;
+  const results = await runAlertEvaluation({ respectCooldown });
+  const triggeredCount = results.filter((r) => r.triggered).length;
+  return ok(res, { results, triggeredCount }, `Evaluación completada: ${triggeredCount} alerta(s) disparada(s)`);
+};
+
+export const getAlertTriggers = async (req, res) => {
+  const { ruleId, status, limit = 50 } = req.query;
+  const filter = {};
+  if (ruleId && isValidId(ruleId)) filter.ruleId = ruleId;
+  if (status && status !== "all") filter.status = status;
+
+  const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 200);
+  const triggers = await AlertTrigger.find(filter)
+    .sort({ triggeredAt: -1 })
+    .limit(safeLimit)
+    .lean();
+
+  return ok(res, { triggers });
+};
+
+export const acknowledgeAlertTrigger = async (req, res) => {
+  const { id } = req.params;
+  if (!isValidId(id)) return badRequest(res, "ID inválido");
+
+  const trigger = await AlertTrigger.findByIdAndUpdate(
+    id,
+    {
+      $set: {
+        status: "acknowledged",
+        acknowledgedBy: req.user?._id || req.user?.id || null,
+        acknowledgedAt: new Date(),
       },
-    });
-  } catch (error) {
-    logger.error('[Alerts] Error updating alert:', error);
-    return badRequest(res, 'Error updating alert');
-  }
+    },
+    { returnDocument: "after" }
+  ).lean();
+
+  if (!trigger) return notFound(res, "Disparo no encontrado");
+  return ok(res, { trigger }, "Alerta reconocida");
 };
 
-/**
- * Delete an alert
- */
-export const deleteAlert = async (req, res) => {
-  try {
-    const { id } = req.params;
+export const resolveAlertTrigger = async (req, res) => {
+  const { id } = req.params;
+  if (!isValidId(id)) return badRequest(res, "ID inválido");
 
-    // TODO: Delete alert from database
-    logger.info('[Alerts] Alert deleted', {
-      alertId: id,
-      userId: req.user?.id,
-    });
+  const trigger = await AlertTrigger.findByIdAndUpdate(
+    id,
+    {
+      $set: {
+        status: "resolved",
+        resolvedAt: new Date(),
+      },
+    },
+    { returnDocument: "after" }
+  ).lean();
 
-    return ok(res, { message: 'Alert deleted successfully' });
-  } catch (error) {
-    logger.error('[Alerts] Error deleting alert:', error);
-    return badRequest(res, 'Error deleting alert');
-  }
+  if (!trigger) return notFound(res, "Disparo no encontrado");
+  return ok(res, { trigger }, "Alerta resuelta");
 };
 
-/**
- * Test an alert condition
- */
-export const testAlert = async (req, res) => {
-  try {
-    const { type, condition, threshold } = req.body;
+export const getAlertStats = async (req, res) => {
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  const startOfWeek = new Date(startOfDay);
+  startOfWeek.setDate(startOfWeek.getDate() - 7);
 
-    // TODO: Test the alert condition against current data
-    // For now, return a mock result
-    const result = {
-      triggered: false,
-      currentValue: 0,
-      threshold,
-      message: 'Alert condition not met',
-    };
+  const [totalRules, activeRules, totalTriggers, activeTriggers, triggersToday, triggersThisWeek] =
+    await Promise.all([
+      AlertRule.countDocuments(),
+      AlertRule.countDocuments({ enabled: true }),
+      AlertTrigger.countDocuments(),
+      AlertTrigger.countDocuments({ status: "active" }),
+      AlertTrigger.countDocuments({ triggeredAt: { $gte: startOfDay } }),
+      AlertTrigger.countDocuments({ triggeredAt: { $gte: startOfWeek } }),
+    ]);
 
-    logger.info('[Alerts] Alert tested', { type, condition, threshold, result });
-
-    return ok(res, { result });
-  } catch (error) {
-    logger.error('[Alerts] Error testing alert:', error);
-    return badRequest(res, 'Error testing alert');
-  }
+  return ok(res, {
+    stats: {
+      totalRules,
+      activeRules,
+      totalTriggers,
+      activeTriggers,
+      triggersToday,
+      triggersThisWeek,
+    },
+  });
 };

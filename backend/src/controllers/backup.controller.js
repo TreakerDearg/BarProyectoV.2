@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Menu from "../models/Menu.js";
 import Product from "../models/Product.js";
 import Recipe from "../models/Recipe.js";
@@ -7,12 +8,23 @@ import Table from "../models/Table.js";
 import Discount from "../models/Discount.js";
 import Promotion from "../models/Promotion.js";
 import SystemConfig from "../models/SystemConfig.js";
+import ActivityLog from "../models/ActivityLog.js";
 import { ok, badRequest } from "../utils/response.js";
 import { logger } from "../config/logger.js";
 
-/**
- * Exporta un snapshot completo descargable en formato JSON.
- */
+const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
+
+async function restoreCollection(Model, items) {
+  if (!Array.isArray(items) || items.length === 0) return 0;
+  let count = 0;
+  for (const item of items) {
+    if (!item || !item._id || !isValidId(item._id)) continue;
+    await Model.findByIdAndUpdate(item._id, item, { upsert: true, returnDocument: "after" });
+    count += 1;
+  }
+  return count;
+}
+
 export const exportDatabaseBackup = async (req, res, next) => {
   try {
     const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
@@ -41,8 +53,8 @@ export const exportDatabaseBackup = async (req, res, next) => {
     ]);
 
     const backupData = {
-      version: "3.0.0",
-      system: "Bartender Nebula Control Center",
+      version: "4.0.0",
+      system: "Bartender Control Center",
       exportedAt: new Date().toISOString(),
       exportedBy: req.user?.name || req.user?.email || "Admin",
       stats: {
@@ -54,6 +66,7 @@ export const exportDatabaseBackup = async (req, res, next) => {
         tablesCount: tables.length,
         discountsCount: discounts.length,
         promotionsCount: promotions.length,
+        hasConfig: Boolean(config),
       },
       data: {
         config: config || {},
@@ -74,6 +87,14 @@ export const exportDatabaseBackup = async (req, res, next) => {
     res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
     res.setHeader("Content-Length", Buffer.byteLength(jsonString));
 
+    await ActivityLog.create({
+      userId: req.user?._id || req.user?.id || undefined,
+      userName: req.user?.name || req.user?.email || "Admin",
+      userRole: req.user?.role || "admin",
+      activityType: "settings_updated",
+      description: `Respaldo JSON descargado (${filename})`,
+    }).catch(() => {});
+
     logger.info(`[Backup] Respaldo exportado exitosamente: ${filename}`);
     return res.send(jsonString);
   } catch (error) {
@@ -82,9 +103,6 @@ export const exportDatabaseBackup = async (req, res, next) => {
   }
 };
 
-/**
- * Obtiene métricas del estado de los datos del sistema para el panel de respaldos.
- */
 export const getBackupStats = async (req, res, next) => {
   try {
     const [
@@ -94,6 +112,9 @@ export const getBackupStats = async (req, res, next) => {
       inventoryCount,
       rewardsCount,
       tablesCount,
+      discountsCount,
+      promotionsCount,
+      configCount,
     ] = await Promise.all([
       Menu.countDocuments(),
       Product.countDocuments(),
@@ -101,10 +122,21 @@ export const getBackupStats = async (req, res, next) => {
       InventoryItem.countDocuments(),
       Reward.countDocuments(),
       Table.countDocuments(),
+      Discount.countDocuments(),
+      Promotion.countDocuments(),
+      SystemConfig.countDocuments(),
     ]);
 
     const totalRecords =
-      menusCount + productsCount + recipesCount + inventoryCount + rewardsCount + tablesCount;
+      menusCount +
+      productsCount +
+      recipesCount +
+      inventoryCount +
+      rewardsCount +
+      tablesCount +
+      discountsCount +
+      promotionsCount +
+      configCount;
 
     return ok(res, {
       totalRecords,
@@ -115,6 +147,9 @@ export const getBackupStats = async (req, res, next) => {
         inventory: inventoryCount,
         rewards: rewardsCount,
         tables: tablesCount,
+        discounts: discountsCount,
+        promotions: promotionsCount,
+        config: configCount,
       },
       lastGeneratedAt: new Date().toISOString(),
     });
@@ -124,59 +159,54 @@ export const getBackupStats = async (req, res, next) => {
   }
 };
 
-/**
- * Restaura el catálogo desde un snapshot JSON.
- */
 export const restoreDatabaseBackup = async (req, res, next) => {
   try {
-    const { backup } = req.body;
+    const { backup, collections } = req.body;
     if (!backup || !backup.data) {
       return badRequest(res, "Archivo de respaldo inválido o estructura dañada");
     }
 
+    const allowed = Array.isArray(collections) && collections.length > 0
+      ? new Set(collections)
+      : new Set(["config", "menus", "products", "recipes", "inventory", "rewards", "tables", "discounts", "promotions"]);
+
     const { data } = backup;
-    let restoredCounts = {
+    const restoredCounts = {
+      config: 0,
       menus: 0,
       products: 0,
       recipes: 0,
       inventory: 0,
       rewards: 0,
+      tables: 0,
+      discounts: 0,
+      promotions: 0,
     };
 
-    if (Array.isArray(data.menus) && data.menus.length > 0) {
-      for (const item of data.menus) {
-        await Menu.findByIdAndUpdate(item._id, item, { upsert: true, returnDocument: "after" });
-      }
-      restoredCounts.menus = data.menus.length;
+    if (allowed.has("config") && data.config && typeof data.config === "object" && Object.keys(data.config).length > 0) {
+      const cfgCopy = { ...data.config };
+      delete cfgCopy._id;
+      await SystemConfig.findOneAndUpdate({}, { $set: cfgCopy }, { upsert: true, returnDocument: "after" });
+      restoredCounts.config = 1;
     }
 
-    if (Array.isArray(data.products) && data.products.length > 0) {
-      for (const item of data.products) {
-        await Product.findByIdAndUpdate(item._id, item, { upsert: true, returnDocument: "after" });
-      }
-      restoredCounts.products = data.products.length;
-    }
+    if (allowed.has("menus")) restoredCounts.menus = await restoreCollection(Menu, data.menus);
+    if (allowed.has("products")) restoredCounts.products = await restoreCollection(Product, data.products);
+    if (allowed.has("recipes")) restoredCounts.recipes = await restoreCollection(Recipe, data.recipes);
+    if (allowed.has("inventory")) restoredCounts.inventory = await restoreCollection(InventoryItem, data.inventory);
+    if (allowed.has("rewards")) restoredCounts.rewards = await restoreCollection(Reward, data.rewards);
+    if (allowed.has("tables")) restoredCounts.tables = await restoreCollection(Table, data.tables);
+    if (allowed.has("discounts")) restoredCounts.discounts = await restoreCollection(Discount, data.discounts);
+    if (allowed.has("promotions")) restoredCounts.promotions = await restoreCollection(Promotion, data.promotions);
 
-    if (Array.isArray(data.recipes) && data.recipes.length > 0) {
-      for (const item of data.recipes) {
-        await Recipe.findByIdAndUpdate(item._id, item, { upsert: true, returnDocument: "after" });
-      }
-      restoredCounts.recipes = data.recipes.length;
-    }
-
-    if (Array.isArray(data.inventory) && data.inventory.length > 0) {
-      for (const item of data.inventory) {
-        await InventoryItem.findByIdAndUpdate(item._id, item, { upsert: true, returnDocument: "after" });
-      }
-      restoredCounts.inventory = data.inventory.length;
-    }
-
-    if (Array.isArray(data.rewards) && data.rewards.length > 0) {
-      for (const item of data.rewards) {
-        await Reward.findByIdAndUpdate(item._id, item, { upsert: true, returnDocument: "after" });
-      }
-      restoredCounts.rewards = data.rewards.length;
-    }
+    await ActivityLog.create({
+      userId: req.user?._id || req.user?.id || undefined,
+      userName: req.user?.name || req.user?.email || "Admin",
+      userRole: req.user?.role || "admin",
+      activityType: "settings_updated",
+      description: `Restauración de respaldo completada (${Object.values(restoredCounts).reduce((a, b) => a + b, 0)} registros)`,
+      metadata: restoredCounts,
+    }).catch(() => {});
 
     logger.info(`[Backup] Restauración completada por usuario ${req.user?.id}`, restoredCounts);
     return ok(res, restoredCounts, "Restauración completada exitosamente");

@@ -36,6 +36,7 @@ import tagRoutes         from "./tag.routes.js";
 import rewardRoutes      from "./reward.routes.js";
 import configRoutes      from "./config.routes.js";
 import backupRoutes      from "./backup.routes.js";
+import notificationsRoutes from "./notifications.routes.js";
 
 const router = Router();
 
@@ -75,5 +76,6 @@ router.use("/tags",         tagRoutes);
 router.use("/rewards",      rewardRoutes);
 router.use("/config",       configRoutes);
 router.use("/backup",       backupRoutes);
+router.use("/notifications", notificationsRoutes);
 
 export default router;

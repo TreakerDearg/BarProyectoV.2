@@ -3,8 +3,13 @@ import type { Notification } from "./notificationTypes";
 
 export interface NotificationCenterContextType {
   notifications: Notification[];
+  unreadCount: number;
+  loading: boolean;
   addNotification: (notification: Omit<Notification, "id" | "timestamp">) => void;
   removeNotification: (id: string) => void;
+  markAsRead: (id: string) => void;
+  markAllAsRead: () => void;
+  refreshNotifications: () => Promise<void>;
   clearAll: () => void;
   isPanelOpen: boolean;
   togglePanel: () => void;
@@ -22,11 +27,11 @@ export function useNotifications(): NotificationCenterContextType {
 }
 
 export function useNotificationBell() {
-  const { notifications, isPanelOpen, togglePanel, closePanel } = useNotifications();
+  const { unreadCount, isPanelOpen, togglePanel, closePanel } = useNotifications();
   return {
     isOpen: isPanelOpen,
     toggle: togglePanel,
     close: closePanel,
-    unreadCount: notifications.length,
+    unreadCount,
   };
 }

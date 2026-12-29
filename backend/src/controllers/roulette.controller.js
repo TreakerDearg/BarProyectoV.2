@@ -10,6 +10,7 @@ import {
 } from "../utils/response.js";
 import { getIo } from "../utils/socketEvents.js";
 import { getRouletteConfig } from "../utils/rouletteConfig.js";
+import { createNotificationAndEmit } from "../services/alertEngine.js";
 
 const isValidId   = (id)    => mongoose.Types.ObjectId.isValid(id);
 const parseWeight = (value) => { const n = Number(value); return Number.isFinite(n) && n > 0 ? n : null; };
@@ -625,6 +626,15 @@ export const spinRoulette = async (req, res) => {
       drinkName: selected.name,
       rarity:    selected.rarity,
       timestamp: Date.now(),
+    });
+    void createNotificationAndEmit({
+      type: "success",
+      category: "roulette",
+      title: "Premio legendario en Ruleta",
+      message: `Salió "${selected.name}" en el sorteo de la ruleta.`,
+      priority: "high",
+      link: "/roulette",
+      meta: { drinkId: String(selected._id), rarity: selected.rarity, sound: true },
     });
   }
   getIo()?.to("role:admin").emit("roulette:admin:spin", { ...payload, userId });

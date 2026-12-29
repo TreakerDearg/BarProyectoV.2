@@ -1,16 +1,14 @@
-"use client";
-
 import { useState } from "react";
-import { Plus, Trash2, Check, X, Info } from "lucide-react";
+import { Check, Loader2, X } from "lucide-react";
 import {
-  type AlertRule,
-  type AlertCondition,
-  type AlertAction,
-  type NotificationChannel,
   getAvailableMetrics,
   getAvailableOperators,
-  getConditionTypes,
   getNotificationChannels,
+  type AlertCondition,
+  type AlertOperator,
+  type AlertPriority,
+  type AlertRule,
+  type NotificationChannel,
 } from "../services/alertService";
 
 interface AlertRuleBuilderProps {
@@ -19,6 +17,9 @@ interface AlertRuleBuilderProps {
   onCancel: () => void;
   saving: boolean;
 }
+
+const inputCls =
+  "w-full h-9 px-3 rounded-[var(--dash-radius-control)] border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-xs text-[var(--dash-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dash-gold)]";
 
 export default function AlertRuleBuilder({
   initialRule,
@@ -32,407 +33,230 @@ export default function AlertRuleBuilder({
     enabled: initialRule?.enabled ?? true,
     condition: initialRule?.condition || {
       type: "threshold",
-      metric: "orders.total",
+      metric: "inventory.low",
       operator: ">",
-      value: 100,
-      timeWindow: "1h",
-      aggregation: "sum",
+      value: 0,
+      timeWindow: "",
+      aggregation: "count",
     },
-    actions: initialRule?.actions || [
-      {
-        type: "notify",
-        config: {},
-      },
-    ],
-    channels: initialRule?.channels || ["in_app"],
+    channels: initialRule?.channels || ["in_app", "sound"],
+    webhookUrl: initialRule?.webhookUrl || "",
     priority: initialRule?.priority || "medium",
-    cooldownMinutes: initialRule?.cooldownMinutes || 30,
+    cooldownMinutes: initialRule?.cooldownMinutes ?? 30,
   });
 
-  const availableMetrics = getAvailableMetrics();
-  const availableOperators = getAvailableOperators();
-  const conditionTypes = getConditionTypes();
-  const notificationChannels = getNotificationChannels();
+  const metrics = getAvailableMetrics();
+  const operators = getAvailableOperators();
+  const channels = getNotificationChannels();
+
+  const updateCondition = (patch: Partial<AlertCondition>) => {
+    setFormData((prev) => ({
+      ...prev,
+      condition: { ...prev.condition, ...patch },
+    }));
+  };
+
+  const toggleChannel = (ch: NotificationChannel) => {
+    setFormData((prev) => ({
+      ...prev,
+      channels: prev.channels.includes(ch)
+        ? prev.channels.filter((c) => c !== ch)
+        : [...prev.channels, ch],
+    }));
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit(formData);
+    if (!formData.name.trim()) return;
+    onSubmit({
+      ...formData,
+      name: formData.name.trim(),
+      description: formData.description.trim(),
+      channels: formData.channels.length > 0 ? formData.channels : ["in_app"],
+    });
   };
 
-  const updateCondition = (updates: Partial<AlertCondition>) => {
-    setFormData((prev) => ({
-      ...prev,
-      condition: { ...prev.condition, ...updates },
-    }));
-  };
-
-  const toggleChannel = (channel: NotificationChannel) => {
-    setFormData((prev) => ({
-      ...prev,
-      channels: prev.channels.includes(channel)
-        ? prev.channels.filter((c) => c !== channel)
-        : [...prev.channels, channel],
-    }));
-  };
-
-  const addAction = () => {
-    setFormData((prev) => ({
-      ...prev,
-      actions: [...prev.actions, { type: "notify", config: {} }],
-    }));
-  };
-
-  const removeAction = (index: number) => {
-    setFormData((prev) => ({
-      ...prev,
-      actions: prev.actions.filter((_, i) => i !== index),
-    }));
-  };
-
-  const updateAction = (index: number, updates: Partial<AlertAction>) => {
-    setFormData((prev) => ({
-      ...prev,
-      actions: prev.actions.map((action, i) =>
-        i === index ? { ...action, ...updates } : action
-      ),
-    }));
-  };
+  const selectedMetric = metrics.find((m) => m.key === formData.condition.metric);
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      {/* ================= BASIC INFO ================= */}
-      <div className="fused-nebula-panel p-5">
-        <h3 className="text-sm font-bold text-fused-text-primary uppercase tracking-widest mb-4">
-          Información Básica
-        </h3>
-        <div className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+        <div>
+          <label htmlFor="ar-name" className="block text-[11px] font-medium text-[var(--dash-text-secondary)] mb-1">
+            Nombre de la regla *
+          </label>
+          <input
+            id="ar-name"
+            required
+            value={formData.name}
+            onChange={(e) => setFormData((p) => ({ ...p, name: e.target.value }))}
+            placeholder="Ej: Alerta de stock crítico"
+            className={inputCls}
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
           <div>
-            <label className="block text-xs text-fused-text-tertiary font-semibold uppercase tracking-wider mb-2">
-              Nombre de la Regla
+            <label htmlFor="ar-priority" className="block text-[11px] font-medium text-[var(--dash-text-secondary)] mb-1">
+              Prioridad
+            </label>
+            <select
+              id="ar-priority"
+              value={formData.priority}
+              onChange={(e) => setFormData((p) => ({ ...p, priority: e.target.value as AlertPriority }))}
+              className={inputCls}
+            >
+              <option value="low">Baja</option>
+              <option value="medium">Media</option>
+              <option value="high">Alta</option>
+              <option value="critical">Crítica</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="ar-cooldown" className="block text-[11px] font-medium text-[var(--dash-text-secondary)] mb-1">
+              Espera (min)
             </label>
             <input
-              type="text"
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="fused-input w-full"
-              placeholder="Ej: Alerta de Ventas Altas"
-              required
+              id="ar-cooldown"
+              type="number"
+              min={0}
+              value={formData.cooldownMinutes}
+              onChange={(e) =>
+                setFormData((p) => ({ ...p, cooldownMinutes: Math.max(0, Number(e.target.value) || 0) }))
+              }
+              className={`${inputCls} tabular-nums`}
             />
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <label htmlFor="ar-desc" className="block text-[11px] font-medium text-[var(--dash-text-secondary)] mb-1">
+          Descripción
+        </label>
+        <input
+          id="ar-desc"
+          value={formData.description}
+          onChange={(e) => setFormData((p) => ({ ...p, description: e.target.value }))}
+          placeholder="Qué situación detecta esta alerta"
+          className={inputCls}
+        />
+      </div>
+
+      <div className="rounded-[var(--dash-radius-control)] border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-4 space-y-3">
+        <p className="text-xs font-semibold text-[var(--dash-text)]">Condición de disparo</p>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label htmlFor="ar-metric" className="block text-[11px] text-[var(--dash-text-muted)] mb-1">
+              Métrica real
+            </label>
+            <select
+              id="ar-metric"
+              value={formData.condition.metric}
+              onChange={(e) => updateCondition({ metric: e.target.value })}
+              className={inputCls}
+            >
+              {metrics.map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
-            <label className="block text-xs text-fused-text-tertiary font-semibold uppercase tracking-wider mb-2">
-              Descripción
+            <label htmlFor="ar-op" className="block text-[11px] text-[var(--dash-text-muted)] mb-1">
+              Operador
             </label>
-            <textarea
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              className="fused-input w-full h-20 resize-none"
-              placeholder="Describe cuándo se debe activar esta alerta"
-              required
+            <select
+              id="ar-op"
+              value={formData.condition.operator}
+              onChange={(e) => updateCondition({ operator: e.target.value as AlertOperator })}
+              className={inputCls}
+            >
+              {operators.map((o) => (
+                <option key={o.key} value={o.key}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="ar-val" className="block text-[11px] text-[var(--dash-text-muted)] mb-1">
+              Valor umbral
+            </label>
+            <input
+              id="ar-val"
+              type="number"
+              value={formData.condition.value}
+              onChange={(e) => updateCondition({ value: Number(e.target.value) })}
+              className={`${inputCls} tabular-nums`}
             />
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs text-fused-text-tertiary font-semibold uppercase tracking-wider mb-2">
-                Prioridad
-              </label>
-              <select
-                value={formData.priority}
-                onChange={(e) => setFormData({ ...formData, priority: e.target.value as any })}
-                className="fused-input w-full"
-              >
-                <option value="low">Baja</option>
-                <option value="medium">Media</option>
-                <option value="high">Alta</option>
-                <option value="critical">Crítica</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs text-fused-text-tertiary font-semibold uppercase tracking-wider mb-2">
-                Cooldown (minutos)
-              </label>
-              <input
-                type="number"
-                value={formData.cooldownMinutes}
-                onChange={(e) => setFormData({ ...formData, cooldownMinutes: parseInt(e.target.value) || 0 })}
-                className="fused-input w-full"
-                min="0"
-                required
-              />
-            </div>
-          </div>
         </div>
-      </div>
-
-      {/* ================= CONDITION ================= */}
-      <div className="fused-nebula-panel p-5">
-        <h3 className="text-sm font-bold text-fused-text-primary uppercase tracking-widest mb-4">
-          Condición de Disparo
-        </h3>
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs text-fused-text-tertiary font-semibold uppercase tracking-wider mb-2">
-                Tipo de Condición
-              </label>
-              <select
-                value={formData.condition.type}
-                onChange={(e) => updateCondition({ type: e.target.value as any })}
-                className="fused-input w-full"
-              >
-                {conditionTypes.map((type) => (
-                  <option key={type.key} value={type.key}>
-                    {type.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs text-fused-text-tertiary font-semibold uppercase tracking-wider mb-2">
-                Métrica
-              </label>
-              <select
-                value={formData.condition.metric}
-                onChange={(e) => updateCondition({ metric: e.target.value })}
-                className="fused-input w-full"
-              >
-                {availableMetrics.map((metric) => (
-                  <option key={metric.key} value={metric.key}>
-                    {metric.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs text-fused-text-tertiary font-semibold uppercase tracking-wider mb-2">
-                Operador
-              </label>
-              <select
-                value={formData.condition.operator}
-                onChange={(e) => updateCondition({ operator: e.target.value as any })}
-                className="fused-input w-full"
-              >
-                {availableOperators.map((op) => (
-                  <option key={op.key} value={op.key}>
-                    {op.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs text-fused-text-tertiary font-semibold uppercase tracking-wider mb-2">
-                Valor
-              </label>
-              <input
-                type="number"
-                value={formData.condition.value}
-                onChange={(e) => updateCondition({ value: parseFloat(e.target.value) || 0 })}
-                className="fused-input w-full"
-                required
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-fused-text-tertiary font-semibold uppercase tracking-wider mb-2">
-                Ventana de Tiempo
-              </label>
-              <select
-                value={formData.condition.timeWindow || ""}
-                onChange={(e) => updateCondition({ timeWindow: e.target.value })}
-                className="fused-input w-full"
-              >
-                <option value="">Sin ventana</option>
-                <option value="5m">5 minutos</option>
-                <option value="15m">15 minutos</option>
-                <option value="30m">30 minutos</option>
-                <option value="1h">1 hora</option>
-                <option value="6h">6 horas</option>
-                <option value="1d">1 día</option>
-                <option value="1w">1 semana</option>
-              </select>
-            </div>
-          </div>
-
-          {formData.condition.type !== "threshold" && (
-            <div>
-              <label className="block text-xs text-fused-text-tertiary font-semibold uppercase tracking-wider mb-2">
-                Agregación
-              </label>
-              <select
-                value={formData.condition.aggregation || "sum"}
-                onChange={(e) => updateCondition({ aggregation: e.target.value as any })}
-                className="fused-input w-full"
-              >
-                <option value="sum">Suma</option>
-                <option value="avg">Promedio</option>
-                <option value="max">Máximo</option>
-                <option value="min">Mínimo</option>
-                <option value="count">Conteo</option>
-              </select>
-            </div>
-          )}
-
-          <div className="bg-fused-bg-tertiary rounded-lg p-3 border border-fused-glass-border">
-            <div className="flex items-start gap-2">
-              <Info size={16} className="text-fused-gold mt-0.5 flex-shrink-0" />
-              <p className="text-xs text-fused-text-secondary">
-                La alerta se disparará cuando: <span className="text-fused-text-primary font-semibold">
-                  {formData.condition.metric} {formData.condition.operator} {formData.condition.value}
-                </span>
-                {formData.condition.timeWindow && ` en los últimos ${formData.condition.timeWindow}`}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ================= NOTIFICATION CHANNELS ================= */}
-      <div className="fused-nebula-panel p-5">
-        <h3 className="text-sm font-bold text-fused-text-primary uppercase tracking-widest mb-4">
-          Canales de Notificación
-        </h3>
-        <div className="flex flex-wrap gap-3">
-          {notificationChannels.map((channel) => (
-            <button
-              key={channel.key}
-              type="button"
-              onClick={() => toggleChannel(channel.key)}
-              className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all border ${
-                formData.channels.includes(channel.key)
-                  ? "bg-fused-gold/10 border-fused-gold/30 text-fused-gold"
-                  : "bg-white/5 border-fused-glass-border text-fused-text-muted hover:text-fused-text-primary"
-              }`}
-            >
-              {channel.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* ================= ACTIONS ================= */}
-      <div className="fused-nebula-panel p-5">
-        <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-bold text-fused-text-primary uppercase tracking-widest">
-            Acciones Adicionales
-          </h3>
-          <button
-            type="button"
-            onClick={addAction}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold bg-fused-violet/10 border border-fused-violet/20 text-fused-violet hover:bg-fused-violet/20 transition-all"
-          >
-            <Plus size={14} />
-            Agregar Acción
-          </button>
-        </div>
-
-        {formData.actions.length === 0 ? (
-          <p className="text-sm text-fused-text-tertiary text-center py-4">
-            No hay acciones adicionales configuradas
+        {selectedMetric && (
+          <p className="text-[11px] text-[var(--dash-text-muted)]">
+            {selectedMetric.description}. Disparar si {selectedMetric.label.toLowerCase()} {formData.condition.operator} {formData.condition.value}.
           </p>
-        ) : (
-          <div className="space-y-3">
-            {formData.actions.map((action, index) => (
-              <div key={index} className="bg-fused-bg-tertiary rounded-lg p-4 border border-fused-glass-border">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1 space-y-3">
-                    <div>
-                      <label className="block text-xs text-fused-text-tertiary font-semibold uppercase tracking-wider mb-2">
-                        Tipo de Acción
-                      </label>
-                      <select
-                        value={action.type}
-                        onChange={(e) => updateAction(index, { type: e.target.value as any })}
-                        className="fused-input w-full"
-                      >
-                        <option value="notify">Notificar</option>
-                        <option value="log">Registrar en Log</option>
-                        <option value="webhook">Webhook</option>
-                        <option value="email">Email</option>
-                      </select>
-                    </div>
+        )}
+      </div>
 
-                    {action.type === "webhook" && (
-                      <div>
-                        <label className="block text-xs text-fused-text-tertiary font-semibold uppercase tracking-wider mb-2">
-                          URL del Webhook
-                        </label>
-                        <input
-                          type="url"
-                          value={action.config.url || ""}
-                          onChange={(e) =>
-                            updateAction(index, {
-                              config: { ...action.config, url: e.target.value },
-                            })
-                          }
-                          className="fused-input w-full"
-                          placeholder="https://example.com/webhook"
-                        />
-                      </div>
-                    )}
+      <div className="space-y-2.5">
+        <p className="text-xs font-semibold text-[var(--dash-text)]">Canales de entrega</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {channels.map((ch) => {
+            const active = formData.channels.includes(ch.key);
+            return (
+              <button
+                key={ch.key}
+                type="button"
+                onClick={() => toggleChannel(ch.key)}
+                className={`text-left px-3 py-2.5 rounded-[var(--dash-radius-control)] border transition-colors ${
+                  active
+                    ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
+                    : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)]"
+                }`}
+              >
+                <span className="text-xs font-semibold block">{ch.label}</span>
+                <span className="text-[11px] text-[var(--dash-text-muted)]">{ch.description}</span>
+              </button>
+            );
+          })}
+        </div>
 
-                    {action.type === "email" && (
-                      <div>
-                        <label className="block text-xs text-fused-text-tertiary font-semibold uppercase tracking-wider mb-2">
-                          Destinatarios (separados por coma)
-                        </label>
-                        <input
-                          type="text"
-                          value={action.config.recipients || ""}
-                          onChange={(e) =>
-                            updateAction(index, {
-                              config: { ...action.config, recipients: e.target.value },
-                            })
-                          }
-                          className="fused-input w-full"
-                          placeholder="admin@example.com, manager@example.com"
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => removeAction(index)}
-                    className="p-2 rounded-lg bg-white/5 hover:bg-red-500/10 text-fused-text-muted hover:text-red-400 transition-all flex-shrink-0"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              </div>
-            ))}
+        {formData.channels.includes("webhook") && (
+          <div>
+            <label htmlFor="ar-webhook" className="block text-[11px] text-[var(--dash-text-muted)] mb-1">
+              URL de webhook (POST JSON)
+            </label>
+            <input
+              id="ar-webhook"
+              type="url"
+              value={formData.webhookUrl || ""}
+              onChange={(e) => setFormData((p) => ({ ...p, webhookUrl: e.target.value }))}
+              placeholder="https://..."
+              className={inputCls}
+            />
           </div>
         )}
       </div>
 
-      {/* ================= FOOTER ================= */}
-      <div className="flex items-center justify-end gap-3 pt-4 border-t border-fused-glass-border">
+      <div className="flex items-center justify-end gap-2 pt-3 border-t border-[var(--dash-border)]">
         <button
           type="button"
           onClick={onCancel}
-          className="flex items-center gap-2 px-6 py-2.5 rounded-xl border border-fused-glass-border text-fused-text-muted hover:text-fused-text-primary hover:border-fused-gold/30 transition-all"
           disabled={saving}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[var(--dash-radius-control)] border border-[var(--dash-border)] text-xs font-medium text-[var(--dash-text)]"
         >
-          <X size={16} />
+          <X size={14} />
           Cancelar
         </button>
         <button
           type="submit"
-          className="fused-btn-gold flex items-center gap-2 px-6 py-2.5"
-          disabled={saving || !formData.name || !formData.description}
+          disabled={saving || !formData.name.trim()}
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[var(--dash-radius-control)] bg-[var(--dash-gold)] text-[#09090B] text-xs font-semibold hover:brightness-105 disabled:opacity-50"
         >
-          {saving ? (
-            <>
-              <div className="w-4 h-4 border-2 border-fused-bg-primary border-t-transparent rounded-full animate-spin" />
-              Guardando...
-            </>
-          ) : (
-            <>
-              <Check size={16} />
-              Guardar Regla
-            </>
-          )}
+          {saving ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
+          Guardar regla
         </button>
       </div>
     </form>

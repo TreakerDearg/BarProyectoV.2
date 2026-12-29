@@ -32,6 +32,16 @@ const SystemConfigSchema = new Schema(
       isActive:              { type: Boolean, default: true },
       minRedemptionPoints:   { type: Number, default: 50, min: 1 },
     },
+    notifications: {
+      soundEnabled:             { type: Boolean, default: true },
+      enableOrderAlerts:        { type: Boolean, default: true },
+      enableInventoryAlerts:    { type: Boolean, default: true },
+      enableReservationAlerts:  { type: Boolean, default: true },
+      enableRouletteAlerts:     { type: Boolean, default: true },
+      enableDelayedOrderAlerts: { type: Boolean, default: true },
+      webhookEnabled:           { type: Boolean, default: false },
+      webhookUrl:               { type: String, default: "", trim: true },
+    },
     homeFeatured: {
       headline: { type: String, default: "Selección de la Casa", trim: true },
       subtitle: { type: String, default: "Cócteles insignia y platos de autor curados por nuestro equipo.", trim: true },

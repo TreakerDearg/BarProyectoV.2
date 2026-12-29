@@ -1,7 +1,9 @@
 import SystemConfig from "../models/SystemConfig.js";
 import Product from "../models/Product.js";
+import ActivityLog from "../models/ActivityLog.js";
 import { ok, badRequest } from "../utils/response.js";
 import { logger } from "../config/logger.js";
+import { getIo } from "../utils/socketEvents.js";
 
 /**
  * Obtiene la configuración activa del sistema.
@@ -44,12 +46,33 @@ export const updateSystemConfig = async (req, res, next) => {
     if (updates.loyalty) {
       config.loyalty = { ...config.loyalty.toObject(), ...updates.loyalty };
     }
+    if (updates.notifications) {
+      config.notifications = {
+        ...(config.notifications?.toObject?.() || {}),
+        ...updates.notifications,
+      };
+    }
     if (updates.homeFeatured) {
       config.homeFeatured = { ...config.homeFeatured?.toObject?.() || {}, ...updates.homeFeatured };
     }
 
     config.updatedBy = req.user?.id || null;
     await config.save();
+
+    try {
+      getIo()?.emit("config:updated", config.toObject());
+    } catch {
+      // Best-effort socket sync
+    }
+
+    await ActivityLog.create({
+      userId: req.user?._id || req.user?.id || undefined,
+      userName: req.user?.name || req.user?.email || "Admin",
+      userRole: req.user?.role || "admin",
+      activityType: "settings_updated",
+      description: `Configuración del sistema actualizada (${Object.keys(updates).join(", ")})`,
+      metadata: { sections: Object.keys(updates) },
+    }).catch(() => {});
 
     logger.info(`[Config] Configuración actualizada por usuario ${req.user?.id}`);
     return ok(res, config, "Configuración actualizada exitosamente");

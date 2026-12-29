@@ -38,7 +38,18 @@ export interface HomeFeaturedConfig {
   badge: string;
   maxItems: number;
   productIds?: string[];
-  products?: any[];
+  products?: Array<Record<string, unknown>>;
+}
+
+export interface NotificationsConfig {
+  soundEnabled: boolean;
+  enableOrderAlerts: boolean;
+  enableInventoryAlerts: boolean;
+  enableReservationAlerts: boolean;
+  enableRouletteAlerts: boolean;
+  enableDelayedOrderAlerts: boolean;
+  webhookEnabled: boolean;
+  webhookUrl: string;
 }
 
 export interface SystemConfig {
@@ -46,11 +57,15 @@ export interface SystemConfig {
   business: BusinessConfig;
   pos: PosConfig;
   loyalty: LoyaltyConfig;
+  notifications?: NotificationsConfig;
   homeFeatured?: HomeFeaturedConfig;
   updatedAt?: string;
 }
 
-const unwrap = (res: any): any => res?.data ?? res ?? null;
+const unwrap = <T,>(res: unknown): T => {
+  const rec = res as { data?: T } | null | undefined;
+  return (rec?.data ?? res) as T;
+};
 
 export const getSystemConfig = async (): Promise<SystemConfig> => {
   const res = await api.get("/config");

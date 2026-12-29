@@ -9,11 +9,17 @@ export interface BackupStats {
     inventory: number;
     rewards: number;
     tables: number;
+    discounts?: number;
+    promotions?: number;
+    config?: number;
   };
   lastGeneratedAt: string;
 }
 
-const unwrap = (res: any): any => res?.data ?? res ?? null;
+const unwrap = <T,>(res: unknown): T => {
+  const rec = res as { data?: T } | null | undefined;
+  return (rec?.data ?? res) as T;
+};
 
 /**
  * Descarga directamente un snapshot JSON de la base de datos al navegador.
@@ -45,8 +51,9 @@ export const getBackupStats = async (): Promise<BackupStats> => {
  * Restaura la base de datos a partir de un objeto JSON de respaldo.
  */
 export const restoreDatabaseBackup = async (
-  backupJson: Record<string, unknown>
-): Promise<{ success: boolean; restored: Record<string, number> }> => {
-  const res = await api.post("/backup/restore", { backup: backupJson });
+  backupJson: Record<string, unknown>,
+  collections?: string[]
+): Promise<Record<string, number>> => {
+  const res = await api.post("/backup/restore", { backup: backupJson, collections });
   return unwrap(res);
 };

@@ -1,52 +1,49 @@
-import express from 'express';
-import { protect, authorizeRoles } from '../middlewares/auth.middleware.js';
+import express from "express";
+import { protect, authorizeRoles } from "../middlewares/auth.middleware.js";
+import asyncHandler from "../middlewares/asyncHandler.js";
 import {
-  createAlert,
-  getAlerts,
-  updateAlert,
-  deleteAlert,
-  testAlert,
-} from '../controllers/alerts.controller.js';
+  getAlertRules,
+  getAlertRuleById,
+  createAlertRule,
+  updateAlertRule,
+  toggleAlertRule,
+  deleteAlertRule,
+  testAlertRule,
+  evaluateAllAlerts,
+  getAlertTriggers,
+  acknowledgeAlertTrigger,
+  resolveAlertTrigger,
+  getAlertStats,
+} from "../controllers/alerts.controller.js";
 
 const router = express.Router();
 
-// All alert routes require authentication and admin role
 router.use(protect);
-router.use(authorizeRoles('admin', 'manager'));
+router.use(authorizeRoles("admin", "manager"));
 
-/**
- * @route   POST /api/alerts
- * @desc    Create a custom alert
- * @access  Private (Admin/Manager)
- */
-router.post('/', createAlert);
+// Stats & evaluation
+router.get("/stats", asyncHandler(getAlertStats));
+router.post("/evaluate", asyncHandler(evaluateAllAlerts));
 
-/**
- * @route   GET /api/alerts
- * @desc    Get all custom alerts
- * @access  Private (Admin/Manager)
- */
-router.get('/', getAlerts);
+// Triggers history
+router.get("/triggers", asyncHandler(getAlertTriggers));
+router.post("/triggers/:id/acknowledge", asyncHandler(acknowledgeAlertTrigger));
+router.post("/triggers/:id/resolve", asyncHandler(resolveAlertTrigger));
 
-/**
- * @route   PUT /api/alerts/:id
- * @desc    Update an alert
- * @access  Private (Admin/Manager)
- */
-router.put('/:id', updateAlert);
+// Rules CRUD
+router.get("/rules", asyncHandler(getAlertRules));
+router.post("/rules", asyncHandler(createAlertRule));
+router.post("/rules/test", asyncHandler(testAlertRule));
+router.get("/rules/:id", asyncHandler(getAlertRuleById));
+router.put("/rules/:id", asyncHandler(updateAlertRule));
+router.patch("/rules/:id/toggle", asyncHandler(toggleAlertRule));
+router.delete("/rules/:id", asyncHandler(deleteAlertRule));
 
-/**
- * @route   DELETE /api/alerts/:id
- * @desc    Delete an alert
- * @access  Private (Admin/Manager)
- */
-router.delete('/:id', deleteAlert);
-
-/**
- * @route   POST /api/alerts/test
- * @desc    Test an alert condition
- * @access  Private (Admin/Manager)
- */
-router.post('/test', testAlert);
+// Backwards-compatible aliases
+router.get("/", asyncHandler(getAlertRules));
+router.post("/", asyncHandler(createAlertRule));
+router.post("/test", asyncHandler(testAlertRule));
+router.put("/:id", asyncHandler(updateAlertRule));
+router.delete("/:id", asyncHandler(deleteAlertRule));
 
 export default router;

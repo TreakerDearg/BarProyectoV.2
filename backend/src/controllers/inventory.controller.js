@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import InventoryItem from "../models/InventoryItem.js";
 import Recipe from "../models/Recipe.js";
 import { logger } from "../config/logger.js";
+import { createNotificationAndEmit } from "../services/alertEngine.js";
 import { uploadImage, deleteImage } from "../config/cloudinary.js";
 import {
   ok, created, badRequest, notFound,
@@ -269,6 +270,19 @@ export const adjustStock = async (req, res, next) => {
       }
     } catch (socketError) {
       logger.error("[Inventory] Error emitting inventory:stock_changed event:", socketError);
+    }
+
+    if (item.stock <= (item.minStock ?? 0)) {
+      const isEmpty = item.stock <= 0;
+      void createNotificationAndEmit({
+        type: isEmpty ? "error" : "warning",
+        category: "inventory",
+        title: isEmpty ? "Insumo sin stock" : "Insumo en nivel bajo",
+        message: `${item.name}: ${item.stock} ${item.unit || ""} disponible(s) (mínimo ${item.minStock ?? 0}).`,
+        priority: isEmpty ? "high" : "medium",
+        link: "/inventory",
+        meta: { itemId: String(item._id), stock: item.stock, minStock: item.minStock ?? 0 },
+      });
     }
 
     logger.info(`[Inventory] Stock ajustado (${type}): ${item.name} (${prevStock} -> ${item.stock})`);
