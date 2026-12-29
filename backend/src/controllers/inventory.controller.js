@@ -9,6 +9,7 @@ import {
 import { getIO } from "../socket/index.js";
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
+const escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /* =========================================================
    GET ALL (filtros + paginación)
@@ -17,7 +18,7 @@ export const getInventory = async (req, res, next) => {
   try {
     const {
       category, search, sector, location, lowStock, isActive,
-      page = 1, limit = 50,
+      page = 1, limit = 100,
     } = req.query;
 
     const filter = {};
@@ -25,18 +26,23 @@ export const getInventory = async (req, res, next) => {
     if (sector   && sector   !== "all") filter.sector   = sector;
     if (location && location !== "all") filter.location = location;
     if (isActive !== undefined) filter.isActive = isActive === "true";
-    if (search)  filter.$text = { $search: search };
+    if (search && String(search).trim()) {
+      const rx = new RegExp(escapeRegex(String(search).trim()), "i");
+      filter.$or = [{ name: rx }, { category: rx }, { supplier: rx }];
+    }
     if (lowStock === "true") filter.$expr = { $lte: ["$stock", "$minStock"] };
 
-    const skip  = (Number(page) - 1) * Number(limit);
+    const safeLimit = Math.min(Math.max(Number(limit) || 100, 1), 500);
+    const safePage = Math.max(Number(page) || 1, 1);
+    const skip = (safePage - 1) * safeLimit;
     const [items, total] = await Promise.all([
-      InventoryItem.find(filter).sort({ name: 1 }).skip(skip).limit(Number(limit)).lean(),
+      InventoryItem.find(filter).sort({ name: 1 }).skip(skip).limit(safeLimit).lean(),
       InventoryItem.countDocuments(filter),
     ]);
     return ok(res, items, "OK", {
       total,
-      page:       Number(page),
-      totalPages: Math.ceil(total / Number(limit)),
+      page: safePage,
+      totalPages: Math.ceil(total / safeLimit),
     });
   } catch (error) { throw error; }
 };
@@ -66,17 +72,9 @@ export const createInventoryItem = async (req, res, next) => {
       return badRequest(res, "name y category son obligatorios");
     }
 
-    // Validación de consistencia de imagen (image ↔ imagePublicId)
-    if (image && !imagePublicId) {
-      return badRequest(res, "Se requiere imagePublicId cuando se proporciona una imagen");
-    }
-    if (imagePublicId && !image) {
-      return badRequest(res, "Se requiere image URL cuando se proporciona imagePublicId");
-    }
-
-    // Procesar imagen si se proporciona (ya subida por multer-storage-cloudinary)
-    let imageUrl = image || null;
-    let imagePublicIdFinal = imagePublicId || null;
+    // Procesar imagen opcional (permite URL directa sin exigir imagePublicId)
+    let imageUrl = image || "";
+    let imagePublicIdFinal = imagePublicId || "";
 
     if (req.file) {
       imageUrl = req.file.secure_url || req.file.path;
@@ -129,16 +127,6 @@ export const updateInventoryItem = async (req, res, next) => {
     );
 
     if (updates.category) updates.category = updates.category.toLowerCase();
-
-    // Validación de consistencia de imagen (image ↔ imagePublicId)
-    if (updates.image !== undefined) {
-      if (updates.image && !updates.imagePublicId) {
-        return badRequest(res, "Se requiere imagePublicId cuando se proporciona una imagen");
-      }
-      if (updates.imagePublicId && !updates.image) {
-        return badRequest(res, "Se requiere image URL cuando se proporciona imagePublicId");
-      }
-    }
 
     // Manejar actualización de imagen (ya subida por multer-storage-cloudinary)
     if (req.file) {
@@ -219,43 +207,61 @@ export const deleteInventoryItem = async (req, res, next) => {
 ========================================================= */
 export const adjustStock = async (req, res, next) => {
   try {
-    const { id }           = req.params;
+    const { id } = req.params;
     const { amount, type, reason } = req.body;
 
     if (!isValidId(id)) return badRequest(res, "ID inválido");
 
     const parsedAmount = Number(amount);
-    if (!parsedAmount || parsedAmount <= 0) {
-      return badRequest(res, "amount debe ser un número positivo");
+    if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
+      return badRequest(res, "amount debe ser un número válido");
+    }
+    if (type !== "adjustment" && parsedAmount <= 0) {
+      return badRequest(res, "amount debe ser mayor a 0");
     }
 
-    if (!["add", "subtract"].includes(type)) {
-      return badRequest(res, "type debe ser 'add' o 'subtract'");
+    if (!["add", "subtract", "waste", "adjustment"].includes(type)) {
+      return badRequest(res, "type debe ser 'add', 'subtract', 'waste' o 'adjustment'");
     }
 
-    const item = await InventoryItem.findById(id);
+    const item = await InventoryItem.findById(id).select("+movements");
     if (!item) return notFound(res, "Item no encontrado");
 
-    const prevStock = item.stock;
+    const prevStock = Number(item.stock || 0);
+    let nextStock = prevStock;
+    let movementType = "in";
+    let movementQty = parsedAmount;
 
-    if (type === "add")      item.stock += parsedAmount;
-    if (type === "subtract") item.stock -= parsedAmount;
+    if (type === "add") {
+      nextStock = prevStock + parsedAmount;
+      movementType = "in";
+    } else if (type === "subtract") {
+      nextStock = prevStock - parsedAmount;
+      movementType = "out";
+    } else if (type === "waste") {
+      nextStock = prevStock - parsedAmount;
+      movementType = "waste";
+    } else {
+      nextStock = parsedAmount;
+      movementType = "adjustment";
+      movementQty = Math.abs(nextStock - prevStock);
+    }
 
-    if (item.stock < 0) {
+    if (nextStock < 0) {
       return badRequest(res, `Stock insuficiente. Disponible: ${prevStock}`);
     }
 
-    /* Registrar movimiento en el historial */
+    item.stock = nextStock;
+    if (!Array.isArray(item.movements)) item.movements = [];
     item.movements.push({
-      type:          type === "add" ? "in" : "out",
-      quantity:      parsedAmount,
-      reason:        reason || "",
-      costAtMoment:  item.cost,
+      type: movementType,
+      quantity: movementQty,
+      reason: reason || (type === "waste" ? "Merma" : type === "adjustment" ? "Conteo físico" : ""),
+      costAtMoment: item.cost,
     });
 
     await item.save();
 
-    // Emit socket event for stock change
     try {
       const io = getIO();
       if (io) {
@@ -265,8 +271,61 @@ export const adjustStock = async (req, res, next) => {
       logger.error("[Inventory] Error emitting inventory:stock_changed event:", socketError);
     }
 
-    logger.info(`[Inventory] Stock ajustado: ${item.name} (${prevStock} → ${item.stock})`);
-    return ok(res, item, `Stock ${type === "add" ? "aumentado" : "reducido"} correctamente`);
+    logger.info(`[Inventory] Stock ajustado (${type}): ${item.name} (${prevStock} -> ${item.stock})`);
+    return ok(res, item, "Stock actualizado correctamente");
+  } catch (error) { throw error; }
+};
+
+/* =========================================================
+   BULK RESTOCK — ingreso masivo de compras
+========================================================= */
+export const bulkRestock = async (req, res, next) => {
+  try {
+    const entries = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (entries.length === 0) {
+      return badRequest(res, "Debes enviar al menos un insumo para reponer");
+    }
+
+    const updated = [];
+    const errors = [];
+
+    for (const entry of entries) {
+      const id = entry?.id;
+      const qty = Number(entry?.quantity ?? 0);
+      const reason = entry?.reason || "Reposición masiva";
+
+      if (!isValidId(id) || !Number.isFinite(qty) || qty <= 0) {
+        errors.push({ id, reason: "ID o cantidad inválida" });
+        continue;
+      }
+
+      const item = await InventoryItem.findById(id).select("+movements");
+      if (!item) {
+        errors.push({ id, reason: "Insumo no encontrado" });
+        continue;
+      }
+
+      item.stock = Number(item.stock || 0) + qty;
+      if (!Array.isArray(item.movements)) item.movements = [];
+      item.movements.push({
+        type: "in",
+        quantity: qty,
+        reason,
+        costAtMoment: item.cost,
+      });
+
+      await item.save();
+      updated.push({ _id: item._id, name: item.name, stock: item.stock });
+
+      try {
+        const io = getIO();
+        if (io) {
+          io.emit("inventory:stock_changed", { itemId: item._id, name: item.name, stock: item.stock });
+        }
+      } catch { /* ignore */ }
+    }
+
+    return ok(res, { updated, errors }, `${updated.length} insumo(s) repuestos`);
   } catch (error) { throw error; }
 };
 

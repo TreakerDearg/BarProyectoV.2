@@ -94,8 +94,8 @@ export const createInventorySchema = z.object({
 });
 
 export const adjustStockSchema = z.object({
-  amount: z.number().positive("amount debe ser positivo"),
-  type:   z.enum(["add", "subtract"]),
+  amount: z.number().min(0, "amount no puede ser negativo"),
+  type:   z.enum(["add", "subtract", "waste", "adjustment"]),
   reason: z.string().optional().default(""),
 });
 

@@ -204,7 +204,7 @@ inventorySchema.index({ stock: 1 });
 inventorySchema.virtual("stockStatus").get(function () {
   if (this.stock <= 0) return "empty";
   if (this.stock <= this.minStock) return "critical";
-  if (this.stock <= this.minStock * 2) return "low";
+  if (this.stock <= this.minStock * 1.5) return "low";
   return "optimal";
 });
 
@@ -215,29 +215,41 @@ inventorySchema.pre("save", function () {
   if (this.maxStock < this.minStock) {
     this.maxStock = this.minStock;
   }
+  if (this.isModified("cost") || this.isNew) {
+    this.$locals.costChanged = true;
+  }
 });
 
 /* =========================
    COST CASCADE SYNC
 ========================= */
 inventorySchema.post("save", async function (doc) {
-  // Solo recalculamos si el costo cambió o es nuevo
-  const Recipe = mongoose.model("Recipe");
-  const relatedRecipes = await Recipe.find({ "ingredients.inventoryItem": doc._id });
-  
-  for (const recipe of relatedRecipes) {
-    await recipe.save(); // El pre-save de Recipe se encarga del cálculo y del sync con Product
+  if (!this.$locals?.costChanged) return;
+  try {
+    const Recipe = mongoose.model("Recipe");
+    const relatedRecipes = await Recipe.find({ "ingredients.inventoryItem": doc._id });
+    for (const recipe of relatedRecipes) {
+      await recipe.save();
+    }
+  } catch (err) {
+    console.warn("[InventoryItem] Error sincronizando costos de recetas:", err?.message);
   }
 });
 
 inventorySchema.post("findOneAndUpdate", async function (doc) {
-  if (doc) {
+  if (!doc) return;
+  const update = this.getUpdate?.() || {};
+  const setsCost =
+    update.cost !== undefined || (update.$set && update.$set.cost !== undefined);
+  if (!setsCost) return;
+  try {
     const Recipe = mongoose.model("Recipe");
     const relatedRecipes = await Recipe.find({ "ingredients.inventoryItem": doc._id });
-    
     for (const recipe of relatedRecipes) {
       await recipe.save();
     }
+  } catch (err) {
+    console.warn("[InventoryItem] Error sincronizando costos de recetas:", err?.message);
   }
 });
 

@@ -113,6 +113,11 @@ export const getInventory = async (params?: {
   return unwrapList<InventoryItem>(res);
 };
 
+export const getInventoryWithProducts = async (): Promise<InventoryItem[]> => {
+  const res = await api.get("/inventory/with-products");
+  return unwrapList<InventoryItem>(res);
+};
+
 export const getInventoryItem = async (id: string): Promise<InventoryItem | null> => {
   const res = await api.get(`/inventory/${id}`);
   return unwrap<InventoryItem>(res);
@@ -198,13 +203,33 @@ export const deleteInventoryItem = async (id: string): Promise<void> => {
  * Ajusta el stock de un ítem.
  * Alineado con el backend: {amount, type:"add"|"subtract", reason}
  */
+export type StockAdjustType = "add" | "subtract" | "waste" | "adjustment";
+
 export const adjustStock = async (
   id: string,
   amount: number,
-  type: "add" | "subtract",
+  type: StockAdjustType,
   reason: string = ""
 ): Promise<InventoryItem> => {
-  if (amount <= 0) throw new Error("El monto debe ser positivo");
+  if (!Number.isFinite(amount) || amount < 0) {
+    throw new Error("La cantidad no puede ser negativa");
+  }
+  if (type !== "adjustment" && amount <= 0) {
+    throw new Error("La cantidad debe ser mayor a 0");
+  }
   const res = await api.patch(`/inventory/${id}/stock`, { amount, type, reason });
   return unwrap<InventoryItem>(res) as InventoryItem;
+};
+
+export interface BulkRestockEntry {
+  id: string;
+  quantity: number;
+  reason?: string;
+}
+
+export const bulkRestock = async (
+  items: BulkRestockEntry[]
+): Promise<{ updated: { _id: string; name: string; stock: number }[]; errors: { id: string; reason: string }[] }> => {
+  const res = await api.post("/inventory/bulk-restock", { items });
+  return unwrap<{ updated: { _id: string; name: string; stock: number }[]; errors: { id: string; reason: string }[] }>(res);
 };

@@ -2,7 +2,7 @@ import { Router } from "express";
 import {
   getInventory, getInventoryItem, createInventoryItem,
   updateInventoryItem, deleteInventoryItem, getInventoryStats,
-  getInventoryCategories, adjustStock, getInventoryWithProducts,
+  getInventoryCategories, adjustStock, bulkRestock, getInventoryWithProducts,
   getInventoryMovements,
 } from "../controllers/inventory.controller.js";
 import { validate } from "../middlewares/validate.js";
@@ -28,7 +28,8 @@ router.get("/:id/movements", getInventoryMovements);    // ← nuevo
 /* =========================================================
    ADMIN / MANAGEMENT
 ========================================================= */
-router.post("/",           ...adminOnly, uploadSingle("image"), validate(createInventorySchema), createInventoryItem);
+router.post("/bulk-restock", ...adminOnly, bulkRestock);
+router.post("/",             ...adminOnly, uploadSingle("image"), validate(createInventorySchema), createInventoryItem);
 router.patch("/:id/stock", ...adminOnly, validate(adjustStockSchema), adjustStock);
 router.patch("/:id",       ...adminOnly, uploadSingle("image"), updateInventoryItem);
 router.delete("/:id",      ...adminOnly, deleteInventoryItem);
