@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Edit3, Play, Trash2, XCircle } from "lucide-react";
+import { Check, Edit3, Percent, Play, Trash2, XCircle } from "lucide-react";
 import type { Order } from "../../types/order";
 import { getOrderId, getOrderStatusLabel } from "../../utils/orderFormatters";
 
@@ -9,6 +9,7 @@ interface OrderTicketActionsProps {
   onStatusChange: (orderId: string, status: Order["status"]) => void;
   onEdit: (order: Order) => void;
   onDelete: (orderId: string) => void;
+  onApplyDiscount?: (order: Order) => void;
 }
 
 export default function OrderTicketActions({
@@ -17,6 +18,7 @@ export default function OrderTicketActions({
   onStatusChange,
   onEdit,
   onDelete,
+  onApplyDiscount,
 }: OrderTicketActionsProps) {
   const [confirmMode, setConfirmMode] = useState<"cancel" | "delete" | null>(null);
   const orderId = getOrderId(order);
@@ -61,6 +63,19 @@ export default function OrderTicketActions({
 
   return (
     <div className="flex items-center gap-2 border-t border-[var(--dash-border)] pt-3">
+      {order.sessionStatus !== "closed" && order.status !== "cancelled" && onApplyDiscount && (
+        <button
+          type="button"
+          disabled={isLoading}
+          onClick={() => onApplyDiscount(order)}
+          aria-label="Aplicar descuento a la comanda"
+          title="Aplicar descuento"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--dash-radius-control)] border border-[var(--dash-border)] bg-[var(--dash-surface-elevated)] text-[var(--dash-gold-text)] hover:border-[var(--dash-gold-border)] hover:bg-[var(--dash-gold-tint)] transition-colors disabled:opacity-50"
+        >
+          <Percent className="h-4 w-4" />
+        </button>
+      )}
+
       {order.status === "pending" && (
         <button
           type="button"
@@ -95,6 +110,19 @@ export default function OrderTicketActions({
         >
           {getOrderStatusLabel(order.status)}
         </div>
+      )}
+
+      {order.sessionStatus !== "closed" && order.status !== "cancelled" && onApplyDiscount && (
+        <button
+          type="button"
+          disabled={isLoading}
+          onClick={() => onApplyDiscount(order)}
+          aria-label="Aplicar descuento a la comanda"
+          title="Aplicar descuento"
+          className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--dash-radius-control)] border border-[var(--dash-border)] bg-[var(--dash-surface-elevated)] text-[var(--dash-gold-text)] hover:border-[var(--dash-gold-border)] hover:bg-[var(--dash-gold-tint)] transition-colors disabled:opacity-50"
+        >
+          <Percent className="h-4 w-4" />
+        </button>
       )}
 
       {order.status === "pending" && (

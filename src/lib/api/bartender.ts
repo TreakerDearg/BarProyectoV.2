@@ -74,10 +74,12 @@ export async function getPublicProducts(params?: {
   featured?: boolean;
   category?: string;
   tags?: string[];
+  audience?: "web" | "app";
 }) {
   try {
     const res = await api.get("/products/public", {
       params: {
+        audience: params?.audience || "web",
         ...(params?.type ? { type: params.type } : {}),
         ...(params?.available !== undefined
           ? { available: String(params.available) }
@@ -154,6 +156,7 @@ export async function createOrder(body: {
   items: { product: string; quantity?: number; notes?: string }[];
   notes?: string;
   priority?: "low" | "normal" | "high";
+  audience?: "web" | "app";
 }) {
   try {
     const res = await api.post("/orders", body);
@@ -386,6 +389,7 @@ export async function getMyOrderHistory(params?: {
         status: string;
         total: number;
         subtotal: number;
+        discountTotal?: number;
         itemCount: number;
         items: Array<{ name: string; quantity: number; status: string }>;
         createdAt: string;

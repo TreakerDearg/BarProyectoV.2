@@ -7,7 +7,10 @@ import { uploadImage, deleteImage, uploadMultipleImages } from "../config/cloudi
 import {
   ok, created, badRequest, notFound, conflict, serverError,
 } from "../utils/response.js";
-import { calculateProductPrice } from "../utils/pricingEngine.js";
+import {
+  calculateProductsPricingMap,
+  calculateProductPricingBreakdown,
+} from "../utils/pricingEngine.js";
 import { emitProductEvent, PRODUCT_EVENTS } from "../utils/socketEvents.js";
 import { toProductListPublicDTO, toProductPublicDTO } from "../mappers/product.mapper.js";
 
@@ -33,11 +36,18 @@ export const getProducts = async (req, res, next) => {
 
     const products = await Product.find(filter).sort({ createdAt: -1 }).lean();
 
-    // Map dynamic prices
-    const productsWithDynamicPrice = await Promise.all(products.map(async (p) => ({
-      ...p,
-      dynamicPrice: await calculateProductPrice(p)
-    })));
+    const { pricingMap } = await calculateProductsPricingMap(products);
+
+    const productsWithDynamicPrice = products.map((p) => {
+      const pricing = pricingMap.get(p._id?.toString());
+      return {
+        ...p,
+        dynamicPrice: pricing?.finalPrice ?? p.price,
+        multiplierPrice: pricing?.multiplierPrice ?? p.price,
+        pricingMultiplier: pricing?.multiplier ?? 1,
+        activePromotion: pricing?.activePromotion ?? null,
+      };
+    });
 
     return ok(res, productsWithDynamicPrice);
   } catch (error) { throw error; }
@@ -48,7 +58,9 @@ export const getProducts = async (req, res, next) => {
 ========================================================= */
 export const getPublicProducts = async (req, res, next) => {
   try {
-    const { type, category, available, featured, tags, drinkStyle, dietaryRestrictions } = req.query;
+    const {
+      type, category, available, featured, tags, drinkStyle, dietaryRestrictions, audience,
+    } = req.query;
 
     const filter = { isActiveForPOS: true };
     if (type)           filter.type           = type;
@@ -61,13 +73,10 @@ export const getPublicProducts = async (req, res, next) => {
 
     const products = await Product.find(filter).sort({ featured: -1, name: 1 }).lean();
 
-    // Calculate dynamic prices for all products
-    const dynamicPrices = await Promise.all(
-      products.map(async (p) => await calculateProductPrice(p))
-    );
+    const audienceScope = audience === "app" || audience === "web" ? audience : null;
+    const { pricingMap } = await calculateProductsPricingMap(products, { audience: audienceScope });
 
-    // Use mapper to transform to public DTO
-    const publicProducts = toProductListPublicDTO(products, dynamicPrices);
+    const publicProducts = toProductListPublicDTO(products, pricingMap);
 
     return ok(res, publicProducts);
   } catch (error) { throw error; }
@@ -83,7 +92,15 @@ export const getProduct = async (req, res, next) => {
     const product = await Product.findById(req.params.id).lean();
     if (!product) return notFound(res, "Producto no encontrado");
 
-    return ok(res, product);
+    const pricing = await calculateProductPricingBreakdown(product);
+
+    return ok(res, {
+      ...product,
+      dynamicPrice: pricing.finalPrice,
+      multiplierPrice: pricing.multiplierPrice,
+      pricingMultiplier: pricing.multiplier,
+      activePromotion: pricing.activePromotion,
+    });
   } catch (error) { throw error; }
 };
 

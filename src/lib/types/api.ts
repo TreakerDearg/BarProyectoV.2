@@ -56,12 +56,26 @@ export type IdentityDecisionResponse = {
 // ========== DTOs Públicos ==========
 // Contratos normalizados entre backend y frontend
 
+export type ProductActivePromotionDTO = {
+  id: string;
+  name: string;
+  description?: string;
+  audience?: "web" | "app" | "both";
+  type: "PERCENT" | "FLAT" | "2X1" | "CUSTOM" | string;
+  value: number;
+  promoPrice: number | null;
+  savingsPerUnit?: number;
+};
+
 export type ProductPublicDTO = {
   id: string;
   name: string;
   description: string;
   price: number;
   dynamicPrice: number;
+  multiplierPrice?: number;
+  pricingMultiplier?: number;
+  activePromotion?: ProductActivePromotionDTO | null;
   image: string;
   type: "drink" | "food";
   drinkStyle: "author" | "classic";
@@ -161,6 +175,10 @@ export type CartLine = {
   quantity: number;
   notes: string;
   price: number;
+  originalPrice?: number;
+  promoType?: string;
+  promoLabel?: string;
+  promoName?: string;
 };
 
 export type PublicMenu = {
@@ -251,6 +269,15 @@ export type OrderPublicDTO = {
   items: OrderItemPublicDTO[];
   subtotal: number;
   discountTotal: number;
+  discounts?: Array<{
+    _id?: string | null;
+    type: string;
+    value: number;
+    amount: number;
+    reason: string;
+    note?: string;
+    promotionName?: string;
+  }>;
   total: number;
   createdAt: string | null;
   updatedAt: string | null;

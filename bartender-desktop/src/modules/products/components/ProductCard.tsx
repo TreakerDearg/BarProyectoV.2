@@ -46,6 +46,17 @@ export default function ProductCard({ product, view = "standard", onEdit, onDele
   const isDrink = product.type === "drink";
   const price = product.price ?? 0;
   const dynPrice = (product.dynamicPrice ?? price) as number;
+  const activePromo = product.activePromotion ?? null;
+  const promoBadge = activePromo
+    ? activePromo.type === "PERCENT"
+      ? `-${activePromo.value}%`
+      : activePromo.type === "FLAT"
+        ? `-$${activePromo.value.toLocaleString("es-AR")}`
+        : activePromo.type === "2X1"
+          ? "2×1"
+          : "Promo"
+    : null;
+  const hasPriceDelta = Math.abs(dynPrice - price) >= 0.01;
   const cost = product.cost ?? 0;
   const margin = dynPrice > 0 ? Math.round(((dynPrice - cost) / dynPrice) * 100) : 0;
   const marginColor = margin >= 45 ? "text-[#3FB950]" : margin >= 25 ? "text-[#F0B429]" : "text-[#FF7B54]";
@@ -102,7 +113,17 @@ export default function ProductCard({ product, view = "standard", onEdit, onDele
             </h3>
           </div>
           <div className="flex items-center justify-between mt-2 pt-2 border-t border-[#30363D]/60">
-            <p className="text-sm font-black text-[#F0B429]">{formatPrice(dynPrice)}</p>
+            <div className="flex items-baseline gap-1.5 min-w-0">
+              <p className="text-sm font-black text-[#F0B429]">{formatPrice(dynPrice)}</p>
+              {hasPriceDelta && (
+                <span className="text-[10px] text-[#8B949E] line-through">{formatPrice(price)}</span>
+              )}
+              {promoBadge && (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[rgba(63,185,80,0.15)] text-[#3FB950] border border-[rgba(63,185,80,0.30)]">
+                  {promoBadge}
+                </span>
+              )}
+            </div>
             <span className={`text-xs font-bold ${marginColor}`}>{margin}%</span>
           </div>
         </div>
@@ -194,8 +215,13 @@ export default function ProductCard({ product, view = "standard", onEdit, onDele
           {/* Métricas clave */}
           <div className="grid grid-cols-3 gap-2">
             <div className="bg-[#1C2333] rounded-lg p-2 text-center border border-[#30363D]">
-              <p className="text-xs font-semibold text-[#8B949E] uppercase mb-0.5">Precio</p>
+              <p className="text-xs font-semibold text-[#8B949E] uppercase mb-0.5">
+                {promoBadge ? `Precio (${promoBadge})` : "Precio"}
+              </p>
               <p className="text-xs font-black text-[#F0B429]">{formatPrice(dynPrice)}</p>
+              {hasPriceDelta && (
+                <p className="text-[10px] text-[#8B949E] line-through">{formatPrice(price)}</p>
+              )}
             </div>
             <div className="bg-[#1C2333] rounded-lg p-2 text-center border border-[#30363D]">
               <p className="text-xs font-semibold text-[#8B949E] uppercase mb-0.5">Margen</p>
@@ -307,9 +333,17 @@ export default function ProductCard({ product, view = "standard", onEdit, onDele
 
           {/* Métricas en línea */}
           <div className="flex items-center gap-4 mt-2 flex-wrap">
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1.5">
               <DollarSign size={13} className="text-[#F0B429]" />
               <span className="text-sm font-black text-[#F0B429]">{formatPrice(dynPrice)}</span>
+              {hasPriceDelta && (
+                <span className="text-xs text-[#8B949E] line-through">{formatPrice(price)}</span>
+              )}
+              {promoBadge && (
+                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[rgba(63,185,80,0.15)] text-[#3FB950] border border-[rgba(63,185,80,0.30)]">
+                  {promoBadge}
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-1">
               <TrendingUp size={13} className={marginColor} />

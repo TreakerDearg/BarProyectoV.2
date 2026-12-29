@@ -1,4 +1,4 @@
-import { MessageSquare } from "lucide-react";
+import { MessageSquare, Tag } from "lucide-react";
 import type { Order, OrderItem, OrderItemStatus } from "../../types/order";
 import { getOrderId } from "../../utils/orderFormatters";
 import { formatElapsedDuration } from "../../utils/orderTime";
@@ -20,6 +20,7 @@ interface OrderTicketCardProps {
   ) => void;
   onEditOrder: (order: Order) => void;
   onDeleteOrder: (orderId: string) => void;
+  onApplyDiscount?: (order: Order) => void;
 }
 
 export default function OrderTicketCard({
@@ -32,6 +33,7 @@ export default function OrderTicketCard({
   onItemStatusChange,
   onEditOrder,
   onDeleteOrder,
+  onApplyDiscount,
 }: OrderTicketCardProps) {
   const orderId = getOrderId(order);
   const items = order.items || [];
@@ -78,6 +80,23 @@ export default function OrderTicketCard({
             onItemStatusChange(orderId, itemId, status)
           }
         />
+
+        {(order.discountTotal ?? 0) > 0 && (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] px-3 py-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[var(--dash-success-text)] truncate">
+              <Tag className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {order.discounts?.[0]?.promotionName ||
+                  (order.discounts && order.discounts.length > 1
+                    ? `${order.discounts.length} descuentos aplicados`
+                    : "Descuento aplicado")}
+              </span>
+            </span>
+            <span className="font-bold text-[var(--dash-success-text)] dash-tabular shrink-0">
+              -${Number(order.discountTotal || 0).toLocaleString("es-AR")}
+            </span>
+          </div>
+        )}
       </div>
 
       <OrderTicketActions
@@ -89,6 +108,7 @@ export default function OrderTicketCard({
         onStatusChange={onOrderStatusChange}
         onEdit={onEditOrder}
         onDelete={onDeleteOrder}
+        onApplyDiscount={onApplyDiscount}
       />
     </article>
   );

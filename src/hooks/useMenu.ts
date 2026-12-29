@@ -3,7 +3,8 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { getPublicProducts } from "@/lib/api/bartender";
 import type { ProductPublicDTO } from "@/lib/types/api";
-import { initSocket, onProductAvailability } from "@/lib/realtime/socket";
+import { initSocket, onPricingChange, onProductAvailability } from "@/lib/realtime/socket";
+import { useClienteStore } from "@/stores/useClienteStore";
 
 // ─────────────────────────────────────────────────────────────────
 // Types
@@ -56,9 +57,10 @@ export function useMenu(): UseMenuState & UseMenuActions {
     setLoading(true);
     setError(null);
     try {
-      const data = await getPublicProducts();
+      const data = await getPublicProducts({ audience: "web" });
       if (!aliveRef.current) return;
       setProducts(data);
+      useClienteStore.getState().syncCartWithCatalog(data);
     } catch (e) {
       if (!aliveRef.current) return;
       setError(
@@ -76,7 +78,7 @@ export function useMenu(): UseMenuState & UseMenuActions {
     fetchProducts();
     initSocket();
 
-    const unsubscribe = onProductAvailability((data) => {
+    const unsubscribeAvail = onProductAvailability((data) => {
       const productId = data.productId ?? data.id ?? data.product?._id ?? data.product?.id;
       if (!productId || !aliveRef.current) return;
       setProducts((current) => current.map((product) =>
@@ -86,9 +88,14 @@ export function useMenu(): UseMenuState & UseMenuActions {
       ));
     });
 
+    const unsubscribePricing = onPricingChange(() => {
+      if (aliveRef.current) fetchProducts();
+    });
+
     return () => {
       aliveRef.current = false;
-      unsubscribe();
+      unsubscribeAvail();
+      unsubscribePricing();
     };
   }, [fetchProducts]);
 

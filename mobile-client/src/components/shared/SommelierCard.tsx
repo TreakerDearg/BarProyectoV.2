@@ -25,6 +25,7 @@ import { Elevation } from '../../theme/elevation';
 import { Gradients } from '../../theme/gradients';
 import { NBadge } from './NBadge';
 import { usePressScale } from '../../hooks/usePressScale';
+import { getProductPricingDisplay } from '../../utils/pricing';
 import type { ProductPublicDTO } from '../../types/api';
 
 // Touchable con soporte de estilo animado (press scale sin reescribir el JSX)
@@ -52,11 +53,8 @@ export const SommelierCard = memo(function SommelierCard({
   rating,
 }: SommelierCardProps) {
   const press = usePressScale(0.98);
-  const price = product.dynamicPrice ?? product.price;
-  const hasDiscount = product.dynamicPrice < product.price;
-  const discountPct = hasDiscount
-    ? Math.round((1 - price / product.price) * 100)
-    : 0;
+  const pricing = getProductPricingDisplay(product);
+  const price = pricing.currentPrice;
 
   const handleAdd = () => {
     if (!product.available) return;
@@ -120,9 +118,9 @@ export const SommelierCard = memo(function SommelierCard({
         )}
 
         {/* Badge descuento */}
-        {hasDiscount && (
+        {pricing.badgeLabel && (
           <View style={styles.discountBadgePosition}>
-            <NBadge label={`-${discountPct}%`} tone="error" solid />
+            <NBadge label={pricing.badgeLabel} tone="error" solid />
           </View>
         )}
 
@@ -176,9 +174,9 @@ export const SommelierCard = memo(function SommelierCard({
             <Text style={styles.price}>
               ${price.toLocaleString('es-AR')}
             </Text>
-            {hasDiscount && (
+            {pricing.strikePrice != null && (
               <Text style={styles.originalPrice}>
-                ${product.price.toLocaleString('es-AR')}
+                ${pricing.strikePrice.toLocaleString('es-AR')}
               </Text>
             )}
           </View>

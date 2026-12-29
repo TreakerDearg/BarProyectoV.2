@@ -66,6 +66,7 @@ export default function TablesPage() {
     handleStartOrder,
     handleOpenCheckout,
     handleCheckoutSubmit,
+    handleApplyTableDiscount,
     seatTableReservation,
     openReservationLink,
   } = useTablesWorkspace();
@@ -249,7 +250,35 @@ export default function TablesPage() {
           tableId={selectedTable._id}
           sessionId={selectedTable.currentSessionId}
           balanceDue={sessionBalanceDue}
+          subtotal={sessionBalanceDue}
           tableNumber={selectedTable.number}
+          orders={selectedTable.orders || []}
+          discounts={(selectedTable.orders || [])
+            .filter((o) => o.sessionStatus === "open")
+            .flatMap((o) =>
+              (o.discounts || []).length > 0
+                ? (o.discounts || []).map((d) => ({
+                    _id: d._id,
+                    orderId: o._id,
+                    amount: d.amount,
+                    type: d.type,
+                    reason: d.reason,
+                    note: d.note,
+                    promotionName: d.promotionName,
+                  }))
+                : (o.discountTotal ?? o.discountAmount ?? 0) > 0
+                  ? [
+                      {
+                        orderId: o._id,
+                        amount: Number(o.discountTotal ?? o.discountAmount ?? 0),
+                        type: o.discountType || "PERCENT",
+                        reason: o.discountReason || "Descuento",
+                        promotionName: o.promotionName,
+                      },
+                    ]
+                  : []
+            )}
+          onApplyDiscount={handleApplyTableDiscount}
           onSelect={handleCheckoutSubmit}
           onClose={() => setIsPaymentSelectorOpen(false)}
         />

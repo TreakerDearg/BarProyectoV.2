@@ -14,7 +14,13 @@ export interface Promotion {
     endDate?: string;
   };
   isActive: boolean;
-  applicableProducts: any[];
+  applicableProducts: Array<string | { _id?: string; name?: string; price?: number }>;
+}
+
+interface DynamicPricingRule {
+  name: string;
+  multiplier: number;
+  isActive?: boolean;
 }
 
 export interface PricingEvent {
@@ -30,7 +36,7 @@ export const pricingService = {
   // Dynamic Pricing
   async getGlobalMultiplier() {
     const { data } = await api.get("/dynamic-pricing");
-    const rule = data.find((r: any) => r.name === "GLOBAL_BASE");
+    const rule = (data as DynamicPricingRule[]).find((r) => r.name === "GLOBAL_BASE");
     return rule ? rule.multiplier : 1.0;
   },
 

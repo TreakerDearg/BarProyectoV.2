@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   addTableTag,
+  applyDiscountToOrder,
   closeTable,
   createSessionCheckout,
   createTable,
@@ -18,6 +19,7 @@ import {
   type PaymentMethodId,
   type SessionCheckoutResult,
 } from "../services/tableService";
+import type { TableDiscountSubmission } from "../components/modals/DiscountModal";
 import { updateReservationStatus } from "../../reservations/services/reservationService";
 import { connectSalonSockets, getMainSocket } from "../../../services/socket";
 import { useTablesUiStore } from "../../../store/tablesUiStore";
@@ -595,6 +597,84 @@ export function useTablesWorkspace() {
     [selectedTable, sessionBalanceDue, fetchTables, showToast]
   );
 
+  const handleApplyTableDiscount = useCallback(
+    async (discount: TableDiscountSubmission) => {
+      if (!selectedTable) return;
+      const openOrders = (selectedTable.orders || []).filter(
+        (o) => o.sessionStatus === "open" && o.status !== "cancelled" && o.total > 0
+      );
+      if (openOrders.length === 0) {
+        setError("No hay órdenes abiertas para aplicar el descuento");
+        return;
+      }
+
+      setBusyAction("discount");
+      setError(null);
+      try {
+        if (discount.targetOrderId !== "all") {
+          await applyDiscountToOrder(discount.targetOrderId, {
+            type: discount.type,
+            value: discount.value,
+            reason: discount.reason,
+            note: discount.note,
+          });
+        } else if (discount.type === "PERCENT") {
+          for (const ord of openOrders) {
+            await applyDiscountToOrder(ord._id, {
+              type: "PERCENT",
+              value: discount.value,
+              reason: discount.reason,
+              note: discount.note,
+            });
+          }
+        } else {
+          // Monto fijo sobre toda la mesa: distribuir proporcionalmente al saldo de cada orden
+          const totalAvailable = openOrders.reduce((s, o) => s + Number(o.total || 0), 0);
+          let remainingFlat = Math.min(discount.value, totalAvailable);
+          for (let idx = 0; idx < openOrders.length; idx++) {
+            const ord = openOrders[idx];
+            if (remainingFlat <= 0) break;
+            const share =
+              idx === openOrders.length - 1
+                ? remainingFlat
+                : Math.min(
+                    Number(ord.total || 0),
+                    Math.round(((Number(ord.total || 0) / totalAvailable) * discount.value) * 100) / 100
+                  );
+            if (share > 0) {
+              await applyDiscountToOrder(ord._id, {
+                type: "FLAT",
+                value: share,
+                reason: discount.reason,
+                note: discount.note,
+              });
+              remainingFlat = Math.max(0, Math.round((remainingFlat - share) * 100) / 100);
+            }
+          }
+        }
+
+        const refreshedTables = await getTables();
+        setTables(refreshedTables);
+        const updatedTable = refreshedTables.find((t) => t._id === selectedTable._id);
+        if (updatedTable) {
+          setSessionBalanceDue(getTableFinancials(updatedTable).balanceDue);
+        }
+        showToast("Descuento aplicado a la cuenta de la mesa.");
+      } catch (err) {
+        setError(
+          err instanceof PaymentServiceError
+            ? getPaymentErrorMessage(err)
+            : err instanceof Error
+              ? err.message
+              : "No se pudo aplicar el descuento"
+        );
+      } finally {
+        setBusyAction(null);
+      }
+    },
+    [selectedTable, showToast]
+  );
+
   const openReservationLink = useCallback(() => {
     if (!selectedTable) return;
     const resId = getReservationInfo(selectedTable).id;
@@ -654,6 +734,7 @@ export function useTablesWorkspace() {
     handleStartOrder,
     handleOpenCheckout,
     handleCheckoutSubmit,
+    handleApplyTableDiscount,
     seatTableReservation,
     openReservationLink,
   };

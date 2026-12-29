@@ -55,12 +55,19 @@ export const CartItemRow = memo(function CartItemRow({ item, onIncrement, onDecr
         )}
       </View>
 
-      {/* ── Middle: name + notes ─────────────────────────── */}
+      {/* ── Middle: name + promo + notes ─────────────────── */}
       <View style={styles.middle}>
-        <Text style={styles.name} numberOfLines={2}>{item.name}</Text>
-        {item.notes ? (
-          <Text style={styles.notes} numberOfLines={1}>{item.notes}</Text>
-        ) : null}
+        <Text style={styles.name} numberOfLines={2}>
+          {item.name}
+          {item.promoLabel ? ` · ${item.promoLabel}` : ''}
+        </Text>
+        <Text style={styles.notes} numberOfLines={1}>
+          ${item.price.toLocaleString('es-AR')} c/u
+          {(item.originalPrice ?? item.price) > item.price
+            ? ` (antes $${(item.originalPrice ?? item.price).toLocaleString('es-AR')})`
+            : ''}
+          {item.notes ? ` · ${item.notes}` : ''}
+        </Text>
       </View>
 
       {/* ── Right: stepper ───────────────────────────────── */}

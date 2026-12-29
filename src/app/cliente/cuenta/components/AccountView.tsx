@@ -31,6 +31,8 @@ interface OrderHistoryItem {
   _id: string;
   status: string;
   total: number;
+  subtotal?: number;
+  discountTotal?: number;
   itemCount: number;
   createdAt: string;
   tableNumber: number | null;
@@ -654,7 +656,14 @@ export const AccountView = memo(function AccountView({ user, onLogout }: Props) 
                     <span className={[styles.orderStatus, sc.statusCls].join(" ")}>
                       {sc.label}
                     </span>
-                    <span className={styles.orderTotal}>{fmtPrice(order.total)}</span>
+                    <div className="text-right">
+                      <span className={styles.orderTotal}>{fmtPrice(order.total)}</span>
+                      {(order.discountTotal ?? 0) > 0 && (
+                        <p className="text-[11px] font-semibold text-[#3FB950]">
+                          Ahorraste {fmtPrice(order.discountTotal ?? 0)}
+                        </p>
+                      )}
+                    </div>
                   </div>
                 </li>
               );

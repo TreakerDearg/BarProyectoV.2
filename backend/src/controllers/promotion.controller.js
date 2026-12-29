@@ -3,11 +3,13 @@ import PricingEvent from "../models/PricingEvent.js";
 import { ok, badRequest, notFound } from "../utils/response.js";
 import { getIO } from "../socket/index.js";
 import { logger } from "../config/logger.js";
+import { invalidateAllMenuCaches } from "../services/menuCacheService.js";
 
 /**
  * Notifica en tiempo real a clientes web, apps y terminales del salón
  */
 const broadcastPromotionChange = (action, promotion) => {
+  invalidateAllMenuCaches().catch(() => {});
   try {
     const io = getIO();
     if (io) {

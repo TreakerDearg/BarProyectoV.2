@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { AlertCircle, ChefHat, Plus, RotateCcw, X } from "lucide-react";
 import { useOrders } from "../hooks/useOrders";
 import { getOrderId, getOrderItemId } from "../utils/orderFormatters";
@@ -13,6 +13,7 @@ import OrderEditModal from "../components/editor/OrderEditModal";
 
 export default function OrdersPage() {
   const location = useLocation();
+  const navigate = useNavigate();
   const isHistoryRoute = location.pathname.endsWith("/history");
 
   const {
@@ -200,6 +201,9 @@ export default function OrdersPage() {
                     onItemStatusChange={handleItemStatus}
                     onEditOrder={setEditingOrder}
                     onDeleteOrder={handleDeleteOrder}
+                    onApplyDiscount={(ord) =>
+                      navigate(`/discounts?view=manual&orderId=${getOrderId(ord)}`)
+                    }
                   />
                 );
               })}

@@ -1,99 +1,81 @@
-// hooks/useDiscount.ts - Sistema Nebula de Descuentos
-
 import { useMemo, useState, useCallback } from "react";
 import type {
-    DiscountType,
-    SelectedItem,
-    DiscountReason,
+  DiscountReason,
+  DiscountType,
+  SelectedItem,
 } from "../types/discounts";
+
+export type DiscountScope = "order" | "items";
 
 interface UseDiscountProps {
   items: SelectedItem[];
+  orderSubtotal?: number;
+  orderCurrentTotal?: number;
 }
 
-export function useDiscount({ items }: UseDiscountProps) {
+export function useDiscount({
+  items,
+  orderSubtotal = 0,
+  orderCurrentTotal,
+}: UseDiscountProps) {
+  const [scope, setScope] = useState<DiscountScope>("order");
   const [type, setType] = useState<DiscountType>("PERCENT");
   const [valueInput, setValueInput] = useState<string>("0");
   const [reason, setReason] = useState<DiscountReason>("WAIT_TIME");
   const [note, setNote] = useState("");
   const value = Number(valueInput || 0);
 
-  /* =========================
-     SUBTOTAL NEBULA
-  ========================= */
-  const subtotal = useMemo(() => {
-    // Optimización: calcular solo si hay items seleccionados
-    const selectedItems = items.filter((i) => i.selected);
-    if (selectedItems.length === 0) return 0;
-    
-    return selectedItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
-  }, [items]);
+  const selectedItems = useMemo(() => items.filter((i) => i.selected), [items]);
 
-  /* =========================
-     CÁLCULO DE DESCUENTO NEBULA
-  ========================= */
-  const discountAmount = useMemo(() => {
-    // Optimización: calcular solo si hay subtotal
-    if (subtotal === 0) return 0;
-    
-    if (type === "PERCENT") {
-      return subtotal * (value / 100);
+  const subtotal = useMemo(() => {
+    if (scope === "order") {
+      if (orderCurrentTotal !== undefined) return Math.max(0, orderCurrentTotal);
+      if (orderSubtotal > 0) return orderSubtotal;
+      return items.reduce((acc, item) => acc + item.price * item.quantity, 0);
     }
-    return value;
+    return selectedItems.reduce((acc, item) => acc + item.price * item.quantity, 0);
+  }, [scope, orderCurrentTotal, orderSubtotal, items, selectedItems]);
+
+  const discountAmount = useMemo(() => {
+    if (subtotal <= 0 || value <= 0 || !Number.isFinite(value)) return 0;
+    if (type === "PERCENT") {
+      return Math.round(subtotal * (value / 100) * 100) / 100;
+    }
+    return Math.round(value * 100) / 100;
   }, [type, value, subtotal]);
 
-  /* =========================
-     TOTAL FINAL NEBULA
-  ========================= */
-  const finalTotal = useMemo(() => {
-    return Math.max(subtotal - discountAmount, 0);
-  }, [subtotal, discountAmount]);
+  const finalTotal = useMemo(
+    () => Math.max(0, Math.round((subtotal - discountAmount) * 100) / 100),
+    [subtotal, discountAmount]
+  );
 
-  /* =========================
-     VALIDACIONES NEBULA
-  ========================= */
   const errors = useMemo(() => {
     const errs: string[] = [];
-
-    const selectedItems = items.filter((i) => i.selected);
-
-    // Validar que haya items seleccionados
-    if (selectedItems.length === 0) {
+    if (scope === "items" && selectedItems.length === 0) {
       errs.push("Selecciona al menos un producto para aplicar el descuento");
     }
-
-    // Validar valor del descuento
-    if (value <= 0) {
-      errs.push("El descuento debe ser mayor a 0");
+    if (subtotal <= 0) {
+      errs.push("No hay saldo disponible para descontar");
     }
-
-    // Validar porcentaje máximo
+    if (value <= 0 || Number.isNaN(value) || !Number.isFinite(value)) {
+      errs.push("Ingresa un monto o porcentaje mayor a 0");
+    }
     if (type === "PERCENT" && value > 100) {
-      errs.push("El porcentaje no puede exceder 100%");
+      errs.push("El porcentaje no puede superar el 100%");
     }
-
-    // Validar que el descuento no exceda el subtotal
     if (discountAmount > subtotal && subtotal > 0) {
-      errs.push(`El descuento ($${discountAmount.toFixed(2)}) no puede exceder el subtotal ($${subtotal.toFixed(2)})`);
+      errs.push("El descuento no puede superar el importe disponible");
     }
-
-    // Validar que el valor sea un número válido
-    if (isNaN(value) || !isFinite(value)) {
-      errs.push("El valor del descuento no es válido");
-    }
-
     return errs;
-  }, [value, type, discountAmount, subtotal, items]);
+  }, [scope, selectedItems.length, subtotal, value, type, discountAmount]);
 
   const isValid = errors.length === 0;
 
-  /* =========================
-     MANEJADORES DE TECLADO NEBULA
-  ========================= */
   const appendNumber = useCallback((num: string) => {
     setValueInput((prev) => {
       if (num === "." && prev.includes(".")) return prev;
       if (prev === "0" && num !== ".") return num;
+      if (prev.length >= 7) return prev;
       return `${prev}${num}`;
     });
   }, []);
@@ -106,54 +88,42 @@ export function useDiscount({ items }: UseDiscountProps) {
   }, []);
 
   const reset = useCallback(() => {
+    setScope("order");
     setValueInput("0");
     setNote("");
     setType("PERCENT");
     setReason("WAIT_TIME");
   }, []);
 
-  /* =========================
-     CONSTRUCTOR DE PAYLOAD NEBULA
-  ========================= */
-  const buildPayload = useCallback((orderId: string) => {
-    const selectedItems = items
-      .filter((i) => i.selected)
-      .map((i) => i._id);
-
-    return {
+  const buildPayload = useCallback(
+    (orderId: string) => ({
       orderId,
-      items: selectedItems,
+      items: scope === "items" ? selectedItems.map((i) => i._id) : [],
       type,
       value,
       reason,
-      note,
-    };
-  }, [items, type, value, reason, note]);
+      note: note.trim(),
+    }),
+    [scope, selectedItems, type, value, reason, note]
+  );
 
   return {
-    /* estado */
+    scope,
     type,
     value,
     valueInput,
     reason,
     note,
-
-    /* setters */
+    setScope,
     setType,
     setValue: setValueInput,
     setReason,
     setNote,
-
-    /* calculados */
     subtotal,
     discountAmount,
     finalTotal,
-
-    /* validación */
     errors,
     isValid,
-
-    /* acciones */
     appendNumber,
     removeLast,
     reset,

@@ -4,6 +4,7 @@ import type { ApiResponse, OrderPublicDTO } from "../types/api";
 export interface CreateOrderPayload {
   table: string;
   sessionId: string;
+  audience?: "app" | "web";
   items: {
     product: string;
     quantity: number;
@@ -14,7 +15,10 @@ export interface CreateOrderPayload {
 }
 
 export async function createOrder(payload: CreateOrderPayload): Promise<OrderPublicDTO> {
-  const res = await api.post<ApiResponse<OrderPublicDTO>>("/orders", payload);
+  const res = await api.post<ApiResponse<OrderPublicDTO>>("/orders", {
+    audience: "app",
+    ...payload,
+  });
   return res.data.data;
 }
 

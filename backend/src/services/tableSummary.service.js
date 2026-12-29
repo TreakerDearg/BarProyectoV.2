@@ -58,7 +58,15 @@ const healOrphanOccupiedTables = async (tables = []) => {
 export const summarizeOrders = (orders = []) => {
   return orders.reduce(
     (acc, order) => {
-      acc.orders.push(order);
+      const normalizedOrder = {
+        ...order,
+        subtotal: Number(order.subtotal ?? 0),
+        discountTotal: Number(order.discountTotal ?? 0),
+        discountAmount: Number(order.discountTotal ?? 0),
+      };
+      acc.orders.push(normalizedOrder);
+      acc.subtotalAmount += normalizedOrder.subtotal;
+      acc.discountTotal += normalizedOrder.discountTotal;
       acc.totalAmount += getOrderTotal(order);
       if (order.status === "pending" || order.status === "in-progress") {
         acc.pendingOrdersCount += 1;
@@ -81,6 +89,8 @@ export const summarizeOrders = (orders = []) => {
     },
     {
       orders: [],
+      subtotalAmount: 0,
+      discountTotal: 0,
       totalAmount: 0,
       totalItems: 0,
       itemCounts: {},
@@ -142,6 +152,8 @@ export const attachTableSummaries = async (tables = []) => {
     return {
       ...table,
       orders: summary.orders,
+      subtotalAmount: Number(summary.subtotalAmount.toFixed(2)),
+      discountTotal: Number(summary.discountTotal.toFixed(2)),
       totalAmount,
       totalItems: summary.totalItems,
       itemCounts: summary.itemCounts,

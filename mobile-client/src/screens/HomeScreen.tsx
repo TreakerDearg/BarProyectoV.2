@@ -50,6 +50,7 @@ import { getMyOrderHistory } from '../api/authApi';
 import { getTableDetails } from '../api/tableApi';
 import { getPublicRouletteDrinks } from '../api/rouletteApi';
 import { socketService } from '../socket/socketService';
+import { getProductPricingDisplay } from '../utils/pricing';
 
 import { MesaCard } from '../components/shared/MesaCard';
 import { PedidoActivoBanner } from '../components/shared/PedidoActivoBanner';
@@ -249,6 +250,7 @@ export default function HomeScreen() {
         getPublicPromotions().catch(() => []),
       ]);
 
+      useCartStore.getState().syncCartWithCatalog(products);
       setFeaturedProducts(
         products.filter((p) => p.featured && p.available).slice(0, 4)
       );
@@ -315,6 +317,10 @@ export default function HomeScreen() {
 
   useEffect(() => {
     fetchData();
+    const unsubPricing = socketService.onPricingChange(() => {
+      fetchData(true);
+    });
+    return () => unsubPricing();
   }, [fetchData]);
 
   // ── Socket: actualizar pedido activo ──────────────────────────
@@ -373,10 +379,15 @@ export default function HomeScreen() {
     quantity: number,
     notes: string
   ) => {
+    const pricing = getProductPricingDisplay(product);
     useCartStore.getState().addToCart({
       productId: product.id,
       name: product.name,
-      price: product.dynamicPrice ?? product.price,
+      price: pricing.currentPrice,
+      originalPrice: pricing.listPrice,
+      promoType: pricing.promoType,
+      promoLabel: pricing.badgeLabel ?? undefined,
+      promoName: pricing.promoName,
       image: product.image,
       notes,
       quantity,

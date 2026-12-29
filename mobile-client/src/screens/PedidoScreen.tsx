@@ -26,6 +26,7 @@ import { Typography } from '../theme/typography';
 import { Spacing, Radius } from '../theme/spacing';
 import { useCartStore } from '../stores/useCartStore';
 import { getPublicProducts } from '../api/menuApi';
+import { getProductPricingDisplay } from '../utils/pricing';
 
 import { NEmptyState } from '../components/shared/NEmptyState';
 import { NToast } from '../components/shared/NToast';
@@ -90,10 +91,15 @@ export default function PedidoScreen() {
         const pid = typeof it.product === 'string' ? it.product : it.product?.id;
         const prod = pid ? byId.get(pid) : undefined;
         if (!prod || !prod.available) return n;
+        const pricing = getProductPricingDisplay(prod);
         addToCart({
           productId: prod.id,
           name: prod.name,
-          price: prod.dynamicPrice ?? prod.price,
+          price: pricing.currentPrice,
+          originalPrice: pricing.listPrice,
+          promoType: pricing.promoType,
+          promoLabel: pricing.badgeLabel ?? undefined,
+          promoName: pricing.promoName,
           image: prod.image,
           notes: it.notes ?? '',
           quantity: it.quantity,

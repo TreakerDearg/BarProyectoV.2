@@ -17,12 +17,26 @@ export interface AuthUserDTO {
   avatar?: string | null;
 }
 
+export interface ProductActivePromotionDTO {
+  id: string;
+  name: string;
+  description?: string;
+  audience?: "web" | "app" | "both";
+  type: "PERCENT" | "FLAT" | "2X1" | "CUSTOM" | string;
+  value: number;
+  promoPrice: number | null;
+  savingsPerUnit?: number;
+}
+
 export interface ProductPublicDTO {
   id: string;
   name: string;
   description: string;
   price: number;
   dynamicPrice: number;
+  multiplierPrice?: number;
+  pricingMultiplier?: number;
+  activePromotion?: ProductActivePromotionDTO | null;
   image: string;
   type: "drink" | "food";
   drinkStyle?: "author" | "classic";
@@ -117,6 +131,15 @@ export interface OrderPublicDTO {
   items: OrderItemDTO[];
   subtotal?: number;
   discountTotal?: number;
+  discounts?: Array<{
+    _id?: string | null;
+    type: string;
+    value: number;
+    amount: number;
+    reason: string;
+    note?: string;
+    promotionName?: string;
+  }>;
   total: number;
   status: "pending" | "in-progress" | "completed" | "cancelled";
   sessionStatus?: "open" | "closed";
@@ -144,6 +167,10 @@ export interface CartLine {
   productId: string;
   name: string;
   price: number;
+  originalPrice?: number;
+  promoType?: string;
+  promoLabel?: string;
+  promoName?: string;
   quantity: number;
   image?: string;
   notes: string;

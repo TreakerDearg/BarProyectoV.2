@@ -65,9 +65,9 @@ export const ProductDetailDrawer = memo(function ProductDetailDrawer({
     return () => { document.body.style.overflow = ""; };
   }, [product]);
 
-  const basePrice = product ? (product.dynamicPrice ?? product.price) : 0;
-  const displayPrice = promotion?.promoPrice ?? basePrice;
-  const hasPromoPrice = promotion?.promoPrice != null;
+  const listPrice = product ? (product.multiplierPrice ?? product.price) : 0;
+  const displayPrice = product ? (promotion?.promoPrice ?? product.dynamicPrice ?? product.price) : 0;
+  const hasDiscountedPrice = Boolean(product && displayPrice < listPrice);
 
   return (
     <AnimatePresence>
@@ -141,12 +141,12 @@ export const ProductDetailDrawer = memo(function ProductDetailDrawer({
 
               {/* Precio */}
               <div className={styles.priceRow}>
-                {hasPromoPrice && (
+                {hasDiscountedPrice && (
                   <span className={styles.strikePrice}>
-                    ${formatPrice(basePrice)}
+                    ${formatPrice(listPrice)}
                   </span>
                 )}
-                <span className={`${styles.price} ${hasPromoPrice ? styles.promoPrice : ""}`}>
+                <span className={`${styles.price} ${hasDiscountedPrice || promotion ? styles.promoPrice : ""}`}>
                   ${formatPrice(displayPrice)}
                 </span>
                 {promotion && (

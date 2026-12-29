@@ -21,6 +21,7 @@ import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { Gradients } from '../../theme/gradients';
 import { NBadge } from './NBadge';
+import { getProductPricingDisplay } from '../../utils/pricing';
 
 import type { ProductPublicDTO } from '../../types/api';
 
@@ -58,12 +59,8 @@ export const ProductGridCard = memo(function ProductGridCard({
     action();
   };
 
-  // Precio protagonista: descuento explícito cuando dynamicPrice < price
-  const currentPrice = product.dynamicPrice ?? product.price;
-  const hasDiscount  = currentPrice < product.price;
-  const discountPct  = hasDiscount
-    ? Math.round((1 - currentPrice / product.price) * 100)
-    : 0;
+  const pricing = getProductPricingDisplay(product);
+  const currentPrice = pricing.currentPrice;
 
   return (
     <TouchableOpacity
@@ -118,7 +115,7 @@ export const ProductGridCard = memo(function ProductGridCard({
         {/* Badges de la tarjeta */}
         <View style={styles.badgesCol} pointerEvents="none">
           {product.featured && <NBadge label="Más pedido" tone="ember" solid />}
-          {hasDiscount && <NBadge label={`-${discountPct}%`} tone="error" solid />}
+          {pricing.badgeLabel && <NBadge label={pricing.badgeLabel} tone="error" solid />}
         </View>
 
         {/* Agotado overlay */}
@@ -134,8 +131,8 @@ export const ProductGridCard = memo(function ProductGridCard({
         <Text style={styles.productName} numberOfLines={2}>{product.name}</Text>
         <View style={styles.priceRow}>
           <Text style={styles.productPrice}>{fmtPrice(currentPrice)}</Text>
-          {hasDiscount && (
-            <Text style={styles.priceOriginal}>{fmtPrice(product.price)}</Text>
+          {pricing.strikePrice != null && (
+            <Text style={styles.priceOriginal}>{fmtPrice(pricing.strikePrice)}</Text>
           )}
         </View>
 

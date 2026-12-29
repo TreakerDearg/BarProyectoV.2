@@ -40,9 +40,19 @@ export const ProductCard = memo(function ProductCard({
   const favActive = user ? isFavorite(product.id) : false;
 
   const isAvailable = product.available !== false;
-  const basePrice = product.dynamicPrice ?? product.price;
-  const displayPrice = promotion?.promoPrice ?? basePrice;
-  const strikePrice = promotion?.promoPrice != null ? basePrice : null;
+  const listPrice = product.multiplierPrice ?? product.price;
+  const displayPrice = promotion?.promoPrice ?? product.dynamicPrice ?? product.price;
+  const strikePrice =
+    displayPrice < listPrice
+      ? listPrice
+      : !promotion && displayPrice < product.price
+        ? product.price
+        : null;
+  const dynamicDiscountPct =
+    !promotion && strikePrice != null && strikePrice > 0
+      ? Math.round((1 - displayPrice / strikePrice) * 100)
+      : 0;
+  const badgeLabel = promotion?.label ?? (dynamicDiscountPct > 0 ? `-${dynamicDiscountPct}%` : null);
 
   const isDrink = product.type === "drink";
   const hasImage = Boolean(product.image && !imgError);
@@ -78,13 +88,13 @@ export const ProductCard = memo(function ProductCard({
             </div>
           )}
 
-          {promotion && isAvailable && (
-            <div className={styles.promoBadge} aria-label={`Promoción: ${promotion.label}`}>
-              {promotion.label}
+          {badgeLabel && isAvailable && (
+            <div className={styles.promoBadge} aria-label={`Promoción: ${badgeLabel}`}>
+              {badgeLabel}
             </div>
           )}
 
-          {product.featured && isAvailable && !promotion && (
+          {product.featured && isAvailable && !badgeLabel && (
             <div className={styles.featuredBadge} aria-hidden="true">
               ✦ Destacado
             </div>
@@ -122,10 +132,10 @@ export const ProductCard = memo(function ProductCard({
             {!hasImage && (
               <div className={styles.inlineBadges}>
                 {!isAvailable && <span className={styles.inlineSoldOut}>Agotado</span>}
-                {promotion && isAvailable && (
-                  <span className={styles.inlinePromo}>{promotion.label}</span>
+                {badgeLabel && isAvailable && (
+                  <span className={styles.inlinePromo}>{badgeLabel}</span>
                 )}
-                {product.featured && isAvailable && !promotion && (
+                {product.featured && isAvailable && !badgeLabel && (
                   <span className={styles.inlineFeatured}>✦ Destacado</span>
                 )}
               </div>

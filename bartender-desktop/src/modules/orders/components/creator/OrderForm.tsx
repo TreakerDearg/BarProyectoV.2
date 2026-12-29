@@ -136,8 +136,14 @@ export default function OrderForm({
     const variantName = variant?.variantName;
     const key = variantId ? `${product._id}_${variantId}` : `${product._id}_base`;
     const displayName = variantName ? `${product.name} (${variantName})` : product.name;
+    const effectiveBase = Number(product.dynamicPrice ?? product.price);
     const finalPrice =
-      variant?.newPrice && variant.newPrice > 0 ? variant.newPrice : product.price;
+      variant?.newPrice && variant.newPrice > 0 ? variant.newPrice : effectiveBase;
+    const promo = !variantId ? product.activePromotion : null;
+    const promoDiscountUnit =
+      promo && promo.type !== "2X1" && product.multiplierPrice != null
+        ? Math.max(0, product.multiplierPrice - effectiveBase)
+        : 0;
 
     setItems((prev) => {
       const exists = prev.find((i) => i.key === key);
@@ -152,6 +158,10 @@ export default function OrderForm({
           name: displayName,
           quantity: 1,
           price: finalPrice,
+          baseUnitPrice: product.multiplierPrice ?? product.price,
+          promoType: promo?.type,
+          promoName: promo?.name,
+          promoDiscountUnit,
           type: product.type,
           variantId,
           variantName,

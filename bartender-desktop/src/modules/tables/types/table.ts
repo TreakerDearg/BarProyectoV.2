@@ -12,18 +12,31 @@ export interface TableTag {
   priority: "low" | "medium" | "high";
 }
 
+export interface TableOrderDiscount {
+  _id?: string;
+  type: "PERCENT" | "FLAT" | "2X1" | "CUSTOM";
+  value: number;
+  amount: number;
+  reason: string;
+  note?: string;
+  promotionName?: string;
+}
+
 export interface TableOrder {
   _id: string;
+  subtotal?: number;
   total: number;
   status: string;
   sessionStatus: "open" | "closed";
   sessionId?: string;
   paymentStatus?: "unpaid" | "partial" | "paid" | "refunded";
+  discountTotal?: number;
   discountAmount?: number;
   discountType?: string;
   discountReason?: string;
   promotionName?: string;
   originalTotal?: number;
+  discounts?: TableOrderDiscount[];
 }
 
 export interface TableReservationRef {

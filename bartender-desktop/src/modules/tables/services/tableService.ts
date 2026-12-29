@@ -507,12 +507,11 @@ export const applyDiscountToOrder = async (
     value: number;
     reason: string;
     note?: string;
-    items?: Array<{ product: string; quantity: number }>;
+    items?: string[];
   }
 ) => {
   try {
-    const response = await api.post("/discounts/apply", {
-      orderId,
+    const response = await api.post(`/orders/${orderId}/discount`, {
       type: discount.type,
       value: discount.value,
       reason: discount.reason,
@@ -524,6 +523,21 @@ export const applyDiscountToOrder = async (
     const details = error as { response?: { data?: { message?: string; code?: string }; status?: number } };
     throw new PaymentServiceError(
       details.response?.data?.message || "Error al aplicar descuento",
+      details.response?.status || 500,
+      details.response?.data?.code || "DISCOUNT_ERROR",
+      error
+    );
+  }
+};
+
+export const removeDiscountFromOrder = async (orderId: string, discountId: string) => {
+  try {
+    const response = await api.delete(`/orders/${orderId}/discount/${discountId}`);
+    return response.data;
+  } catch (error: unknown) {
+    const details = error as { response?: { data?: { message?: string; code?: string }; status?: number } };
+    throw new PaymentServiceError(
+      details.response?.data?.message || "Error al revertir descuento",
       details.response?.status || 500,
       details.response?.data?.code || "DISCOUNT_ERROR",
       error

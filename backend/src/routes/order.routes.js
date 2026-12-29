@@ -1,7 +1,7 @@
 import { Router } from "express";
 import {
   getOrders, getOrderById, createOrder, updateOrderStatus,
-  updateOrderItemStatus, deleteOrder, applyDiscount, updateOrderItems,
+  updateOrderItemStatus, deleteOrder, applyDiscount, removeOrderDiscount, updateOrderItems,
   getMyOrderHistory,
 } from "../controllers/order.controller.js";
 import { validate } from "../middlewares/validate.js";
@@ -44,9 +44,7 @@ router.patch("/:orderId/items", protect, asyncHandler(updateOrderItems));
 
 router.post("/:orderId/discount", protect, validate(applyDiscountSchema), asyncHandler(applyDiscount));
 
-router.delete("/:orderId/discount/:discountId", ...adminOnly, (req, res) => {
-  res.status(501).json({ success: false, message: "Not implemented yet" });
-});
+router.delete("/:orderId/discount/:discountId", ...adminOnly, asyncHandler(removeOrderDiscount));
 
 /* =========================================================
    DELETE

@@ -37,6 +37,9 @@ import { Spacing, Radius } from '../theme/spacing';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 
 import { getPublicProducts } from '../api/menuApi';
+import { getPublicPromotions } from '../api/promoApi';
+import { socketService } from '../socket/socketService';
+import { getProductPricingDisplay } from '../utils/pricing';
 import { useCartStore } from '../stores/useCartStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useFavoritesStore } from '../stores/useFavoritesStore';
@@ -95,6 +98,7 @@ export default function CartaScreen() {
 
   // ── Estado de datos ───────────────────────────────────────────
   const [products, setProducts] = useState<ProductPublicDTO[]>([]);
+  const [activePromoCount, setActivePromoCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -141,8 +145,13 @@ export default function CartaScreen() {
     else setLoading(true);
     setError(null);
     try {
-      const data = await getPublicProducts();
+      const [data, promos] = await Promise.all([
+        getPublicProducts(),
+        getPublicPromotions().catch(() => []),
+      ]);
       setProducts(data);
+      setActivePromoCount(promos.filter((p) => p.active).length);
+      useCartStore.getState().syncCartWithCatalog(data);
     } catch {
       setError('No se pudo cargar la carta. Verificá tu conexión.');
     } finally {
@@ -154,7 +163,11 @@ export default function CartaScreen() {
   useEffect(() => {
     fetchProducts();
     if (token) loadFromBackend();
-  }, [token]);
+    const unsubPricing = socketService.onPricingChange(() => {
+      fetchProducts(true);
+    });
+    return () => unsubPricing();
+  }, [token, fetchProducts]);
 
   // ── Categorías dinámicas ──────────────────────────────────────
   const categories = useMemo(() => buildCategories(products), [products]);
@@ -281,15 +294,24 @@ export default function CartaScreen() {
   );
 
   const handleAdd = useCallback((product: ProductPublicDTO) => {
+    const pricing = getProductPricingDisplay(product);
     addToCart({
       productId: product.id,
       name: product.name,
-      price: product.dynamicPrice ?? product.price,
+      price: pricing.currentPrice,
+      originalPrice: pricing.listPrice,
+      promoType: pricing.promoType,
+      promoLabel: pricing.badgeLabel ?? undefined,
+      promoName: pricing.promoName,
       image: product.image,
       notes: '',
       quantity: 1,
     });
-    setToastMsg(`${product.name} agregado`);
+    setToastMsg(
+      pricing.badgeLabel
+        ? `${product.name} (${pricing.badgeLabel}) agregado`
+        : `${product.name} agregado`
+    );
     setTimeout(() => setToastMsg(null), 2800);
   }, [addToCart]);
 
@@ -304,10 +326,15 @@ export default function CartaScreen() {
 
   const handleDetailAdd = useCallback(
     (product: ProductPublicDTO, quantity: number, notes: string) => {
+      const pricing = getProductPricingDisplay(product);
       addToCart({
         productId: product.id,
         name: product.name,
-        price: product.dynamicPrice ?? product.price,
+        price: pricing.currentPrice,
+        originalPrice: pricing.listPrice,
+        promoType: pricing.promoType,
+        promoLabel: pricing.badgeLabel ?? undefined,
+        promoName: pricing.promoName,
         image: product.image,
         notes,
         quantity,
@@ -340,7 +367,9 @@ export default function CartaScreen() {
       <View style={styles.headerBar}>
         <Text style={styles.screenTitle}>Nuestra Carta</Text>
         {products.length > 0 && (
-          <Text style={styles.productCount}>{products.length} productos</Text>
+          <Text style={styles.productCount}>
+            {products.length} productos{activePromoCount > 0 ? ` · ${activePromoCount} promos` : ''}
+          </Text>
         )}
       </View>
 

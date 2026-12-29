@@ -191,6 +191,19 @@ export default function OrderCatalogGrid({
               const isFood = product.type === "food";
               const inTicket = product._id ? lookup.getProductCount(product._id) : 0;
               const variantCount = product._id ? lookup.getVariantCount(product._id) : 0;
+              const basePrice = Number(product.price || 0);
+              const effectivePrice = Number(product.dynamicPrice ?? basePrice);
+              const hasPriceDelta = Math.abs(effectivePrice - basePrice) >= 0.01;
+              const promo = product.activePromotion;
+              const promoBadge = promo
+                ? promo.type === "PERCENT"
+                  ? `-${promo.value}%`
+                  : promo.type === "FLAT"
+                    ? `-$${promo.value.toLocaleString("es-AR")}`
+                    : promo.type === "2X1"
+                      ? "2×1"
+                      : "Promo"
+                : null;
 
               return (
                 <button
@@ -215,7 +228,14 @@ export default function OrderCatalogGrid({
                     >
                       {isFood ? <Utensils className="h-3.5 w-3.5" /> : <Wine className="h-3.5 w-3.5" />}
                     </span>
-                    <Plus className="h-4 w-4 text-[var(--dash-text-muted)] opacity-40 group-hover:opacity-100 group-hover:text-[var(--dash-accent-text)] transition-opacity" />
+                    <div className="flex items-center gap-1.5">
+                      {promoBadge && (
+                        <span className="rounded-md border border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--dash-success-text)] dash-tabular">
+                          {promoBadge}
+                        </span>
+                      )}
+                      <Plus className="h-4 w-4 text-[var(--dash-text-muted)] opacity-40 group-hover:opacity-100 group-hover:text-[var(--dash-accent-text)] transition-opacity" />
+                    </div>
                   </div>
 
                   <p className="text-[11px] font-medium text-[var(--dash-text-muted)] truncate">
@@ -243,9 +263,16 @@ export default function OrderCatalogGrid({
                     ))}
                   </div>
 
-                  <p className="mt-auto pt-1 text-base font-bold text-[var(--dash-text)] dash-tabular">
-                    ${product.price.toLocaleString("es-AR")}
-                  </p>
+                  <div className="mt-auto pt-1 flex items-baseline gap-2">
+                    <span className="text-base font-bold text-[var(--dash-text)] dash-tabular">
+                      ${effectivePrice.toLocaleString("es-AR")}
+                    </span>
+                    {hasPriceDelta && (
+                      <span className="text-xs text-[var(--dash-text-muted)] line-through dash-tabular">
+                        ${basePrice.toLocaleString("es-AR")}
+                      </span>
+                    )}
+                  </div>
                 </button>
               );
             })}

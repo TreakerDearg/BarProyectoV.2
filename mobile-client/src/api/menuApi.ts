@@ -10,7 +10,9 @@ export async function getPublicProducts(params?: {
   category?: string;
   featured?: boolean;
 }): Promise<ProductPublicDTO[]> {
-  const res = await api.get<ApiResponse<ProductPublicDTO[]>>("/products/public", { params });
+  const res = await api.get<ApiResponse<ProductPublicDTO[]>>("/products/public", {
+    params: { ...params, audience: "app" },
+  });
   return res.data.data;
 }
 

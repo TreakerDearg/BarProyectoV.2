@@ -218,10 +218,18 @@ export const applyDiscountSchema = z.object({
 
 export const applyManualDiscountSchema = z.object({
   orderId: z.string().min(1),
-  items: z.array(z.object({
-    product: z.string().min(1),
-    quantity: z.number().int().positive().optional(),
-  })).min(1, "Debes indicar al menos un item"),
+  items: z
+    .array(
+      z.union([
+        z.string().min(1),
+        z.object({
+          product: z.string().min(1),
+          quantity: z.number().int().positive().optional(),
+        }),
+      ])
+    )
+    .optional()
+    .default([]),
   type: z.enum(["PERCENT", "FLAT"]),
   value: z.number().positive(),
   reason: z.enum(["WAIT_TIME", "QUALITY_ISSUE", "COMP", "EMPLOYEE", "OTHER"]),

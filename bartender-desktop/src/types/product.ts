@@ -17,6 +17,18 @@ export interface Product {
   dietaryRestrictions: ("vegan" | "vegetarian" | "gluten-free" | "dairy-free" | "nut-free" | "sugar-free")[];
   preparationTime: number;
   dynamicPrice?: number;
+  multiplierPrice?: number;
+  pricingMultiplier?: number;
+  activePromotion?: {
+    id: string;
+    name: string;
+    description?: string;
+    audience?: "web" | "app" | "both";
+    type: "PERCENT" | "FLAT" | "2X1" | "CUSTOM";
+    value: number;
+    promoPrice: number | null;
+    savingsPerUnit?: number;
+  } | null;
   createdAt?: string;
   updatedAt?: string;
   hasRecipe?: boolean;

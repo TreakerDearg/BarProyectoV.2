@@ -1,12 +1,77 @@
 import mongoose from "mongoose";
 import Discount from "../models/Discount.js";
 import Order    from "../models/Order.js";
+import Table    from "../models/Table.js";
 import ActivityLog from "../models/ActivityLog.js";
+import PricingEvent from "../models/PricingEvent.js";
 import { logger } from "../config/logger.js";
 import { getIO, emitDiscountEvent } from "../socket/index.js";
+import { toOrderDTO } from "../mappers/order.mapper.js";
+import { attachTableSummary } from "../services/tableSummary.service.js";
 import {
   ok, badRequest, notFound, forbidden,
 } from "../utils/response.js";
+
+async function syncApprovedDiscountToOrder(discount, dbSession = null) {
+  const orderQuery = Order.findById(discount.order);
+  if (dbSession) orderQuery.session(dbSession);
+  const order = await orderQuery;
+  if (!order) return null;
+
+  const alreadyRecorded = (order.discounts || []).some((d) => {
+    const id = typeof d === "object" ? d?._id?.toString?.() : String(d);
+    return id === discount._id.toString();
+  });
+
+  if (!alreadyRecorded) {
+    order.discountTotal = (order.discountTotal || 0) + Number(discount.amountApplied || 0);
+    order.discounts.push({
+      _id: discount._id,
+      type: discount.type,
+      value: discount.value,
+      amount: discount.amountApplied,
+      reason: discount.reason,
+      note: discount.note || "",
+      promotionId: discount.promotionId || null,
+      items: (discount.items || []).map((i) => String(i.product)),
+      appliedAt: discount.approvedAt || discount.createdAt || new Date(),
+    });
+    await order.save(dbSession ? { session: dbSession } : undefined);
+  }
+  return order;
+}
+
+async function emitOrderAndTableSync(order) {
+  if (!order) return;
+  try {
+    const io = getIO();
+    if (!io) return;
+    await order.populate([
+      { path: "table", select: "number status location capacity" },
+      { path: "items.product", select: "name type price" },
+    ]);
+    const dto = toOrderDTO(order);
+    const tableId = order.table?._id?.toString?.() || order.table?.toString?.() || "";
+    if (tableId) {
+      io.to(`table:${tableId}`).emit("order:update", dto);
+      io.to(`table:${tableId}`).emit("order:updated", dto);
+      const rawTable = await Table.findById(tableId).lean();
+      if (rawTable) {
+        const decorated = await attachTableSummary(rawTable);
+        io.emit("table:update", decorated);
+        io.to(`table:${tableId}`).emit("table:update", decorated);
+      }
+    }
+    io.to("orders:global").emit("order:update", dto);
+    io.to("orders:global").emit("order:updated", dto);
+    if (order.userId) {
+      io.to(`user:${order.userId}`).emit("order:update", dto);
+      io.to(`user:${order.userId}`).emit("order:updated", dto);
+    }
+  } catch (err) {
+    logger.warn("[Discount] Error syncing order/table sockets:", err?.message);
+  }
+}
 
 const VALID_TYPES   = ["PERCENT", "FLAT"];
 const VALID_REASONS = ["WAIT_TIME", "QUALITY_ISSUE", "COMP", "EMPLOYEE", "OTHER"];
@@ -169,27 +234,48 @@ export const applyDiscount = async (req, res, next) => {
     if (!order) { await session.abortTransaction(); return notFound(res, "Orden no encontrada"); }
     if (order.sessionStatus === "closed") { await session.abortTransaction(); return badRequest(res, "La orden está cerrada"); }
 
-    /* ─── Validar items ─── */
+    /* ─── Validar items (vacío = toda la orden; soporta string ID o { product, quantity }) ─── */
     const validatedItems = [];
     let subtotal = 0;
 
-    if (!items?.length) { await session.abortTransaction(); return badRequest(res, "Debes indicar al menos un item"); }
+    if (!items || items.length === 0) {
+      for (const orderItem of order.items) {
+        const qty = Number(orderItem.quantity) || 1;
+        const itemTotal = (Number(orderItem.price) || 0) * qty;
+        subtotal += itemTotal;
+        validatedItems.push({
+          product: orderItem.product || orderItem.menu,
+          name: orderItem.name,
+          price: Number(orderItem.price) || 0,
+          quantity: qty,
+          subtotal: itemTotal,
+        });
+      }
+    } else {
+      for (const item of items) {
+        const targetId = typeof item === "string" ? item : item?.product;
+        const orderItem = order.items.find(
+          (i) =>
+            i._id?.toString() === String(targetId) ||
+            i.product?.toString() === String(targetId)
+        );
+        if (!orderItem) {
+          await session.abortTransaction();
+          return badRequest(res, "Item no encontrado en la orden");
+        }
 
-    for (const item of items) {
-      const orderItem = order.items.find((i) => i.product.toString() === item.product);
-      if (!orderItem) { await session.abortTransaction(); return badRequest(res, `Item no encontrado en la orden`); }
+        const qty = (typeof item === "object" && item?.quantity) || orderItem.quantity;
+        const itemTotal = (Number(orderItem.price) || 0) * qty;
+        subtotal += itemTotal;
 
-      const qty       = item.quantity || orderItem.quantity;
-      const itemTotal = orderItem.price * qty;
-      subtotal += itemTotal;
-
-      validatedItems.push({
-        product:  orderItem.product,
-        name:     orderItem.name,
-        price:    orderItem.price,
-        quantity: qty,
-        subtotal: itemTotal,
-      });
+        validatedItems.push({
+          product: orderItem.product || orderItem.menu,
+          name: orderItem.name,
+          price: Number(orderItem.price) || 0,
+          quantity: qty,
+          subtotal: itemTotal,
+        });
+      }
     }
 
     if (subtotal <= 0) { await session.abortTransaction(); return badRequest(res, "Subtotal inválido"); }
@@ -309,14 +395,33 @@ export const applyDiscount = async (req, res, next) => {
 
     /* ─── Actualizar orden ─── */
     order.discountTotal = (order.discountTotal || 0) + discountAmount;
-    order.discounts.push(discount._id);
+    order.discounts.push({
+      _id: discount._id,
+      type,
+      value: Number(value),
+      amount: discountAmount,
+      reason,
+      note: note || "",
+      promotionId: promotionId || null,
+      items: validatedItems.map((i) => String(i.product)),
+      appliedAt: new Date(),
+    });
     await order.save({ session });
 
     await session.commitTransaction();
 
+    await PricingEvent.create({
+      type: "DISCOUNT_APPLIED",
+      title: "Descuento manual aplicado",
+      detail: `${userLog?.name || "Personal"} aplicó -$${discountAmount.toFixed(2)} (${reason}) en orden #${order._id.toString().slice(-4)}.`,
+      level: "info",
+      createdBy: req.user.id,
+    }).catch(() => {});
+
     logger.info(`[Discount] $${discountAmount.toFixed(2)} aplicado a orden ${orderId} por ${req.user.id}`);
 
     // Emitir evento Socket.IO para notificar en tiempo real
+    await emitOrderAndTableSync(order);
     try {
       const io = getIO();
       if (io) {
@@ -394,9 +499,21 @@ export const approveDiscount = async (req, res, next) => {
     if (discount.status === "APPLIED") return badRequest(res, "El descuento ya está aprobado");
 
     discount.status     = "APPLIED";
+    discount.approvalStage = "FINAL";
     discount.approvedBy = req.user.id;
     discount.approvedAt = new Date();
     await discount.save();
+
+    const updatedOrder = await syncApprovedDiscountToOrder(discount);
+    await emitOrderAndTableSync(updatedOrder);
+
+    await PricingEvent.create({
+      type: "DISCOUNT_APPROVED",
+      title: "Descuento aprobado",
+      detail: `${req.user.name || "Gerencia"} aprobó un descuento de -$${Number(discount.amountApplied || 0).toFixed(2)}.`,
+      level: "ok",
+      createdBy: req.user.id,
+    }).catch(() => {});
 
     // Emit socket event for discount approval
     try {
@@ -423,6 +540,14 @@ export const rejectDiscount = async (req, res, next) => {
     discount.rejectedBy = req.user.id;
     discount.rejectedAt = new Date();
     await discount.save();
+
+    await PricingEvent.create({
+      type: "DISCOUNT_REJECTED",
+      title: "Descuento rechazado",
+      detail: `${req.user.name || "Gerencia"} rechazó un descuento de -$${Number(discount.amountApplied || 0).toFixed(2)}.`,
+      level: "warn",
+      createdBy: req.user.id,
+    }).catch(() => {});
 
     // Emit socket event for discount rejection
     try {
@@ -634,12 +759,8 @@ export const approveDiscountLevel1 = async (req, res, next) => {
     await discount.save();
 
     // Update order with discount
-    const order = await Order.findById(discount.order);
-    if (order) {
-      order.discountTotal = (order.discountTotal || 0) + discount.amountApplied;
-      order.discounts.push(discount._id);
-      await order.save();
-    }
+    const order = await syncApprovedDiscountToOrder(discount);
+    await emitOrderAndTableSync(order);
 
     logger.info(`[Discount] Aprobado nivel 1: ${req.params.id}`);
     return ok(res, discount, "Descuento aprobado en nivel 1");
@@ -662,12 +783,8 @@ export const approveDiscountLevel2 = async (req, res, next) => {
     await discount.save();
 
     // Update order with discount
-    const order = await Order.findById(discount.order);
-    if (order) {
-      order.discountTotal = (order.discountTotal || 0) + discount.amountApplied;
-      order.discounts.push(discount._id);
-      await order.save();
-    }
+    const order = await syncApprovedDiscountToOrder(discount);
+    await emitOrderAndTableSync(order);
 
     logger.info(`[Discount] Aprobado nivel 2: ${req.params.id}`);
     return ok(res, discount, "Descuento aprobado en nivel 2");
@@ -690,12 +807,8 @@ export const approveDiscountLevel3 = async (req, res, next) => {
     await discount.save();
 
     // Update order with discount
-    const order = await Order.findById(discount.order);
-    if (order) {
-      order.discountTotal = (order.discountTotal || 0) + discount.amountApplied;
-      order.discounts.push(discount._id);
-      await order.save();
-    }
+    const order = await syncApprovedDiscountToOrder(discount);
+    await emitOrderAndTableSync(order);
 
     logger.info(`[Discount] Aprobado nivel 3: ${req.params.id}`);
     return ok(res, discount, "Descuento aprobado en nivel 3");

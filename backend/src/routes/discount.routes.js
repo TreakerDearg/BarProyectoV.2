@@ -9,14 +9,21 @@ import { applyManualDiscountSchema } from "../utils/schemas.js";
 import { protect, authorizeRoles, authorizePermissions } from "../middlewares/auth.middleware.js";
 
 const router = express.Router();
+const staffSalon = [protect, authorizeRoles("admin", "manager", "waiter", "bartender", "cashier")];
 
 /* =========================================================
    APPLY DISCOUNT
 ========================================================= */
 router.post(
   "/",
-  protect,
-  authorizeRoles("admin", "manager"),
+  ...staffSalon,
+  validate(applyManualDiscountSchema),
+  applyDiscount
+);
+
+router.post(
+  "/apply",
+  ...staffSalon,
   validate(applyManualDiscountSchema),
   applyDiscount
 );
@@ -24,8 +31,8 @@ router.post(
 /* =========================================================
    READ
 ========================================================= */
-router.get("/order/:orderId", protect, authorizeRoles("admin", "manager"), getOrderDiscounts);
-router.get("/", protect, authorizeRoles("admin"), getAllDiscounts);
+router.get("/order/:orderId", ...staffSalon, getOrderDiscounts);
+router.get("/", protect, authorizeRoles("admin", "manager"), getAllDiscounts);
 
 /* =========================================================
    STATS

@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Tag, ArrowRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getPublicPromotions } from "@/lib/api/bartender";
+import { initSocket, onPricingChange } from "@/lib/realtime/socket";
 import type { PromotionPublicDTO } from "@/lib/types/api";
 import ui from "../../cliente-ui.module.css";
 
@@ -17,28 +18,27 @@ export default function PromotionSection({ maxPromotions = 3 }: PromotionSection
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-
-    getPublicPromotions()
-      .then((data) => {
-        if (alive) {
-          const promoArray = Array.isArray(data) ? data : [];
-          const sortedPromos = promoArray.slice(0, maxPromotions);
-          setPromotions(sortedPromos);
-        }
-      })
-      .catch((e: Error) => {
-        if (alive) setError(e.message);
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
-      });
-
-    return () => {
-      alive = false;
-    };
+  const loadPromos = useCallback(async () => {
+    try {
+      const data = await getPublicPromotions("web");
+      const promoArray = Array.isArray(data) ? data : [];
+      setPromotions(promoArray.slice(0, maxPromotions));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error cargando promociones");
+    } finally {
+      setLoading(false);
+    }
   }, [maxPromotions]);
+
+  useEffect(() => {
+    loadPromos();
+    initSocket();
+    const unsub = onPricingChange(() => {
+      loadPromos();
+    });
+    return () => unsub();
+  }, [loadPromos]);
 
   if (loading) {
     return (

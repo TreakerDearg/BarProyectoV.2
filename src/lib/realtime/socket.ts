@@ -29,6 +29,7 @@ type ProductAvailabilityPayload = {
 };
 const productAvailabilitySubscribers = new Set<(data: ProductAvailabilityPayload) => void>();
 const tableUpdateSubscribers = new Set<(data: { _id?: string; id?: string; status?: string }) => void>();
+const pricingChangeSubscribers = new Set<() => void>();
 
 type TableRestrictionsPayload = {
   tableId: string;
@@ -194,6 +195,20 @@ function setupSocketListeners(socket: Socket): void {
       }
     });
   });
+
+  const notifyPricingChange = () => {
+    pricingChangeSubscribers.forEach((cb) => {
+      try {
+        cb();
+      } catch (err) {
+        console.error("[Socket] pricing subscriber error:", err);
+      }
+    });
+  };
+  socket.on("pricing:multiplier_updated", notifyPricingChange);
+  socket.on("pricing:auto_promotions_updated", notifyPricingChange);
+  socket.on("promotion:update", notifyPricingChange);
+  socket.on("promotion:change", notifyPricingChange);
 }
 
 export function joinUserRoom(userId: string): void {
@@ -264,5 +279,12 @@ export function onTableRestrictions(
   tableRestrictionsSubscribers.add(callback);
   return () => {
     tableRestrictionsSubscribers.delete(callback);
+  };
+}
+
+export function onPricingChange(callback: () => void): () => void {
+  pricingChangeSubscribers.add(callback);
+  return () => {
+    pricingChangeSubscribers.delete(callback);
   };
 }

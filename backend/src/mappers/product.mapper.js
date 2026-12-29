@@ -1,26 +1,33 @@
 /**
  * Product Mapper - Transforma MongoDB models a Public DTOs
- * Sigue el patrón establecido en recipe.dto.js
  */
 
-import Product from "../models/Product.js";
-
-/**
- * ProductPublicDTO - Contrato público para productos
- * Transforma _id → id y expone solo campos necesarios para el cliente
- * 
- * NOTA: dynamicPrice se calcula en el controller usando calculateProductPrice
- * Este mapper solo transforma campos existentes del modelo
- */
-export function toProductPublicDTO(product, dynamicPrice = null) {
+export function toProductPublicDTO(product, pricingOrPrice = null) {
   if (!product) return null;
 
+  const basePrice = Number(product.price || 0);
+  const isBreakdown =
+    pricingOrPrice && typeof pricingOrPrice === "object" && pricingOrPrice.finalPrice !== undefined;
+
+  const dynamicPrice = isBreakdown
+    ? pricingOrPrice.finalPrice
+    : pricingOrPrice !== null && pricingOrPrice !== undefined
+      ? Number(pricingOrPrice)
+      : basePrice;
+
+  const multiplierPrice = isBreakdown ? pricingOrPrice.multiplierPrice : basePrice;
+  const pricingMultiplier = isBreakdown ? pricingOrPrice.multiplier : 1;
+  const activePromotion = isBreakdown ? pricingOrPrice.activePromotion : null;
+
   return {
-    id: product._id?.toString() || "",
+    id: product._id?.toString() || product.id || "",
     name: product.name || "",
     description: product.description || "",
-    price: product.price || 0,
-    dynamicPrice: dynamicPrice !== null ? dynamicPrice : product.price || 0,
+    price: basePrice,
+    dynamicPrice,
+    multiplierPrice,
+    pricingMultiplier,
+    activePromotion,
     image: product.image || "",
     type: product.type || "drink",
     drinkStyle: product.drinkStyle || "classic",
@@ -35,14 +42,21 @@ export function toProductPublicDTO(product, dynamicPrice = null) {
 /**
  * ProductListPublicDTO - Para listas de productos (optimizado)
  */
-export function toProductListPublicDTO(products, dynamicPrices = null) {
+export function toProductListPublicDTO(products, pricingSource = null) {
   if (!Array.isArray(products)) return [];
-  
-  const priceMap = dynamicPrices ? Object.fromEntries(
-    products.map((p, i) => [p._id?.toString(), dynamicPrices[i]])
-  ) : {};
-  
-  return products.map((product, index) => 
-    toProductPublicDTO(product, priceMap[product._id?.toString()])
-  ).filter(Boolean);
+
+  const getPricingFor = (product, index) => {
+    const id = product?._id?.toString?.() || product?.id?.toString?.() || "";
+    if (pricingSource instanceof Map) {
+      return pricingSource.get(id) ?? null;
+    }
+    if (Array.isArray(pricingSource)) {
+      return pricingSource[index] ?? null;
+    }
+    return null;
+  };
+
+  return products
+    .map((product, index) => toProductPublicDTO(product, getPricingFor(product, index)))
+    .filter(Boolean);
 }

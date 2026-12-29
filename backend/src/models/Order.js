@@ -281,11 +281,14 @@ orderSchema.pre("save", function () {
         return entry;
       }
       return {
+        _id: entry._id || undefined,
         type: entry.type,
         value: Number(entry.value || 0),
         amount: Number(entry.amount || 0),
         reason: entry.reason || "OTHER",
         note: entry.note || "",
+        promotionId: entry.promotionId || null,
+        promotionName: entry.promotionName || "",
         items: Array.isArray(entry.items) ? entry.items.map((id) => String(id)) : [],
         appliedAt: entry.appliedAt || new Date(),
       };

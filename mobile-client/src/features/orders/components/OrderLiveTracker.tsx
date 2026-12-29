@@ -256,6 +256,21 @@ export function OrderLiveTracker({ order, onReorder }: OrderLiveTrackerProps) {
             <StatusBadge kind="item" status={item.status ?? 'pending'} />
           </View>
         ))}
+
+        {(currentOrder.discountTotal ?? 0) > 0 && (
+          <View style={[styles.checkRow, { paddingTop: 8, borderTopWidth: 1, borderTopColor: NocturneColors.borderSubtle }]}>
+            <Text style={[styles.checkLabel, { color: Colors.success }]}>
+              Descuentos aplicados
+            </Text>
+            <Text style={[styles.checkValue, { color: Colors.success }]}>
+              -{fmtPrice(currentOrder.discountTotal ?? 0)}
+            </Text>
+          </View>
+        )}
+        <View style={styles.checkRow}>
+          <Text style={styles.checkLabel}>Total de comanda</Text>
+          <Text style={styles.checkValue}>{fmtPrice(currentOrder.total ?? 0)}</Text>
+        </View>
       </View>
 
       {/* Resumen de mesa si aplica */}

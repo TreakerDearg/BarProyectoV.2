@@ -86,6 +86,20 @@ class SocketService {
     };
   }
 
+  onPricingChange(callback: () => void) {
+    if (!this.socket) this.connect();
+    this.socket?.on("promotion:update", callback);
+    this.socket?.on("promotion:change", callback);
+    this.socket?.on("pricing:multiplier_updated", callback);
+    this.socket?.on("pricing:auto_promotions_updated", callback);
+    return () => {
+      this.socket?.off("promotion:update", callback);
+      this.socket?.off("promotion:change", callback);
+      this.socket?.off("pricing:multiplier_updated", callback);
+      this.socket?.off("pricing:auto_promotions_updated", callback);
+    };
+  }
+
   disconnect() {
     if (this.socket) {
       this.socket.disconnect();

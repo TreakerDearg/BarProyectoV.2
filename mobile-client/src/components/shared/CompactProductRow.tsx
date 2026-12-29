@@ -22,6 +22,7 @@ import { Typography } from '../../theme/typography';
 import { Spacing, Radius } from '../../theme/spacing';
 import { Gradients } from '../../theme/gradients';
 import { NBadge } from './NBadge';
+import { getProductPricingDisplay } from '../../utils/pricing';
 import type { ProductPublicDTO } from '../../types/api';
 
 interface CompactProductRowProps {
@@ -41,8 +42,8 @@ export const CompactProductRow = memo(function CompactProductRow({
   onPress,
   onFavorite,
 }: CompactProductRowProps) {
-  const price       = product.dynamicPrice ?? product.price;
-  const hasDiscount = product.dynamicPrice < product.price;
+  const pricing = getProductPricingDisplay(product);
+  const price = pricing.currentPrice;
 
   const handleAdd = () => {
     if (!product.available) return;
@@ -77,9 +78,9 @@ export const CompactProductRow = memo(function CompactProductRow({
         )}
 
         {/* Badge de descuento */}
-        {hasDiscount && (
+        {pricing.badgeLabel && (
           <View style={styles.discountBadgePosition}>
-            <NBadge label={`-${Math.round((1 - price / product.price) * 100)}%`} tone="error" solid />
+            <NBadge label={pricing.badgeLabel} tone="error" solid />
           </View>
         )}
       </View>
@@ -109,9 +110,9 @@ export const CompactProductRow = memo(function CompactProductRow({
         <View style={styles.footer}>
           <View style={styles.priceRow}>
             <Text style={styles.price}>${price.toLocaleString('es-AR')}</Text>
-            {hasDiscount && (
+            {pricing.strikePrice != null && (
               <Text style={styles.originalPrice}>
-                ${product.price.toLocaleString('es-AR')}
+                ${pricing.strikePrice.toLocaleString('es-AR')}
               </Text>
             )}
           </View>

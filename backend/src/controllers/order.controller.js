@@ -1,24 +1,40 @@
 import mongoose from "mongoose";
 import { addPoints } from "../utils/points.js";
-import Order        from "../models/Order.js";
-import Product      from "../models/Product.js";
-import Menu         from "../models/Menu.js";
-import Table        from "../models/Table.js";
-import Discount     from "../models/Discount.js";
-import ActivityLog  from "../models/ActivityLog.js";
-import { io }       from "../server.js";
-import { logger }   from "../config/logger.js";
+import Order from "../models/Order.js";
+import Product from "../models/Product.js";
+import Menu from "../models/Menu.js";
+import Table from "../models/Table.js";
+import Discount from "../models/Discount.js";
+import ActivityLog from "../models/ActivityLog.js";
+import { io } from "../server.js";
+import { logger } from "../config/logger.js";
 import {
   ok, created, badRequest, notFound, serverError, forbidden, unauthorized,
 } from "../utils/response.js";
-import { calculateProductPrice } from "../utils/pricingEngine.js";
+import { calculateProductsPricingMap, calculateProductPrice } from "../utils/pricingEngine.js";
 import { toOrderDTO, toOrderListDTO } from "../mappers/order.mapper.js";
+import { attachTableSummary } from "../services/tableSummary.service.js";
+import PricingEvent from "../models/PricingEvent.js";
+
+const emitTableSummarySync = async (tableId) => {
+  const id = getTableId(tableId);
+  if (!id) return;
+  try {
+    const rawTable = await Table.findById(id).lean();
+    if (!rawTable) return;
+    const decorated = await attachTableSummary(rawTable);
+    io.emit("table:update", decorated);
+    io.to(`table:${id}`).emit("table:update", decorated);
+  } catch (err) {
+    logger.warn("[Order] No se pudo emitir table:update enriquecido:", err?.message);
+  }
+};
 
 /* =========================================================
    CONSTANTS
 ========================================================= */
 const ORDER_STATUS = ["pending", "in-progress", "completed", "cancelled"];
-const ITEM_STATUS  = ["pending", "preparing", "ready", "served", "cancelled"];
+const ITEM_STATUS = ["pending", "preparing", "ready", "served", "cancelled"];
 
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
@@ -126,13 +142,13 @@ export const getOrders = async (req, res, next) => {
     const { status, table, sessionId, sessionStatus, limit = 100 } = req.query;
 
     const filter = {};
-    if (status)        filter.status        = status;
-    if (sessionId)     filter.sessionId     = sessionId;
-    if (table)         filter.table         = table;
+    if (status) filter.status = status;
+    if (sessionId) filter.sessionId = sessionId;
+    if (table) filter.table = table;
     if (sessionStatus) filter.sessionStatus = sessionStatus;
 
     const orders = await Order.find(filter)
-      .populate("table",         "number status location capacity")
+      .populate("table", "number status location capacity")
       .populate("items.product", "name type price")
       .sort({ createdAt: -1 })
       .limit(Number(limit))
@@ -153,9 +169,9 @@ export const getOrderById = async (req, res, next) => {
     if (!isValidId(id)) return badRequest(res, "ID inválido");
 
     const order = await Order.findById(id)
-      .populate("table",         "number status location capacity")
+      .populate("table", "number status location capacity")
       .populate("items.product", "name type price")
-      .populate("createdBy",     "name role")
+      .populate("createdBy", "name role")
       .lean();
 
     if (!order) return notFound(res, "Orden no encontrada");
@@ -223,85 +239,144 @@ export const createOrder = async (req, res, next) => {
     }).session(session);
 
     const productMap = Object.fromEntries(products.map((p) => [p._id.toString(), p]));
+    const requestedAudience =
+      req.body?.audience === "app" || req.body?.audience === "web"
+        ? req.body.audience
+        : req.headers?.["x-client-platform"] === "mobile"
+          ? "app"
+          : req.user?.role === "client"
+            ? "web"
+            : null;
+    const { pricingMap } = await calculateProductsPricingMap(products, {
+      audience: requestedAudience,
+    });
 
-    /* ─── Construir items de productos con precios dinámicos & variantes ─── */
-    const orderItems = await Promise.all(productItems.map(async (item) => {
+    const roundMoney = (val) => Math.round((Number(val) || 0) * 100) / 100;
+    const promoSavingsMap = new Map();
+
+    /* ─── Construir items de productos con precios dinámicos, promos y variantes ─── */
+    const orderItems = productItems.map((item) => {
       const product = productMap[item.product?.toString()];
       if (!product) throw new Error("Producto inválido");
 
-      const itemPrice =
-        item.price !== undefined && item.price !== null && Number(item.price) >= 0
-          ? Number(item.price)
-          : await calculateProductPrice(product);
+      const qty = Math.max(1, Number(item.quantity) || 1);
+      const pricing = pricingMap.get(product._id.toString());
+      const hasVariantOverride = Boolean(
+        item.variantId && item.price !== undefined && item.price !== null && Number(item.price) >= 0
+      );
+
+      let unitPrice = pricing?.multiplierPrice ?? Number(product.price || 0);
+      if (item.isReward) {
+        unitPrice = 0;
+      } else if (hasVariantOverride) {
+        unitPrice = Number(item.price);
+      } else if (pricing?.activePromotion && !item.isReward) {
+        const promo = pricing.activePromotion;
+        let promoDiscountAmount = 0;
+        if (promo.type === "PERCENT" || promo.type === "FLAT") {
+          promoDiscountAmount = roundMoney(Math.max(0, (pricing.multiplierPrice - pricing.finalPrice) * qty));
+        } else if (promo.type === "2X1" && qty >= 2) {
+          const freeUnits = Math.floor(qty / 2);
+          promoDiscountAmount = roundMoney(freeUnits * pricing.multiplierPrice);
+        }
+
+        if (promoDiscountAmount > 0) {
+          const prev = promoSavingsMap.get(promo.id) || {
+            type: promo.type === "2X1" ? "PERCENT" : promo.type,
+            value: promo.type === "2X1" ? 50 : promo.value,
+            amount: 0,
+            reason: "OTHER",
+            promotionId: promo.id,
+            promotionName: promo.name,
+            note: `Promoción automática: ${promo.name}`,
+            items: [],
+            appliedAt: new Date(),
+          };
+          prev.amount = roundMoney(prev.amount + promoDiscountAmount);
+          prev.items.push(product._id.toString());
+          promoSavingsMap.set(promo.id, prev);
+        }
+      }
 
       const displayName = item.variantName
         ? `${product.name} (${item.variantName})`
         : product.name;
 
       return {
-        product:     product._id,
-        name:        displayName,
-        quantity:    Math.max(1, Number(item.quantity) || 1),
-        price:       itemPrice,
-        type:        product.type === "food" ? "food" : "drink",
-        status:      "pending",
-        notes:       item.notes || "",
-        variantId:   item.variantId || null,
+        product: product._id,
+        name: displayName,
+        quantity: qty,
+        price: unitPrice,
+        type: product.type === "food" ? "food" : "drink",
+        status: "pending",
+        notes: item.notes || "",
+        variantId: item.variantId || null,
         variantName: item.variantName || "",
-        recipeId:    item.recipeId || null,
+        recipeId: item.recipeId || null,
+        isReward: Boolean(item.isReward),
       };
-    }));
+    });
 
     /* ─── Procesar menús y expandir sus productos ─── */
     for (const menuItem of menuItems) {
       const menuProducts = await expandMenuItems(menuItem.menu, session);
       const menu = await Menu.findById(menuItem.menu).session(session);
+      const { pricingMap: menuPricingMap } = await calculateProductsPricingMap(menuProducts, {
+        audience: requestedAudience,
+      });
 
       // Agregar el menú como un item tipo "menu"
       orderItems.push({
-        menu:      menuItem.menu,
-        name:      menu.name,
-        quantity:  Math.max(1, Number(menuItem.quantity) || 1),
-        price:     menuItem.price || 0, // Precio del menú completo
-        type:      "menu",
-        status:    "pending",
-        notes:     menuItem.notes || "",
+        menu: menuItem.menu,
+        name: menu.name,
+        quantity: Math.max(1, Number(menuItem.quantity) || 1),
+        price: menuItem.price || 0, // Precio del menú completo
+        type: "menu",
+        status: "pending",
+        notes: menuItem.notes || "",
         menuItems: menuProducts.map(p => p._id), // IDs de productos del menú
       });
 
       // Agregar productos individuales del menú como items separados
       for (const product of menuProducts) {
-        const dynamicPrice = await calculateProductPrice(product);
+        const pBreakdown = menuPricingMap.get(product._id.toString());
+        const dynamicPrice = pBreakdown?.finalPrice ?? product.price;
         orderItems.push({
-          product:  product._id,
-          name:     product.name,
+          product: product._id,
+          name: product.name,
           quantity: Math.max(1, Number(menuItem.quantity) || 1),
-          price:    dynamicPrice,
-          type:     product.type === "food" ? "food" : "drink",
-          status:   "pending",
-          notes:    `Parte de menú: ${menu.name}`,
+          price: dynamicPrice,
+          type: product.type === "food" ? "food" : "drink",
+          status: "pending",
+          notes: `Parte de menú: ${menu.name}`,
         });
       }
     }
 
+    const autoDiscounts = Array.from(promoSavingsMap.values());
+    const autoDiscountTotal = roundMoney(
+      autoDiscounts.reduce((sum, entry) => sum + Number(entry.amount || 0), 0)
+    );
+
     /* ─── Crear orden ─── */
-const [order] = await Order.create(
-  [{
-    items: orderItems,
-    table: resolvedTable,
-    sessionId: resolvedSessionId,
-    notes,
-    priority,
-    sessionStatus: "open",
-    status: "pending",
-    discountTotal: 0,
-    createdBy: req.user?.id || null,
-    // Si el usuario autenticado es cliente (role=client), guardarlo como userId
-    // para poder filtrar su historial posteriormente.
-    userId: (req.user?.role === "client") ? (req.user.id || null) : null,
-  }],
-  { session }
-);
+    const [order] = await Order.create(
+      [{
+        items: orderItems,
+        table: resolvedTable,
+        sessionId: resolvedSessionId,
+        notes,
+        priority,
+        sessionStatus: "open",
+        status: "pending",
+        discountTotal: autoDiscountTotal,
+        discounts: autoDiscounts,
+        createdBy: req.user?.id || null,
+        // Si el usuario autenticado es cliente (role=client), guardarlo como userId
+        // para poder filtrar su historial posteriormente.
+        userId: (req.user?.role === "client") ? (req.user.id || null) : null,
+      }],
+      { session }
+    );
 
     if (req.user?.id) {
       const userLog = await mongoose.model("User").findById(req.user.id).select("name role").lean();
@@ -349,7 +424,7 @@ const [order] = await Order.create(
   } catch (error) {
     try {
       if (session.inTransaction()) await session.abortTransaction();
-    } catch {}
+    } catch { }
     if (error?.message === "Producto inválido" || error?.message === "Menú no encontrado") {
       return badRequest(res, error.message);
     }
@@ -364,7 +439,7 @@ const [order] = await Order.create(
 ========================================================= */
 export const updateOrderStatus = async (req, res, next) => {
   try {
-    const { id }     = req.params;
+    const { id } = req.params;
     const { status } = req.body;
 
     if (!id) return badRequest(res, "ID de orden es requerido");
@@ -412,7 +487,7 @@ export const updateOrderStatus = async (req, res, next) => {
 export const updateOrderItemStatus = async (req, res, next) => {
   try {
     const { orderId, itemId } = req.params;
-    const { status }          = req.body;
+    const { status } = req.body;
 
     if (!ITEM_STATUS.includes(status)) {
       return badRequest(res, `Estado inválido. Válidos: ${ITEM_STATUS.join(", ")}`);
@@ -433,10 +508,10 @@ export const updateOrderItemStatus = async (req, res, next) => {
     }
 
     /* ─── Auto estado de orden ─── */
-    const allItems    = order.items;
-    const allServed   = allItems.every((i)  => i.status === "served");
-    const anyPreparing = allItems.some((i)  => i.status === "preparing");
-    const anyReady     = allItems.some((i)  => i.status === "ready");
+    const allItems = order.items;
+    const allServed = allItems.every((i) => i.status === "served");
+    const anyPreparing = allItems.some((i) => i.status === "preparing");
+    const anyReady = allItems.some((i) => i.status === "ready");
 
     if (allServed) {
       order.status = "completed";
@@ -482,8 +557,8 @@ export const deleteOrder = async (req, res, next) => {
     if (!isValidId(id)) return badRequest(res, "ID inválido");
 
     const order = await Order.findById(id);
-    if (!order)                          return notFound(res, "Orden no encontrada");
-    if (order.sessionStatus === "open")  return badRequest(res, "No puedes eliminar una orden activa");
+    if (!order) return notFound(res, "Orden no encontrada");
+    if (order.sessionStatus === "open") return badRequest(res, "No puedes eliminar una orden activa");
 
     await order.deleteOne();
 
@@ -501,7 +576,7 @@ export const deleteOrder = async (req, res, next) => {
 ========================================================= */
 export const applyDiscount = async (req, res, next) => {
   try {
-    const { orderId }                  = req.params;
+    const { orderId } = req.params;
     const { type, value, items, reason, note } = req.body;
 
     if (!isValidId(orderId)) return badRequest(res, "ID inválido");
@@ -511,7 +586,7 @@ export const applyDiscount = async (req, res, next) => {
     }
 
     const order = await Order.findById(orderId);
-    if (!order)                          return notFound(res, "Orden no encontrada");
+    if (!order) return notFound(res, "Orden no encontrada");
     if (order.sessionStatus === "closed") return badRequest(res, "La orden está cerrada");
 
     /* ─── Filtrar items objetivo ─── */
@@ -537,8 +612,8 @@ export const applyDiscount = async (req, res, next) => {
       ? (subtotal * value) / 100
       : Number(value);
 
-    if (discountAmount <= 0)        return badRequest(res, "El descuento debe ser mayor a 0");
-    if (discountAmount > subtotal)  return badRequest(res, "El descuento no puede superar el subtotal");
+    if (discountAmount <= 0) return badRequest(res, "El descuento debe ser mayor a 0");
+    if (discountAmount > subtotal) return badRequest(res, "El descuento no puede superar el subtotal");
     if (discountAmount > order.total) return badRequest(res, "El descuento no puede superar el total de la orden");
 
     /* ─── Crear documento Discount en DB ─── */
@@ -588,11 +663,101 @@ export const applyDiscount = async (req, res, next) => {
     });
 
     await order.save();
+    await populateOrderDoc(order);
     emitOrderUpdate(order);
+    await emitTableSummarySync(order.table);
+
+    await PricingEvent.create({
+      type: "DISCOUNT_APPLIED",
+      title: "Descuento aplicado a comanda",
+      detail: `${req.user?.name || "Personal"} aplicó -$${discountAmount.toFixed(2)} (${reason}) a la orden #${order._id.toString().slice(-4)}.`,
+      level: "info",
+      createdBy: req.user?.id || null,
+    }).catch(() => { });
 
     logger.info(`[Order] Descuento de $${discountAmount} aplicado a ${orderId}`);
 
-    return ok(res, order, `Descuento de $${discountAmount.toFixed(2)} aplicado`);
+    return ok(res, toOrderDTO(order), `Descuento de $${discountAmount.toFixed(2)} aplicado`);
+  } catch (error) {
+    throw error;
+  }
+};
+
+/* =========================================================
+   REMOVE DISCOUNT FROM ORDER
+   DELETE /orders/:orderId/discount/:discountId
+========================================================= */
+export const removeOrderDiscount = async (req, res, next) => {
+  try {
+    const { orderId, discountId } = req.params;
+    if (!isValidId(orderId)) return badRequest(res, "ID de orden inválido");
+
+    const order = await Order.findById(orderId);
+    if (!order) return notFound(res, "Orden no encontrada");
+    if (order.sessionStatus === "closed") {
+      return badRequest(res, "No se pueden quitar descuentos de una orden cerrada");
+    }
+
+    const entries = Array.isArray(order.discounts) ? order.discounts : [];
+    let removedAmount = 0;
+    let found = false;
+
+    const remaining = entries.filter((entry) => {
+      if (!entry) return false;
+      const entryId =
+        typeof entry === "object"
+          ? entry._id?.toString?.() || entry.promotionId?.toString?.() || ""
+          : String(entry);
+      if (!found && entryId === String(discountId)) {
+        found = true;
+        removedAmount = typeof entry === "object" ? Number(entry.amount ?? entry.amountApplied ?? 0) : 0;
+        return false;
+      }
+      return true;
+    });
+
+    if (isValidId(discountId)) {
+      const discountDoc = await Discount.findById(discountId);
+      if (discountDoc && String(discountDoc.order) === String(orderId)) {
+        if (!found) {
+          removedAmount = Number(discountDoc.amountApplied || 0);
+          found = true;
+        }
+        discountDoc.status = "REJECTED";
+        discountDoc.rejectedBy = req.user?.id || null;
+        discountDoc.rejectedAt = new Date();
+        await discountDoc.save();
+      }
+    }
+
+    if (!found) {
+      return notFound(res, "Descuento no encontrado en esta orden");
+    }
+
+    order.discounts = remaining;
+    const sumFromEntries = remaining.reduce(
+      (sum, entry) => sum + (typeof entry === "object" ? Number(entry.amount ?? entry.amountApplied ?? 0) : 0),
+      0
+    );
+    order.discountTotal =
+      remaining.length > 0 && sumFromEntries > 0
+        ? Math.round(sumFromEntries * 100) / 100
+        : Math.max(0, Math.round(((order.discountTotal || 0) - removedAmount) * 100) / 100);
+
+    await order.save();
+    await populateOrderDoc(order);
+    emitOrderUpdate(order);
+    await emitTableSummarySync(order.table);
+
+    await PricingEvent.create({
+      type: "DISCOUNT_REMOVED",
+      title: "Descuento revertido en comanda",
+      detail: `${req.user?.name || "Personal"} retiró un descuento de -$${removedAmount.toFixed(2)} en la orden #${order._id.toString().slice(-4)}.`,
+      level: "warn",
+      createdBy: req.user?.id || null,
+    }).catch(() => { });
+
+    return ok(res, toOrderDTO(order), "Descuento eliminado correctamente");
   } catch (error) {
     throw error;
   }
@@ -746,7 +911,7 @@ export const closeOrderWithPayment = async (req, res, next) => {
     // Aquí solo actualizamos el estado de la orden
 
     order.status = "completed";
-      order.closedAt = new Date();
+    order.closedAt = new Date();
 
     if (paymentData?.paymentId) {
       order.payment = paymentData.paymentId;
@@ -789,27 +954,35 @@ export const getMyOrderHistory = async (req, res, next) => {
         .skip(skip)
         .limit(Number(limit))
         .populate("table", "number location")
-        .select("_id status total subtotal items createdAt table sessionId notes")
+        .select("_id status total subtotal discountTotal discounts items createdAt table sessionId notes")
         .lean(),
       Order.countDocuments(filter),
     ]);
 
     // Mapear a DTO ligero para el cliente — sin información interna
     const data = orders.map((o) => ({
-      _id:         o._id,
-      status:      o.status,
-      total:       o.total ?? 0,
-      subtotal:    o.subtotal ?? 0,
-      itemCount:   o.items?.length ?? 0,
+      _id: o._id,
+      status: o.status,
+      total: o.total ?? 0,
+      subtotal: o.subtotal ?? 0,
+      discountTotal: o.discountTotal ?? 0,
+      discounts: Array.isArray(o.discounts)
+        ? o.discounts.map((d) => ({
+          promotionName: d?.promotionName || "",
+          reason: d?.reason || "OTHER",
+          amount: Number(d?.amount || 0),
+        }))
+        : [],
+      itemCount: o.items?.length ?? 0,
       // Solo nombre y cantidad — sin precio interno para cada ítem
       items: (o.items ?? []).map((i) => ({
-        name:     i.name,
+        name: i.name,
         quantity: i.quantity,
-        status:   i.status,
+        status: i.status,
       })),
-      createdAt:   o.createdAt,
+      createdAt: o.createdAt,
       tableNumber: o.table?.number ?? null,
-      notes:       o.notes || null,
+      notes: o.notes || null,
     }));
 
     return ok(res, { data, total, page: Number(page), limit: Number(limit) });

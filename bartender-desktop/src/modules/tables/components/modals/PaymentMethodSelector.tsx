@@ -18,7 +18,8 @@ import {
   type PaymentMethodId,
 } from "../../services/tableService";
 import { formatCurrency } from "../../utils/tableFormatters";
-import DiscountModal from "./DiscountModal";
+import DiscountModal, { type TableDiscountSubmission } from "./DiscountModal";
+import type { TableOrder } from "../../types/table";
 
 interface AvailableMethodItem {
   _id: string;
@@ -45,19 +46,18 @@ interface PaymentMethodSelectorProps {
   sessionId: string;
   balanceDue: number;
   tableNumber?: number;
+  orders?: TableOrder[];
   onSelect: (method: PaymentMethodId, data?: PaymentDetailsPayload) => void;
   onClose: () => void;
-  onApplyDiscount?: (discount: {
-    type: "PERCENT" | "FLAT";
-    value: number;
-    reason: string;
-    note?: string;
-  }) => void;
+  onApplyDiscount?: (discount: TableDiscountSubmission) => Promise<void> | void;
   discounts?: Array<{
+    _id?: string;
+    orderId?: string;
     amount: number;
-    type: "PERCENT" | "FLAT";
+    type: string;
     reason: string;
     note?: string;
+    promotionName?: string;
   }>;
   subtotal?: number;
 }
@@ -72,6 +72,7 @@ const DEFAULT_METHODS: AvailableMethodItem[] = [
 export default function PaymentMethodSelector({
   balanceDue,
   tableNumber,
+  orders = [],
   onSelect,
   onClose,
   onApplyDiscount,
@@ -207,9 +208,11 @@ export default function PaymentMethodSelector({
             <div className="rounded-xl border border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] p-3 text-xs space-y-1">
               <p className="font-semibold text-[var(--dash-gold-text)]">Descuentos</p>
               {discounts.map((d, idx) => (
-                <div key={idx} className="flex justify-between">
-                  <span className="text-[var(--dash-text-secondary)]">{d.reason}</span>
-                  <span className="font-bold text-[var(--dash-gold-text)] dash-tabular">
+                <div key={idx} className="flex justify-between gap-2">
+                  <span className="text-[var(--dash-text-secondary)] truncate">
+                    {d.promotionName || d.reason}
+                  </span>
+                  <span className="font-bold text-[var(--dash-gold-text)] dash-tabular shrink-0">
                     -{formatCurrency(d.amount)}
                   </span>
                 </div>
@@ -446,8 +449,9 @@ export default function PaymentMethodSelector({
       {isDiscountModalOpen && (
         <DiscountModal
           subtotal={subtotal}
-          onApplyDiscount={(discount) => {
-            onApplyDiscount?.(discount);
+          orders={orders}
+          onApplyDiscount={async (discount) => {
+            await onApplyDiscount?.(discount);
             setIsDiscountModalOpen(false);
           }}
           onClose={() => setIsDiscountModalOpen(false)}

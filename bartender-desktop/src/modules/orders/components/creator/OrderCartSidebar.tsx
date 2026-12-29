@@ -9,6 +9,10 @@ export interface DraftOrderItem {
   name: string;
   quantity: number;
   price: number;
+  baseUnitPrice?: number;
+  promoType?: "PERCENT" | "FLAT" | "2X1" | "CUSTOM";
+  promoName?: string;
+  promoDiscountUnit?: number;
   type: "drink" | "food" | "menu";
   notes?: string;
   variantId?: string;
@@ -193,17 +197,45 @@ export default function OrderCartSidebar({
           </div>
         )}
 
-        <div className="flex items-end justify-between">
-          <div>
-            <p className="text-xs text-[var(--dash-text-muted)]">Total estimado</p>
-            <p className="text-2xl font-bold text-[var(--dash-text)] dash-tabular">
-              ${total.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </p>
-          </div>
-          <p className="text-xs text-[var(--dash-text-muted)] dash-tabular">
-            {items.length} {items.length === 1 ? "ítem" : "ítems"}
-          </p>
-        </div>
+        {(() => {
+          const promoSavings = items.reduce((sum, i) => {
+            if (i.promoType === "2X1" && i.quantity >= 2) {
+              return sum + Math.floor(i.quantity / 2) * i.price;
+            }
+            return sum + (i.promoDiscountUnit || 0) * i.quantity;
+          }, 0);
+          const twoForOneSavings = items.reduce(
+            (sum, i) =>
+              i.promoType === "2X1" && i.quantity >= 2
+                ? sum + Math.floor(i.quantity / 2) * i.price
+                : sum,
+            0
+          );
+          const netTotal = Math.max(0, total - twoForOneSavings);
+          return (
+            <div className="space-y-1.5">
+              {promoSavings > 0 && (
+                <div className="flex items-center justify-between text-xs text-[var(--dash-success-text)]">
+                  <span>Ahorro por promociones</span>
+                  <span className="font-semibold dash-tabular">
+                    -${promoSavings.toLocaleString("es-AR", { maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-end justify-between">
+                <div>
+                  <p className="text-xs text-[var(--dash-text-muted)]">Total estimado</p>
+                  <p className="text-2xl font-bold text-[var(--dash-text)] dash-tabular">
+                    ${netTotal.toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
+                </div>
+                <p className="text-xs text-[var(--dash-text-muted)] dash-tabular">
+                  {items.length} {items.length === 1 ? "ítem" : "ítems"}
+                </p>
+              </div>
+            </div>
+          );
+        })()}
 
         <button
           type="submit"

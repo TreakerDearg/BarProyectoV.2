@@ -1,8 +1,3 @@
-/**
- * Nebula Discount System - Tipos Compartidos
- * Sistema de descuentos unificado bajo marca Nebula
- */
-
 export type DiscountType = "PERCENT" | "FLAT";
 
 export type DiscountReason =
@@ -12,27 +7,42 @@ export type DiscountReason =
   | "EMPLOYEE"
   | "OTHER";
 
+export type DiscountStatus = "PENDING" | "APPLIED" | "REJECTED" | "EXPIRED";
+
+export interface AppliedOrderDiscount {
+  _id?: string;
+  type: DiscountType | "2X1" | "CUSTOM";
+  value: number;
+  amount: number;
+  reason: DiscountReason | string;
+  note?: string;
+  promotionId?: string | null;
+  promotionName?: string;
+  items?: string[];
+  appliedAt?: string | null;
+}
+
 export interface OrderItem {
   _id: string;
-  product: string;
+  product?: string | { _id: string; name?: string; type?: string; price?: number };
+  productId?: string;
   name: string;
   price: number;
   originalPrice?: number;
-  discountApplied?: {
-    amount: number;
-    reason: string;
-    type?: string;
-  };
   quantity: number;
-  type?: "drink" | "food";
+  type?: "drink" | "food" | "menu";
   status?: "pending" | "preparing" | "ready" | "served" | "cancelled";
 }
 
 export interface Order {
   _id: string;
-  table: string | { _id?: string; number?: number | string };
+  id?: string;
+  table: string | { _id?: string; number?: number | string; location?: string };
+  tableLabel?: string;
   total: number;
   subtotal?: number;
+  discountTotal?: number;
+  discounts?: AppliedOrderDiscount[];
   sessionStatus?: "open" | "closed";
   status?: "pending" | "in-progress" | "completed" | "cancelled";
   createdAt?: string;
@@ -47,46 +57,29 @@ export interface DiscountStatsData {
   todayTotal: number;
   averagePercent: number;
   appliedCount: number;
+  averageDiscount?: number;
 }
 
-/**
- * Tipos adicionales para consistencia Nebula
- */
-export type DiscountStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'EXPIRED';
-
-export interface NebulaDiscountStats {
-  totalDiscounts: number;
-  totalAmount: number;
-  averageDiscount: number;
-  byReason: Record<DiscountReason, number>;
-  recentDiscounts: Array<{
-    id: string;
-    table: string;
-    amount: number;
-    reason: DiscountReason;
-    date: string;
-  }>;
+export interface DailyLimitInfo {
+  role: string;
+  maxAmount: number;
+  maxCount: number;
+  usedAmount: number;
+  usedCount: number;
+  remainingAmount: number;
+  remainingCount: number;
 }
 
-export interface DiscountRequest {
-  orderId: string;
-  method: DiscountType;
+export interface PendingDiscountRecord {
+  _id: string;
+  order: string | { _id?: string; table?: unknown; total?: number };
+  type: DiscountType;
   value: number;
-  items: string[];
+  amountApplied: number;
   reason: DiscountReason;
   note?: string;
-  promotionId?: string;
-}
-
-export interface DiscountResponse {
-  success: boolean;
-  discount?: {
-    _id: string;
-    orderId: string;
-    method: DiscountType;
-    value: number;
-    reason: DiscountReason;
-    status: DiscountStatus;
-  };
-  error?: string;
+  status: DiscountStatus;
+  approvalStage: "NONE" | "LEVEL_1" | "LEVEL_2" | "LEVEL_3" | "FINAL";
+  approvalRequestedAt?: string;
+  appliedBy?: { _id?: string; name?: string; role?: string };
 }

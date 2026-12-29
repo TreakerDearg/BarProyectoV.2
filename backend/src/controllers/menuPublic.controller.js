@@ -19,16 +19,46 @@ import {
 } from "../services/menuCacheService.js";
 import { toMenuPublicDTO, toMenuListPublicDTO } from "../mappers/menu.mapper.js";
 
+import { calculateProductsPricingMap } from "../utils/pricingEngine.js";
+
 const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 
-/* =========================================================
-   POPULATE (OPTIMIZADO PARA PÚBLICO)
-========================================================= */
 const populateMenuPublic = (q) =>
   q.populate({
     path: "categories.products.product",
-    select: "name price image available type",
+    select: "name price image available type category",
   });
+
+const decorateMenusWithPricing = async (menus = []) => {
+  const flatProducts = menus.flatMap((m) =>
+    (m.categories || []).flatMap((c) =>
+      (c.products || []).map((p) => p.product).filter(Boolean)
+    )
+  );
+  const { pricingMap } = await calculateProductsPricingMap(flatProducts);
+
+  return menus.map((menu) => ({
+    ...menu,
+    categories: (menu.categories || []).map((cat) => ({
+      ...cat,
+      products: (cat.products || []).map((entry) => {
+        if (!entry.product) return entry;
+        const pid = entry.product._id?.toString?.();
+        const pricing = pid ? pricingMap.get(pid) : null;
+        return {
+          ...entry,
+          product: {
+            ...entry.product,
+            dynamicPrice: pricing?.finalPrice ?? entry.product.price,
+            multiplierPrice: pricing?.multiplierPrice ?? entry.product.price,
+            pricingMultiplier: pricing?.multiplier ?? 1,
+            activePromotion: pricing?.activePromotion ?? null,
+          },
+        };
+      }),
+    })),
+  }));
+};
 
 /* =========================================================
    AVAILABILITY CHECK (OPTIMIZADO)
@@ -130,19 +160,16 @@ export const getPublicMenus = async (req, res, next) => {
       );
 
       if (productIds.length > 0) {
-        // Use batch availability check to avoid N+1 queries
         const availabilityMap = await batchCheckAvailability(productIds);
 
         result = menus.map((menu) => {
-          const m = menu.toObject();
+          const m = typeof menu.toObject === "function" ? menu.toObject() : { ...menu };
 
-          m.categories = m.categories.map((cat) => {
-            const products = cat.products
+          m.categories = (m.categories || []).map((cat) => {
+            const products = (cat.products || [])
               .map((p) => {
                 const productId = p.product?._id?.toString();
-                const available =
-                  p.available &&
-                  availabilityMap[productId];
+                const available = p.available && availabilityMap[productId];
                 return { ...p, available };
               })
               .filter((p) => p.available);
@@ -154,6 +181,8 @@ export const getPublicMenus = async (req, res, next) => {
         }).filter((m) => m.categories.length > 0);
       }
     }
+
+    result = await decorateMenusWithPricing(result);
 
     const response = {
       data: result,
@@ -232,8 +261,10 @@ export const getPublicMenuBySlug = async (req, res, next) => {
       inventoryItems.map((i) => [i._id.toString(), i])
     );
 
-    const result = menu.toObject();
-    result.categories = result.categories.map((cat) => {
+    const baseMenu = typeof menu.toObject === "function" ? menu.toObject() : { ...menu };
+    const [decorated] = await decorateMenusWithPricing([baseMenu]);
+    const result = decorated;
+    result.categories = (result.categories || []).map((cat) => {
       const products = cat.products.map((p) => {
         const productId = p.product?._id?.toString();
         const available =

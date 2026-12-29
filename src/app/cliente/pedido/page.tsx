@@ -18,8 +18,8 @@ import {
   Clock,
 } from "lucide-react";
 
-import { getProducts, createOrder } from "@/lib/api/bartender";
-import type { ProductBrief } from "@/lib/types/api";
+import { getPublicProducts, createOrder } from "@/lib/api/bartender";
+import type { ProductPublicDTO } from "@/lib/types/api";
 import { useClienteStore } from "@/stores/useClienteStore";
 import { useOrdersStore } from "@/stores/useOrdersStore";
 import {
@@ -27,6 +27,7 @@ import {
   joinUserRoom,
   onOrderStatus,
   onOrderCreated,
+  onPricingChange,
   onProductAvailability,
 } from "@/lib/realtime/socket";
 import { useSocketReconnection } from "@/hooks/useSocketReconnection";
@@ -58,11 +59,12 @@ export default function PedidoPage() {
   const storeTableCode  = useClienteStore((s) => s.tableCode);
   const setTableSession = useClienteStore((s) => s.setTableSession);
   const clearTableSession = useClienteStore((s) => s.clearTableSession);
+  const syncCartWithCatalog = useClienteStore((s) => s.syncCartWithCatalog);
 
   const updateOrderStatus = useOrdersStore((s) => s.updateOrderStatus);
   const orders            = useOrdersStore((s) => s.orders);
 
-  const [products, setProducts]     = useState<ProductBrief[]>([]);
+  const [products, setProducts]     = useState<ProductPublicDTO[]>([]);
   const [deliveryMode, setDeliveryMode] = useState<"table" | "bar">(
     storeSessionId ? "table" : "bar"
   );
@@ -89,11 +91,19 @@ export default function PedidoPage() {
     []
   );
 
-  useEffect(() => {
-    getProducts({ available: true })
-      .then((list) => setProducts(Array.isArray(list) ? list : []))
+  const loadPublicProducts = useCallback(() => {
+    getPublicProducts({ available: true, audience: "web" })
+      .then((list) => {
+        const safe = Array.isArray(list) ? list : [];
+        setProducts(safe);
+        syncCartWithCatalog(safe);
+      })
       .catch(() => {});
-  }, []);
+  }, [syncCartWithCatalog]);
+
+  useEffect(() => {
+    loadPublicProducts();
+  }, [loadPublicProducts]);
 
   useEffect(() => {
     initSocket();
@@ -129,16 +139,20 @@ export default function PedidoPage() {
       const productId = data.productId ?? data.id ?? data.product?._id ?? data.product?.id;
       if (!productId) return;
       setProducts((prev) =>
-        prev.map((p) => (p._id === productId ? { ...p, available: data.available } : p))
+        prev.map((p) => (p.id === productId ? { ...p, available: data.available } : p))
       );
+    });
+    const unsubPricing = onPricingChange(() => {
+      loadPublicProducts();
     });
 
     return () => {
       unsubStatus();
       unsubCreated();
       unsubAvailability();
+      unsubPricing();
     };
-  }, [user, updateOrderStatus]);
+  }, [user, updateOrderStatus, loadPublicProducts]);
 
   const realtimeStatus = currentOrderId
     ? ((orders.get(currentOrderId)?.status as OrderStatusStr | undefined) ?? currentOrderStatus)
@@ -156,10 +170,26 @@ export default function PedidoPage() {
     }
   }, [realtimeStatus, currentOrderId]);
 
-  const subtotal = useMemo(
-    () => cart.reduce((s, i) => s + i.price * i.quantity, 0),
+  const grossSubtotal = useMemo(
+    () => cart.reduce((s, i) => s + (i.originalPrice ?? i.price) * i.quantity, 0),
     [cart]
   );
+  const twoForOneSavings = useMemo(
+    () =>
+      cart.reduce(
+        (s, i) =>
+          i.promoType === "2X1" && i.quantity >= 2
+            ? s + Math.floor(i.quantity / 2) * i.price
+            : s,
+        0
+      ),
+    [cart]
+  );
+  const subtotal = useMemo(
+    () => Math.max(0, cart.reduce((s, i) => s + i.price * i.quantity, 0) - twoForOneSavings),
+    [cart, twoForOneSavings]
+  );
+  const promoSavings = Math.max(0, grossSubtotal - subtotal);
   const tipAmount = Math.round(subtotal * (tipPercent / 100));
   const total = subtotal + tipAmount;
   const cartCount = useMemo(
@@ -170,7 +200,7 @@ export default function PedidoPage() {
   // 3 sugerencias rápidas que no están todavía en el carrito
   const quickSuggestions = useMemo(() => {
     const inCart = new Set(cart.map((c) => c.productId));
-    return products.filter((p) => p.available !== false && !inCart.has(p._id)).slice(0, 3);
+    return products.filter((p) => p.available !== false && !inCart.has(p.id)).slice(0, 3);
   }, [products, cart]);
 
   const hasMesa = Boolean(storeTableId && storeSessionId);
@@ -192,6 +222,7 @@ export default function PedidoPage() {
       const order = await createOrder({
         table:     deliveryMode === "table" ? (storeTableId ?? "") : "",
         sessionId: deliveryMode === "table" ? (storeSessionId ?? "") : "",
+        audience:  "web",
         items:     cart.map((c) => ({
           product:  c.productId,
           quantity: c.quantity,
@@ -210,7 +241,13 @@ export default function PedidoPage() {
       }
       clearCart();
       setGeneralNotes("");
-      notify("ok", "¡Comanda enviada a barra y cocina!");
+      const appliedDisc = Number(order?.discountTotal || 0);
+      notify(
+        "ok",
+        appliedDisc > 0
+          ? `¡Comanda enviada con ${fmtPrice(appliedDisc)} de ahorro aplicado!`
+          : "¡Comanda enviada a barra y cocina!"
+      );
     } catch (error: unknown) {
       notify(
         "err",
@@ -384,9 +421,22 @@ export default function PedidoPage() {
                     <div key={item.productId} className={ui.cartItem}>
                       <div className={ui.cartItemTop}>
                         <div className={ui.cartItemInfo}>
-                          <p className={ui.cartItemName}>{item.name}</p>
+                          <p className={ui.cartItemName}>
+                            {item.name}
+                            {item.promoLabel && (
+                              <span className="ml-2 text-[11px] font-bold text-[#3FB950]">
+                                {item.promoLabel}
+                              </span>
+                            )}
+                          </p>
                           <p className={ui.cartItemUnit}>
-                            {fmtPrice(item.price)} c/u · Subtotal{" "}
+                            {fmtPrice(item.price)} c/u
+                            {(item.originalPrice ?? item.price) > item.price && (
+                              <span className="ml-1.5 line-through text-[#64748B]">
+                                {fmtPrice(item.originalPrice ?? item.price)}
+                              </span>
+                            )}
+                            {" · Subtotal "}
                             <strong style={{ color: "#F0B429" }}>
                               {fmtPrice(item.price * item.quantity)}
                             </strong>
@@ -449,32 +499,55 @@ export default function PedidoPage() {
                   </h2>
                 </div>
                 <div className={ui.upsellGrid}>
-                  {quickSuggestions.map((p) => (
-                    <div key={p._id} className={ui.upsellItem}>
-                      <p className={ui.upsellName}>{p.name}</p>
-                      <div className={ui.upsellFooter}>
-                        <span className={ui.upsellPrice}>
-                          {fmtPrice(p.dynamicPrice ?? p.price ?? 0)}
-                        </span>
-                        <button
-                          type="button"
-                          className={ui.upsellAddBtn}
-                          onClick={() => {
-                            addToCart({
-                              productId: p._id,
-                              name: p.name,
-                              quantity: 1,
-                              notes: "",
-                              price: p.dynamicPrice ?? p.price ?? 0,
-                            });
-                            notify("info", `${p.name} sumado`, 1400);
-                          }}
-                        >
-                          + Sumar
-                        </button>
+                  {quickSuggestions.map((p) => {
+                    const listPrice = p.multiplierPrice ?? p.price ?? 0;
+                    const effPrice = p.dynamicPrice ?? p.price ?? 0;
+                    const ap = p.activePromotion;
+                    const promoLabel = ap
+                      ? ap.type === "PERCENT"
+                        ? `-${ap.value}%`
+                        : ap.type === "FLAT"
+                          ? `-$${ap.value}`
+                          : ap.type === "2X1"
+                            ? "2×1"
+                            : "Promo"
+                      : undefined;
+                    return (
+                      <div key={p.id} className={ui.upsellItem}>
+                        <p className={ui.upsellName}>{p.name}</p>
+                        <div className={ui.upsellFooter}>
+                          <span className={ui.upsellPrice}>
+                            {fmtPrice(effPrice)}
+                            {effPrice < listPrice && (
+                              <span className="ml-1 text-[10px] line-through text-[#64748B]">
+                                {fmtPrice(listPrice)}
+                              </span>
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            className={ui.upsellAddBtn}
+                            onClick={() => {
+                              addToCart({
+                                productId: p.id,
+                                name: p.name,
+                                quantity: 1,
+                                notes: "",
+                                price: effPrice,
+                                originalPrice: listPrice,
+                                promoType: ap?.type,
+                                promoName: ap?.name,
+                                promoLabel,
+                              });
+                              notify("info", `${p.name} sumado`, 1400);
+                            }}
+                          >
+                            + Sumar
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </section>
             )}
@@ -526,8 +599,14 @@ export default function PedidoPage() {
               <div className={ui.summaryLines}>
                 <div className={ui.summaryRow}>
                   <span>Subtotal ({cartCount} ítems)</span>
-                  <span>{fmtPrice(subtotal)}</span>
+                  <span>{fmtPrice(grossSubtotal)}</span>
                 </div>
+                {promoSavings > 0 && (
+                  <div className={ui.summaryRow} style={{ color: "#3FB950" }}>
+                    <span>Descuentos y promociones</span>
+                    <span>-{fmtPrice(promoSavings)}</span>
+                  </div>
+                )}
                 {tipAmount > 0 && (
                   <div className={ui.summaryRow}>
                     <span>Propina ({tipPercent}%)</span>

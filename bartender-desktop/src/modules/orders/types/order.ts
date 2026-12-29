@@ -43,6 +43,17 @@ export interface OrderItem {
   menuItems?: string[];
 }
 
+export interface OrderDiscountEntry {
+  _id?: string;
+  type: "PERCENT" | "FLAT" | "2X1" | "CUSTOM";
+  value: number;
+  amount: number;
+  reason: string;
+  note?: string;
+  promotionId?: string | null;
+  promotionName?: string;
+}
+
 export interface Order {
   _id?: string;
   id?: string;
@@ -53,6 +64,7 @@ export interface Order {
   priority?: "low" | "normal" | "high";
   subtotal?: number;
   discountTotal?: number;
+  discounts?: OrderDiscountEntry[];
   total: number;
   sessionId?: string;
   sessionStatus?: "open" | "closed";

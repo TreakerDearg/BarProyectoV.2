@@ -78,15 +78,23 @@ function CartaContent() {
 
   const handleAdd = useCallback(
     (product: ProductPublicDTO) => {
+      const listPrice = product.multiplierPrice ?? product.price;
+      const promo = promos.getProductPromotion(product, listPrice);
+      const effectivePrice = promo?.promoPrice ?? product.dynamicPrice ?? product.price;
+
       addToCart({
-        productId: product.id,
-        name:      product.name,
-        quantity:  1,
-        notes:     "",
-        price:     product.dynamicPrice ?? product.price,
+        productId:     product.id,
+        name:          product.name,
+        quantity:      1,
+        notes:         "",
+        price:         effectivePrice,
+        originalPrice: listPrice,
+        promoType:     promo?.type,
+        promoLabel:    promo?.label,
+        promoName:     promo?.promoName,
       });
     },
-    [addToCart]
+    [addToCart, promos]
   );
 
   const handleOpenDetail  = useCallback((p: ProductPublicDTO) => menu.selectProduct(p),  [menu]);
@@ -316,8 +324,8 @@ function CartaContent() {
                             product={product}
                             panoramic={idx === 0}
                             promotion={promos.getProductPromotion(
-                              product.id,
-                              product.dynamicPrice ?? product.price
+                              product,
+                              product.multiplierPrice ?? product.price
                             )}
                             cartQty={getCartQty(product.id)}
                             onAdd={handleAdd}
@@ -348,8 +356,8 @@ function CartaContent() {
                         key={product.id}
                         product={product}
                         promotion={promos.getProductPromotion(
-                          product.id,
-                          product.dynamicPrice ?? product.price
+                          product,
+                          product.multiplierPrice ?? product.price
                         )}
                         cartQty={getCartQty(product.id)}
                         onAdd={handleAdd}
@@ -374,8 +382,8 @@ function CartaContent() {
         promotion={
           menu.selectedProduct
             ? promos.getProductPromotion(
-                menu.selectedProduct.id,
-                menu.selectedProduct.dynamicPrice ?? menu.selectedProduct.price
+                menu.selectedProduct,
+                menu.selectedProduct.multiplierPrice ?? menu.selectedProduct.price
               )
             : null
         }

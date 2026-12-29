@@ -4,16 +4,23 @@ import type { Promotion } from "../types/promotion";
 /* =========================================================
    SAFE WRAPPER  (mismo patrón que reservationService)
 ========================================================= */
-const safeRequest = async <T>(promise: Promise<any>): Promise<T> => {
+const safeRequest = async <T>(promise: Promise<{ data?: T } | T>): Promise<T> => {
   try {
     const res = await promise;
-    // api.ts ya devuelve response.data — si tiene { data } anidado, lo desenvuelve
-    const payload = res?.data ?? res;
+    // api.ts ya devuelve response.data; si tiene { data } anidado, lo desenvuelve
+    const payload =
+      res && typeof res === "object" && "data" in res && res.data !== undefined
+        ? res.data
+        : res;
     return payload as T;
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const err = error as {
+      message?: string;
+      response?: { data?: { message?: string } };
+    };
     const msg =
-      error?.message ||
-      error?.response?.data?.message ||
+      err?.message ||
+      err?.response?.data?.message ||
       "Error inesperado en promociones";
     throw new Error(msg);
   }

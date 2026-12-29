@@ -27,6 +27,33 @@ const mapProductField = (product) => {
   return toId(product) || undefined;
 };
 
+const mapDiscountEntries = (discounts = []) => {
+  if (!Array.isArray(discounts)) return [];
+  return discounts
+    .map((entry) => {
+      if (!entry) return null;
+      if (typeof entry === "string" || entry?._bsontype === "ObjectId") {
+        return { _id: String(entry), type: "FLAT", value: 0, amount: 0, reason: "OTHER" };
+      }
+      if (typeof entry === "object") {
+        return {
+          _id: toId(entry._id) || toId(entry.discountId),
+          type: entry.type || "PERCENT",
+          value: Number(entry.value) || 0,
+          amount: Number(entry.amount ?? entry.amountApplied ?? 0),
+          reason: entry.reason || "OTHER",
+          note: entry.note || "",
+          promotionId: toId(entry.promotionId),
+          promotionName: entry.promotionName || "",
+          items: Array.isArray(entry.items) ? entry.items.map(String) : [],
+          appliedAt: entry.appliedAt || entry.createdAt || null,
+        };
+      }
+      return null;
+    })
+    .filter(Boolean);
+};
+
 export const toOrderDTO = (order) => {
   if (!order) return null;
 
@@ -72,6 +99,7 @@ export const toOrderDTO = (order) => {
     }),
     subtotal: Number(source.subtotal) || 0,
     discountTotal: Number(source.discountTotal) || 0,
+    discounts: mapDiscountEntries(source.discounts),
     total: Number(source.total) || 0,
     createdAt: source.createdAt || null,
     updatedAt: source.updatedAt || null,

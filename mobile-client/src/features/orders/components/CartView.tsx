@@ -26,6 +26,7 @@ import { usePointsStore } from '../../../stores/usePointsStore';
 import { createOrder } from '../../../api/orderApi';
 import { getPublicProducts } from '../../../api/menuApi';
 import { getErrorMessage } from '../../../api/client';
+import { getProductPricingDisplay } from '../../../utils/pricing';
 import { SERVICE_MODE_META } from '../../../utils/status';
 
 import { OrderTipSelector } from './OrderTipSelector';
@@ -54,7 +55,7 @@ export function CartView({
     cart, addToCart, removeFromCart, setLineQty, clearCart,
     appliedCoupon,
     tipPercent, setTipPercent,
-    getSubtotal, getDiscountAmount, getTipAmount, getTotalWithTipAndDiscount,
+    getSubtotal, getPromoSavings, getDiscountAmount, getTipAmount, getTotalWithTipAndDiscount,
   } = useCartStore();
 
   const { tableId, sessionId, tableNumber, tableCode, serviceMode, setServiceMode } = useSessionStore();
@@ -70,6 +71,7 @@ export function CartView({
   }, []);
 
   const subtotal = getSubtotal();
+  const promoSavings = getPromoSavings();
   const discountAmount = getDiscountAmount();
   const tipAmount = getTipAmount();
   const total = getTotalWithTipAndDiscount();
@@ -167,16 +169,21 @@ export function CartView({
       {/* Sugerencias de la barra */}
       <CartUpsellSection
         products={upsellProducts}
-        onAddToCart={(p) =>
+        onAddToCart={(p) => {
+          const pricing = getProductPricingDisplay(p);
           addToCart({
             productId: p.id,
             name: p.name,
-            price: p.dynamicPrice ?? p.price,
+            price: pricing.currentPrice,
+            originalPrice: pricing.listPrice,
+            promoType: pricing.promoType,
+            promoLabel: pricing.badgeLabel ?? undefined,
+            promoName: pricing.promoName,
             image: p.image,
             notes: '',
             quantity: 1,
-          })
-        }
+          });
+        }}
       />
 
       {/* Selector de propina háptico */}
@@ -188,6 +195,7 @@ export function CartView({
       {/* Resumen estilo recibo */}
       <OrderReceiptSummary
         subtotal={subtotal}
+        promoSavings={promoSavings}
         discountAmount={discountAmount}
         tipPercent={tipPercent}
         tipAmount={tipAmount}

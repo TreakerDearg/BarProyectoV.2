@@ -19,7 +19,22 @@ export function LiveOrderSidebar() {
   const removeFromCart = useClienteStore((s) => s.removeFromCart);
 
   const totalItems = cart.reduce((acc, l) => acc + l.quantity, 0);
-  const subtotal   = cart.reduce((acc, l) => acc + l.price * l.quantity, 0);
+  const grossSubtotal = cart.reduce(
+    (acc, l) => acc + (l.originalPrice ?? l.price) * l.quantity,
+    0
+  );
+  const twoForOneSavings = cart.reduce(
+    (acc, l) =>
+      l.promoType === "2X1" && l.quantity >= 2
+        ? acc + Math.floor(l.quantity / 2) * l.price
+        : acc,
+    0
+  );
+  const subtotal = Math.max(
+    0,
+    cart.reduce((acc, l) => acc + l.price * l.quantity, 0) - twoForOneSavings
+  );
+  const totalSavings = Math.max(0, grossSubtotal - subtotal);
 
   return (
     <aside className={styles.sidebar} aria-label="Resumen de tu comanda">
@@ -55,9 +70,21 @@ export function LiveOrderSidebar() {
               {cart.map((line) => (
                 <div key={line.productId} className={styles.itemRow}>
                   <div className={styles.itemInfo}>
-                    <p className={styles.itemName}>{line.name}</p>
+                    <p className={styles.itemName}>
+                      {line.name}
+                      {line.promoLabel && (
+                        <span style={{ marginLeft: 6, color: "#3FB950", fontSize: "0.7rem", fontWeight: 700 }}>
+                          {line.promoLabel}
+                        </span>
+                      )}
+                    </p>
                     <p className={styles.itemPrice}>
                       {fmtPrice(line.price * line.quantity)}
+                      {(line.originalPrice ?? line.price) > line.price && (
+                        <span style={{ marginLeft: 6, color: "#64748B", textDecoration: "line-through", fontWeight: 500 }}>
+                          {fmtPrice((line.originalPrice ?? line.price) * line.quantity)}
+                        </span>
+                      )}
                     </p>
                   </div>
 
@@ -91,8 +118,14 @@ export function LiveOrderSidebar() {
             </div>
 
             <div className={styles.footer}>
+              {totalSavings > 0 && (
+                <div className={styles.subtotalRow} style={{ color: "#3FB950", fontSize: "0.76rem", marginBottom: "0.25rem" }}>
+                  <span>Ahorro por promociones</span>
+                  <span>-{fmtPrice(totalSavings)}</span>
+                </div>
+              )}
               <div className={styles.subtotalRow}>
-                <span className={styles.subtotalLabel}>Subtotal estimado</span>
+                <span className={styles.subtotalLabel}>Total estimado</span>
                 <span className={styles.subtotalValue}>{fmtPrice(subtotal)}</span>
               </div>
 

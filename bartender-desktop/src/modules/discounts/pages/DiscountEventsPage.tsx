@@ -1,247 +1,210 @@
-"use client";
-
-/**
- * DiscountEventsPage — Log de auditoría del sistema de precios.
- * REDISEÑO v3.0 — Slate Elegante
- *
- * Estilo "terminal de logs": limpio, semántico, sin decoraciones.
- * Colores por severidad: verde/naranja/rojo/azul.
- * Auto-refresh cada 30 segundos.
- */
-import { useState, useEffect, useRef } from "react";
-import { pricingService, type PricingEvent } from "../services/pricingService";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { es } from "date-fns/locale";
-import { Clock, ShieldAlert, AlertCircle, CheckCircle2, Info, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Info,
+  RefreshCw,
+  ShieldAlert,
+} from "lucide-react";
+import { pricingService, type PricingEvent } from "../services/pricingService";
+import { getEventTypeMeta } from "../utils/discountFormatters";
+import { socketService } from "../../../services/socket";
 
-/* ── Config de severidad ───────────────────────────────────── */
-function getLevelConfig(level: string) {
+type EventFilter = "all" | "multiplier" | "promotions" | "discounts" | "system";
+
+const FILTERS: Array<{ id: EventFilter; label: string }> = [
+  { id: "all", label: "Todos" },
+  { id: "multiplier", label: "Multiplicador" },
+  { id: "promotions", label: "Promociones" },
+  { id: "discounts", label: "Descuentos" },
+  { id: "system", label: "Sistema" },
+];
+
+function getLevelStyle(level: string) {
   switch (level) {
     case "ok":
       return {
-        color:  "#3FB950",
-        bg:     "rgba(63,185,80,0.06)",
-        border: "rgba(63,185,80,0.20)",
-        icon:   <CheckCircle2 size={15} style={{ color: "#3FB950", flexShrink: 0, marginTop: 1 }} />,
+        border: "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)]",
+        icon: <CheckCircle2 size={15} className="text-[var(--dash-success-text)] shrink-0 mt-0.5" />,
       };
     case "warn":
       return {
-        color:  "#FF7B54",
-        bg:     "rgba(255,123,84,0.06)",
-        border: "rgba(255,123,84,0.20)",
-        icon:   <AlertCircle size={15} style={{ color: "#FF7B54", flexShrink: 0, marginTop: 1 }} />,
+        border: "border-[var(--dash-warning-border)] bg-[var(--dash-warning-tint)]",
+        icon: <AlertCircle size={15} className="text-[var(--dash-warning-text)] shrink-0 mt-0.5" />,
       };
     case "error":
       return {
-        color:  "#F85149",
-        bg:     "rgba(248,81,73,0.06)",
-        border: "rgba(248,81,73,0.20)",
-        icon:   <ShieldAlert size={15} style={{ color: "#F85149", flexShrink: 0, marginTop: 1 }} />,
+        border: "border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)]",
+        icon: <ShieldAlert size={15} className="text-[var(--dash-danger-text)] shrink-0 mt-0.5" />,
       };
     default:
       return {
-        color:  "#388BFD",
-        bg:     "rgba(56,139,253,0.06)",
-        border: "rgba(56,139,253,0.20)",
-        icon:   <Info size={15} style={{ color: "#388BFD", flexShrink: 0, marginTop: 1 }} />,
+        border: "border-[var(--dash-accent-border)] bg-[var(--dash-accent-tint)]",
+        icon: <Info size={15} className="text-[var(--dash-accent-text)] shrink-0 mt-0.5" />,
       };
   }
 }
 
-/* ── Componente ────────────────────────────────────────────── */
 export default function DiscountEventsPage() {
-  const [events,    setEvents]    = useState<PricingEvent[]>([]);
-  const [loading,   setLoading]   = useState(true);
+  const [events, setEvents] = useState<PricingEvent[]>([]);
+  const [loading, setLoading] = useState(true);
   const [countdown, setCountdown] = useState(30);
-  const intervalRef  = useRef<number | null>(null);
+  const [filter, setFilter] = useState<EventFilter>("all");
   const countdownRef = useRef<number | null>(null);
 
-  const loadEvents = async () => {
+  const loadEvents = useCallback(async () => {
     try {
       const data = await pricingService.getPricingEvents();
-      setEvents(data);
-    } catch (error) {
-      console.error(error);
+      setEvents(Array.isArray(data) ? data : []);
+      setCountdown(30);
+    } catch {
+      // Silencio controlado para mantener estabilidad visual
     } finally {
       setLoading(false);
-      setCountdown(30);
     }
-  };
-
-  useEffect(() => {
-    let mounted = true;
-
-    const doLoad = async () => {
-      if (!mounted) return;
-      setLoading(true);
-      try {
-        const data = await pricingService.getPricingEvents();
-        if (mounted) { setEvents(data); setLoading(false); setCountdown(30); }
-      } catch { if (mounted) setLoading(false); }
-    };
-
-    doLoad();
-    intervalRef.current = window.setInterval(doLoad, 30000);
-
-    // Countdown visual
-    countdownRef.current = window.setInterval(() => {
-      if (mounted) setCountdown((prev) => (prev <= 1 ? 30 : prev - 1));
-    }, 1000);
-
-    return () => {
-      mounted = false;
-      if (intervalRef.current)  window.clearInterval(intervalRef.current);
-      if (countdownRef.current) window.clearInterval(countdownRef.current);
-    };
   }, []);
 
-  return (
-    <div className="flex flex-col h-full" style={{ background: "#0D1117" }}>
+  useEffect(() => {
+    loadEvents();
+    const poll = window.setInterval(loadEvents, 30_000);
+    countdownRef.current = window.setInterval(() => {
+      setCountdown((prev) => (prev <= 1 ? 30 : prev - 1));
+    }, 1000);
 
-      {/* ── Header compacto tipo terminal ──────────────── */}
-      <div
-        className="flex-shrink-0 flex items-center justify-between px-6 py-4"
-        style={{ borderBottom: "1px solid #30363D", background: "#161B22" }}
-      >
-        <div className="flex items-center gap-2.5">
-          <div
-            className="p-2 rounded-lg"
-            style={{ background: "rgba(240,180,41,0.12)", border: "1px solid rgba(240,180,41,0.25)" }}
-          >
-            <Clock size={14} style={{ color: "#F0B429" }} />
-          </div>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.18em]" style={{ color: "#566270" }}>
-              Flujo de eventos · Auditoría del sistema
-            </p>
-          </div>
+    const socket = socketService.connect();
+    const onNewEvent = (evt: PricingEvent) => {
+      if (!evt?._id) return;
+      setEvents((prev) => [evt, ...prev.filter((e) => e._id !== evt._id)].slice(0, 60));
+    };
+    socket?.on("pricing:event", onNewEvent);
+
+    return () => {
+      window.clearInterval(poll);
+      if (countdownRef.current) window.clearInterval(countdownRef.current);
+      socket?.off("pricing:event", onNewEvent);
+    };
+  }, [loadEvents]);
+
+  const filteredEvents = useMemo(() => {
+    if (filter === "all") return events;
+    return events.filter((ev) => {
+      const t = ev.type || "";
+      if (filter === "multiplier") return t === "MULTIPLIER_CHANGE";
+      if (filter === "promotions")
+        return t === "PROMOTION_ACTIVATED" || t === "HAPPY_HOUR_STARTED";
+      if (filter === "discounts") return t.startsWith("DISCOUNT_");
+      return t === "SYSTEM_CONFIG" || (!t.startsWith("DISCOUNT_") && t !== "MULTIPLIER_CHANGE" && t !== "PROMOTION_ACTIVATED" && t !== "HAPPY_HOUR_STARTED");
+    });
+  }, [events, filter]);
+
+  return (
+    <div className="space-y-4">
+      <div className="dash-panel p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {FILTERS.map((f) => {
+            const active = filter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setFilter(f.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                  active
+                    ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
+                    : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
+                }`}
+              >
+                {f.label}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex items-center gap-3">
-          {/* Contador visual */}
-          <div
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg"
-            style={{ background: "#1C2333", border: "1px solid #30363D" }}
-          >
-            <div className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: "#3FB950" }} />
-            <span className="text-[10px] font-bold" style={{ color: "#566270" }}>
-              Actualiza en {countdown}s
-            </span>
-          </div>
-
-          {/* Refresh manual */}
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[11px] font-medium text-[var(--dash-text-muted)] dash-tabular">
+            <span className="w-1.5 h-1.5 rounded-full bg-[var(--dash-success)] animate-pulse" />
+            Actualiza en {countdown}s
+          </span>
           <button
             type="button"
-            onClick={() => { setLoading(true); loadEvents(); }}
-            className="p-2 rounded-lg transition-colors"
-            style={{ border: "1px solid #30363D", color: "#566270" }}
-            onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "#E6EDF3"; }}
-            onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.color = "#566270"; }}
-            title="Actualizar ahora"
+            onClick={() => {
+              setLoading(true);
+              loadEvents();
+            }}
+            aria-label="Actualizar auditoría"
+            className="p-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]"
           >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
           </button>
         </div>
       </div>
 
-      {/* ── Lista de eventos ───────────────────────────── */}
-      <div
-        className="flex-1 overflow-y-auto p-6 space-y-2"
-        style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(240,180,41,0.3) transparent" }}
-      >
+      <div className="space-y-2">
         {loading && events.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-3" style={{ opacity: 0.4 }}>
+          Array.from({ length: 5 }).map((_, i) => (
             <div
-              className="w-10 h-10 rounded-full border-2 animate-spin"
-              style={{ borderColor: "rgba(240,180,41,0.30)", borderTopColor: "#F0B429" }}
+              key={i}
+              className="h-16 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface)] animate-pulse"
             />
-            <p className="text-sm" style={{ color: "#566270" }}>Cargando eventos…</p>
-          </div>
-        ) : events.length === 0 ? (
-          <div
-            className="flex flex-col items-center justify-center py-16 gap-2 text-center rounded-xl"
-            style={{ border: "1px dashed #30363D", opacity: 0.50 }}
-          >
-            <Clock size={28} style={{ color: "#566270" }} />
-            <p className="text-sm font-bold" style={{ color: "#566270" }}>
-              Sin eventos recientes
+          ))
+        ) : filteredEvents.length === 0 ? (
+          <div className="dash-panel py-12 text-center space-y-2">
+            <Clock size={22} className="mx-auto text-[var(--dash-text-muted)]" />
+            <p className="text-sm font-medium text-[var(--dash-text)]">
+              Sin eventos en esta categoría
             </p>
-            <p className="text-xs" style={{ color: "#3D444D" }}>
-              El sistema no registró actividad aún
+            <p className="text-xs text-[var(--dash-text-muted)]">
+              Los cambios de multiplicador, promociones y descuentos aparecerán aquí en tiempo real.
             </p>
           </div>
         ) : (
-          events.map((event) => {
-            const cfg = getLevelConfig(event.level);
-            return (
-              <article
-                key={event._id}
-                className="flex gap-3 p-4 rounded-xl transition-all"
-                style={{ background: cfg.bg, border: `1px solid ${cfg.border}` }}
-                onMouseEnter={(e) => {
-                  (e.currentTarget as HTMLElement).style.transform = "translateX(2px)";
-                }}
-                onMouseLeave={(e) => {
-                  (e.currentTarget as HTMLElement).style.transform = "none";
-                }}
-              >
-                {/* Ícono de severidad */}
-                {cfg.icon}
+          filteredEvents.map((ev) => {
+            const style = getLevelStyle(ev.level);
+            const typeMeta = getEventTypeMeta(ev.type);
+            const rawTitle =
+              ev.title === "Base multiplier applied"
+                ? "Multiplicador global actualizado"
+                : ev.title;
 
-                {/* Contenido */}
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-3">
-                    <h3
-                      className="text-sm font-bold leading-tight"
-                      style={{ color: cfg.color }}
-                    >
-                      {event.title}
-                    </h3>
-                    <span
-                      className="text-[10px] font-medium flex-shrink-0"
-                      style={{ color: "#566270" }}
-                    >
-                      {formatDistanceToNow(new Date(event.createdAt), {
-                        addSuffix: true,
-                        locale:    es,
-                      })}
-                    </span>
+            return (
+              <div
+                key={ev._id}
+                className={`rounded-xl border px-4 py-3 flex items-start justify-between gap-4 ${style.border}`}
+              >
+                <div className="flex items-start gap-3 min-w-0">
+                  {style.icon}
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs font-semibold text-[var(--dash-text)]">
+                        {rawTitle}
+                      </p>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-medium border ${typeMeta.badgeClass}`}
+                      >
+                        {typeMeta.label}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[var(--dash-text-secondary)]">
+                      {ev.detail}
+                    </p>
                   </div>
-                  <p
-                    className="text-xs mt-1.5 leading-relaxed"
-                    style={{ color: "#8B949E" }}
-                  >
-                    {event.detail}
-                  </p>
                 </div>
-              </article>
+
+                <span className="text-[11px] text-[var(--dash-text-muted)] shrink-0 dash-tabular">
+                  {ev.createdAt
+                    ? formatDistanceToNow(new Date(ev.createdAt), {
+                        addSuffix: true,
+                        locale: es,
+                      })
+                    : ""}
+                </span>
+              </div>
             );
           })
         )}
-      </div>
-
-      {/* ── Footer con leyenda ─────────────────────────── */}
-      <div
-        className="flex-shrink-0 px-6 py-3 flex items-center gap-4"
-        style={{ borderTop: "1px solid #30363D", background: "#161B22" }}
-      >
-        <span className="text-[9px] font-bold uppercase tracking-wider" style={{ color: "#3D444D" }}>
-          Leyenda:
-        </span>
-        {[
-          { color: "#3FB950", label: "OK"    },
-          { color: "#FF7B54", label: "Aviso" },
-          { color: "#F85149", label: "Error" },
-          { color: "#388BFD", label: "Info"  },
-        ].map(({ color, label }) => (
-          <div key={label} className="flex items-center gap-1.5">
-            <div className="w-2 h-2 rounded-full" style={{ background: color }} />
-            <span className="text-[9px] font-medium" style={{ color: "#566270" }}>{label}</span>
-          </div>
-        ))}
-        <span className="ml-auto text-[9px]" style={{ color: "#3D444D" }}>
-          {events.length} evento{events.length !== 1 ? "s" : ""} registrado{events.length !== 1 ? "s" : ""}
-        </span>
       </div>
     </div>
   );

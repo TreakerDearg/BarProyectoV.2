@@ -1,16 +1,10 @@
 /**
  * Menu Mapper - Transforma MongoDB models a Public DTOs
- * Sigue el patrón establecido en recipe.dto.js
  */
 
-import Menu from "../models/Menu.js";
 import { toProductPublicDTO } from "./product.mapper.js";
 
-/**
- * MenuPublicDTO - Contrato público para menús
- * Transforma _id → id y expone solo campos necesarios para el cliente
- */
-export function toMenuPublicDTO(menu) {
+export function toMenuPublicDTO(menu, pricingMap = null) {
   if (!menu) return null;
 
   return {
@@ -24,14 +18,13 @@ export function toMenuPublicDTO(menu) {
     featured: menu.featured || false,
     minPrice: menu.minPrice || 0,
     maxPrice: menu.maxPrice || 0,
-    categories: (menu.categories || []).map(category => toMenuCategoryPublicDTO(category)),
+    categories: (menu.categories || []).map((category) =>
+      toMenuCategoryPublicDTO(category, pricingMap)
+    ),
   };
 }
 
-/**
- * MenuCategoryPublicDTO - Contrato público para categorías de menú
- */
-export function toMenuCategoryPublicDTO(category) {
+export function toMenuCategoryPublicDTO(category, pricingMap = null) {
   if (!category) return null;
 
   return {
@@ -40,18 +33,21 @@ export function toMenuCategoryPublicDTO(category) {
     description: category.description || "",
     image: category.image || "",
     order: category.order || 0,
-    products: (category.products || []).map(product => toMenuProductPublicDTO(product)),
+    products: (category.products || []).map((product) =>
+      toMenuProductPublicDTO(product, pricingMap)
+    ),
   };
 }
 
-/**
- * MenuProductPublicDTO - Contrato público para productos dentro de menú
- */
-export function toMenuProductPublicDTO(menuProduct) {
+export function toMenuProductPublicDTO(menuProduct, pricingMap = null) {
   if (!menuProduct) return null;
 
+  const rawProduct = menuProduct.product;
+  const prodId = rawProduct?._id?.toString?.() || rawProduct?.id?.toString?.() || "";
+  const pricing = pricingMap instanceof Map && prodId ? pricingMap.get(prodId) ?? null : null;
+
   return {
-    product: menuProduct.product ? toProductPublicDTO(menuProduct.product) : null,
+    product: rawProduct ? toProductPublicDTO(rawProduct, pricing) : null,
     price: menuProduct.price || null,
     available: menuProduct.available !== undefined ? menuProduct.available : true,
     featured: menuProduct.featured || false,
@@ -59,11 +55,8 @@ export function toMenuProductPublicDTO(menuProduct) {
   };
 }
 
-/**
- * MenuListPublicDTO - Para listas de menús (optimizado)
- */
-export function toMenuListPublicDTO(menus) {
+export function toMenuListPublicDTO(menus, pricingMap = null) {
   if (!Array.isArray(menus)) return [];
-  
-  return menus.map(menu => toMenuPublicDTO(menu)).filter(Boolean);
+
+  return menus.map((menu) => toMenuPublicDTO(menu, pricingMap)).filter(Boolean);
 }

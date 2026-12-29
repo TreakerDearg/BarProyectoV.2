@@ -1,14 +1,19 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Check, DollarSign, Percent, X } from "lucide-react";
+import type { TableOrder } from "../../types/table";
+
+export interface TableDiscountSubmission {
+  type: "PERCENT" | "FLAT";
+  value: number;
+  reason: string;
+  note?: string;
+  targetOrderId: "all" | string;
+}
 
 interface DiscountModalProps {
   subtotal: number;
-  onApplyDiscount: (discount: {
-    type: "PERCENT" | "FLAT";
-    value: number;
-    reason: string;
-    note?: string;
-  }) => void;
+  orders?: TableOrder[];
+  onApplyDiscount: (discount: TableDiscountSubmission) => void;
   onClose: () => void;
 }
 
@@ -30,9 +35,18 @@ const REASONS = [
 
 export default function DiscountModal({
   subtotal,
+  orders = [],
   onApplyDiscount,
   onClose,
 }: DiscountModalProps) {
+  const openOrders = useMemo(
+    () => orders.filter((o) => o.sessionStatus === "open" && o.status !== "cancelled" && o.total > 0),
+    [orders]
+  );
+
+  const [targetOrderId, setTargetOrderId] = useState<"all" | string>(
+    openOrders.length === 1 ? openOrders[0]._id : "all"
+  );
   const [selectedPreset, setSelectedPreset] = useState<(typeof DISCOUNT_PRESETS)[number] | null>(null);
   const [selectedReason, setSelectedReason] = useState("COMP");
   const [isCustom, setIsCustom] = useState(false);
@@ -40,19 +54,28 @@ export default function DiscountModal({
   const [customValue, setCustomValue] = useState(0);
   const [note, setNote] = useState("");
 
+  const effectiveSubtotal = useMemo(() => {
+    if (targetOrderId === "all") return subtotal;
+    const found = openOrders.find((o) => o._id === targetOrderId);
+    return found ? Number(found.total || 0) : subtotal;
+  }, [targetOrderId, openOrders, subtotal]);
+
   const discountAmount = isCustom
     ? customType === "PERCENT"
-      ? (subtotal * customValue) / 100
+      ? (effectiveSubtotal * customValue) / 100
       : customValue
     : selectedPreset
       ? selectedPreset.type === "PERCENT"
-        ? (subtotal * selectedPreset.value) / 100
+        ? (effectiveSubtotal * selectedPreset.value) / 100
         : selectedPreset.value
       : 0;
 
-  const finalTotal = Math.max(0, subtotal - discountAmount);
+  const finalTotal = Math.max(0, effectiveSubtotal - discountAmount);
   const isValid =
     Boolean(selectedReason) &&
+    effectiveSubtotal > 0 &&
+    discountAmount > 0 &&
+    discountAmount <= effectiveSubtotal &&
     (isCustom ? customValue > 0 : selectedPreset !== null);
 
   const handleApply = () => {
@@ -63,6 +86,7 @@ export default function DiscountModal({
         value: customValue,
         reason: selectedReason,
         note: note.trim() || undefined,
+        targetOrderId,
       });
     } else if (selectedPreset) {
       onApplyDiscount({
@@ -70,6 +94,7 @@ export default function DiscountModal({
         value: selectedPreset.value,
         reason: selectedReason,
         note: note.trim() || undefined,
+        targetOrderId,
       });
     }
   };
@@ -81,14 +106,14 @@ export default function DiscountModal({
       aria-modal="true"
       aria-label="Aplicar descuento"
     >
-      <div className="w-full max-w-md rounded-2xl border border-[var(--dash-border)] bg-[var(--dash-surface)] p-5 shadow-2xl space-y-4">
+      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--dash-border)] bg-[var(--dash-surface)] p-5 shadow-2xl space-y-4">
         <div className="flex items-center justify-between border-b border-[var(--dash-border)] pb-3">
           <div>
             <h3 className="text-base font-bold text-[var(--dash-text)]">
               Aplicar descuento
             </h3>
             <p className="text-xs text-[var(--dash-text-muted)] dash-tabular">
-              Subtotal actual: ${subtotal.toLocaleString("es-AR")}
+              Base seleccionada: ${effectiveSubtotal.toLocaleString("es-AR")}
             </p>
           </div>
           <button
@@ -100,6 +125,53 @@ export default function DiscountModal({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {/* Selector de alcance cuando la mesa tiene más de 1 comanda abierta */}
+        {openOrders.length > 1 && (
+          <div className="space-y-1.5">
+            <span className="text-xs font-semibold text-[var(--dash-text-secondary)]">
+              Aplicar sobre
+            </span>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setTargetOrderId("all")}
+                className={`rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+                  targetOrderId === "all"
+                    ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
+                    : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)]"
+                }`}
+              >
+                <p className="font-semibold">Toda la mesa</p>
+                <p className="text-[11px] opacity-80 dash-tabular">
+                  {openOrders.length} comandas · ${subtotal.toLocaleString("es-AR")}
+                </p>
+              </button>
+              {openOrders.map((ord) => {
+                const active = targetOrderId === ord._id;
+                return (
+                  <button
+                    key={ord._id}
+                    type="button"
+                    onClick={() => setTargetOrderId(ord._id)}
+                    className={`rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+                      active
+                        ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
+                        : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)]"
+                    }`}
+                  >
+                    <p className="font-semibold dash-tabular">
+                      Orden #{ord._id.slice(-4).toUpperCase()}
+                    </p>
+                    <p className="text-[11px] opacity-80 dash-tabular">
+                      ${Number(ord.total || 0).toLocaleString("es-AR")}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Presets */}
         <div className="space-y-2">

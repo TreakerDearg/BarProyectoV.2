@@ -13,6 +13,7 @@ import { Spacing, Radius } from '../../../theme/spacing';
 
 interface OrderReceiptSummaryProps {
   subtotal:       number;
+  promoSavings?:  number;
   discountAmount: number;
   tipPercent:     number;
   tipAmount:      number;
@@ -26,6 +27,7 @@ function fmtPrice(n: number) {
 
 export function OrderReceiptSummary({
   subtotal,
+  promoSavings = 0,
   discountAmount,
   tipPercent,
   tipAmount,
@@ -37,8 +39,19 @@ export function OrderReceiptSummary({
       {/* Subtotal */}
       <View style={styles.row}>
         <Text style={styles.label}>Subtotal</Text>
-        <Text style={styles.value}>{fmtPrice(subtotal)}</Text>
+        <Text style={styles.value}>{fmtPrice(subtotal + promoSavings)}</Text>
       </View>
+
+      {/* Descuento por promociones */}
+      {promoSavings > 0 && (
+        <View style={styles.row}>
+          <View style={styles.couponBadge}>
+            <TicketPercent size={13} color={Colors.success} />
+            <Text style={styles.couponCode}>PROMOCIONES</Text>
+          </View>
+          <Text style={styles.discountValue}>- {fmtPrice(promoSavings)}</Text>
+        </View>
+      )}
 
       {/* Cupón aplicado */}
       {discountAmount > 0 && (
