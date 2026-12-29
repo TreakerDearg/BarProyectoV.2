@@ -39,6 +39,7 @@ export type Permissions = Partial<Record<PermissionKey, boolean>>;
 ========================================================= */
 export interface DaySchedule {
   isAvailable: boolean;
+  shiftType?: Shift | "";
   startTime: string;
   endTime: string;
   breakStart?: string;

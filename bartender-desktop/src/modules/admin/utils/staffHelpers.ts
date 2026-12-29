@@ -53,12 +53,76 @@ export const ROLE_META: Record<
   },
 };
 
-export const SHIFT_LABELS: Record<Shift, { label: string; hours: string }> = {
-  morning: { label: "Turno mañana", hours: "08:00 a 16:00" },
-  afternoon: { label: "Turno tarde", hours: "16:00 a 00:00" },
-  night: { label: "Turno noche", hours: "20:00 a 04:00" },
-  event: { label: "Evento especial", hours: "Horario variable" },
+export const SHIFT_LABELS: Record<Shift, { label: string; short: string; hours: string; defaultStart: string; defaultEnd: string }> = {
+  morning: { label: "Turno mañana", short: "Diurno", hours: "08:00 a 16:00", defaultStart: "08:00", defaultEnd: "16:00" },
+  afternoon: { label: "Turno tarde", short: "Tarde", hours: "16:00 a 00:00", defaultStart: "16:00", defaultEnd: "00:00" },
+  night: { label: "Turno noche", short: "Nocturno", hours: "20:00 a 04:00", defaultStart: "20:00", defaultEnd: "04:00" },
+  event: { label: "Evento especial", short: "Evento", hours: "Horario variable", defaultStart: "21:00", defaultEnd: "05:00" },
 };
+
+export interface ShiftColorStyle {
+  label: string;
+  pillCls: string;
+  barCls: string;
+  badgeCls: string;
+  dotColor: string;
+}
+
+export const SHIFT_COLOR_META: Record<Shift, ShiftColorStyle> = {
+  morning: {
+    label: "Diurno",
+    pillCls: "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]",
+    barCls: "bg-[var(--dash-gold)]",
+    badgeCls: "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]",
+    dotColor: "var(--dash-gold)",
+  },
+  afternoon: {
+    label: "Tarde",
+    pillCls: "border-[var(--dash-warning-border)] bg-[var(--dash-warning-tint)] text-[var(--dash-warning-text)]",
+    barCls: "bg-[var(--dash-warning)]",
+    badgeCls: "border-[var(--dash-warning-border)] bg-[var(--dash-warning-tint)] text-[var(--dash-warning-text)]",
+    dotColor: "var(--dash-warning)",
+  },
+  night: {
+    label: "Nocturno",
+    pillCls: "border-[var(--dash-accent-border)] bg-[var(--dash-accent-tint)] text-[var(--dash-accent-text)]",
+    barCls: "bg-[var(--dash-accent)]",
+    badgeCls: "border-[var(--dash-accent-border)] bg-[var(--dash-accent-tint)] text-[var(--dash-accent-text)]",
+    dotColor: "var(--dash-accent)",
+  },
+  event: {
+    label: "Evento",
+    pillCls: "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]",
+    barCls: "bg-[var(--dash-success)]",
+    badgeCls: "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]",
+    dotColor: "var(--dash-success)",
+  },
+};
+
+export function inferDayShiftType(
+  day?: DaySchedule,
+  fallbackShift?: Shift | null
+): Shift | null {
+  if (!day?.isAvailable) return null;
+  if (
+    day.shiftType === "morning" ||
+    day.shiftType === "afternoon" ||
+    day.shiftType === "night" ||
+    day.shiftType === "event"
+  ) {
+    return day.shiftType;
+  }
+  if (day.startTime) {
+    const [hourStr] = day.startTime.split(":");
+    const hour = Number(hourStr);
+    if (Number.isFinite(hour)) {
+      if (hour >= 18 || hour < 5) return "night";
+      if (hour >= 13) return "afternoon";
+      return "morning";
+    }
+  }
+  return fallbackShift || "night";
+}
 
 export function formatStaffMoney(value: number | undefined | null): string {
   const num = Number(value ?? 0);
@@ -136,6 +200,7 @@ export function resolveEmployeeWeeklySchedule(
         const key = dk as keyof UserSchedule;
         derived[key] = {
           isAvailable: true,
+          shiftType: tpl.shiftType,
           startTime: tpl.startTime || "20:00",
           endTime: tpl.endTime || "04:00",
         };
@@ -190,6 +255,7 @@ export function buildSchedulePreset(
     }
     out[d.key] = {
       isAvailable: active,
+      shiftType: active ? shift : "",
       startTime: defaultHours.start,
       endTime: defaultHours.end,
       breakStart: "",
@@ -199,16 +265,23 @@ export function buildSchedulePreset(
   return out;
 }
 
-export function getWeeklyHeatmap(schedule?: UserSchedule) {
+export function getWeeklyHeatmap(
+  schedule?: UserSchedule,
+  fallbackShift?: Shift | null
+) {
   let totalHours = 0;
   let activeDays = 0;
+  const typesSet = new Set<Shift>();
+
   const days = DAYS_OF_WEEK.map((d) => {
     const entry = schedule?.[d.key];
     const hours = calcDayDurationHours(entry);
     const active = Boolean(entry?.isAvailable);
+    const shiftType = active ? inferDayShiftType(entry, fallbackShift) : null;
     if (active) {
       activeDays += 1;
       totalHours += hours;
+      if (shiftType) typesSet.add(shiftType);
     }
     return {
       key: d.key,
@@ -216,6 +289,8 @@ export function getWeeklyHeatmap(schedule?: UserSchedule) {
       short: d.short,
       initial: d.initial,
       active,
+      shiftType,
+      shiftLabel: shiftType ? SHIFT_COLOR_META[shiftType].label : "Franco",
       hours,
       range:
         active && entry?.startTime && entry?.endTime
@@ -223,10 +298,21 @@ export function getWeeklyHeatmap(schedule?: UserSchedule) {
           : "Franco",
     };
   });
+
+  const uniqueTypes = Array.from(typesSet);
+  const modeLabel =
+    uniqueTypes.length === 0
+      ? "Sin horario"
+      : uniqueTypes.length > 1
+        ? "Mixto"
+        : SHIFT_COLOR_META[uniqueTypes[0]].label;
+
   return {
     days,
     activeDays,
     totalHours: Math.round(totalHours * 10) / 10,
+    uniqueTypes,
+    modeLabel,
   };
 }
 

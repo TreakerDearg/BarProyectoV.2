@@ -5,6 +5,12 @@ const SHIFT_TYPES = ["morning", "afternoon", "night", "event"];
 const shiftScheduleSchema = new mongoose.Schema(
   {
     /* ================= BASIC INFO ================= */
+    name: {
+      type: String,
+      trim: true,
+      maxlength: 80,
+      default: "",
+    },
     shiftType: {
       type: String,
       required: true,

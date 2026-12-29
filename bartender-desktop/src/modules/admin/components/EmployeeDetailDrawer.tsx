@@ -36,12 +36,14 @@ import {
 import {
   DAYS_OF_WEEK,
   ROLE_META,
+  SHIFT_COLOR_META,
   SHIFT_LABELS,
   buildSchedulePreset,
   calcDayDurationHours,
   formatHours,
   getElapsedTimeLabel,
   getInitials,
+  inferDayShiftType,
   resolveEmployeeWeeklySchedule,
   type SchedulePresetId,
 } from "../utils/staffHelpers";
@@ -703,6 +705,7 @@ function DrawerContent({
                 {DAYS_OF_WEEK.map((d) => {
                   const entry = schedule[d.key] || {
                     isAvailable: false,
+                    shiftType: shift,
                     startTime: shift === "morning" ? "08:00" : shift === "afternoon" ? "16:00" : "20:00",
                     endTime: shift === "morning" ? "16:00" : shift === "afternoon" ? "00:00" : "04:00",
                     breakStart: "",
@@ -710,28 +713,37 @@ function DrawerContent({
                   };
                   const active = Boolean(entry.isAvailable);
                   const hours = calcDayDurationHours(entry);
+                  const dayShiftType = active ? inferDayShiftType(entry, shift) || shift : null;
+                  const colorStyle = dayShiftType ? SHIFT_COLOR_META[dayShiftType] : null;
 
                   return (
                     <div
                       key={d.key}
                       className={`rounded-xl border p-3 space-y-2.5 transition-colors ${
-                        active
-                          ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)]"
+                        colorStyle
+                          ? colorStyle.pillCls
                           : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)]"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-3">
                           <SwitchControl
                             checked={active}
                             onChange={(checked) => {
+                              const resolvedShift = checked
+                                ? inferDayShiftType(entry, shift) || shift
+                                : "";
+                              const shiftDefaults = resolvedShift
+                                ? SHIFT_LABELS[resolvedShift as Shift]
+                                : null;
                               setSchedule((prev) => ({
                                 ...prev,
                                 [d.key]: {
                                   ...entry,
                                   isAvailable: checked,
-                                  startTime: entry.startTime || "20:00",
-                                  endTime: entry.endTime || "04:00",
+                                  shiftType: resolvedShift,
+                                  startTime: entry.startTime || shiftDefaults?.defaultStart || "20:00",
+                                  endTime: entry.endTime || shiftDefaults?.defaultEnd || "04:00",
                                 },
                               }));
                               setScheduleDirty(true);
@@ -743,13 +755,40 @@ function DrawerContent({
                               {d.label}
                             </p>
                             <p className="text-[11px] text-[var(--dash-text-muted)] dash-tabular">
-                              {active ? `Guardia activa (${hours} h)` : "Franco / descanso"}
+                              {active && dayShiftType
+                                ? `${SHIFT_COLOR_META[dayShiftType].label} (${hours} h)`
+                                : "Franco / descanso"}
                             </p>
                           </div>
                         </div>
 
                         {active && (
-                          <div className="flex items-center gap-1.5 text-xs">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                            <select
+                              aria-label={`Tipo de turno ${d.label}`}
+                              value={dayShiftType || shift}
+                              onChange={(e) => {
+                                const nextShift = e.target.value as Shift;
+                                const defaults = SHIFT_LABELS[nextShift];
+                                setSchedule((prev) => ({
+                                  ...prev,
+                                  [d.key]: {
+                                    ...entry,
+                                    isAvailable: true,
+                                    shiftType: nextShift,
+                                    startTime: defaults.defaultStart,
+                                    endTime: defaults.defaultEnd,
+                                  },
+                                }));
+                                setScheduleDirty(true);
+                              }}
+                              className="h-8 px-2 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-surface)] text-[var(--dash-text)] text-[11px] font-medium"
+                            >
+                              <option value="morning">Diurno</option>
+                              <option value="afternoon">Tarde</option>
+                              <option value="night">Nocturno</option>
+                              <option value="event">Evento</option>
+                            </select>
                             <input
                               type="time"
                               aria-label={`Inicio ${d.label}`}

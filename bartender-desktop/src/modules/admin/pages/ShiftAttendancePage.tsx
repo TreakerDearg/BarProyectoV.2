@@ -24,6 +24,7 @@ import type { User as UserType } from "../types/user";
 import type { ShiftSchedule } from "../types/tracking";
 import {
   ROLE_META,
+  SHIFT_COLOR_META,
   SHIFT_LABELS,
   computeStaffStats,
   formatHours,
@@ -40,6 +41,7 @@ export default function ShiftAttendancePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -126,8 +128,12 @@ export default function ShiftAttendancePage() {
   const handleCheckOut = async (emp: UserType) => {
     setBusyId(emp._id);
     setError(null);
+    setNotice(null);
     try {
-      await recordCheckOut({ targetUserId: emp._id });
+      const res = await recordCheckOut({ targetUserId: emp._id });
+      if (res?.reconciled) {
+        setNotice(`Se reconcilió el estado de ${emp.name} (no tenía un ingreso abierto).`);
+      }
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo fichar salida.");
@@ -259,6 +265,18 @@ export default function ShiftAttendancePage() {
         })}
       </div>
 
+      {notice && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-xs text-[var(--dash-gold-text)]"
+        >
+          <span>{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="Cerrar">
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
       {error && (
         <div
           role="alert"
@@ -296,7 +314,9 @@ export default function ShiftAttendancePage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {activeEmployees.map((emp) => {
                     const elapsed = getElapsedTimeLabel(emp.attendance?.lastCheckIn);
-                    const shiftInfo = emp.shift ? SHIFT_LABELS[emp.shift] : null;
+                    const shiftKey = emp.shift || "night";
+                    const shiftInfo = SHIFT_LABELS[shiftKey];
+                    const shiftColor = SHIFT_COLOR_META[shiftKey];
                     return (
                       <div
                         key={emp._id}
@@ -304,10 +324,17 @@ export default function ShiftAttendancePage() {
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-[var(--dash-text)] truncate">
-                              {emp.name}
-                            </p>
-                            <p className="text-[11px] text-[var(--dash-text-secondary)]">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <p className="text-xs font-semibold text-[var(--dash-text)] truncate">
+                                {emp.name}
+                              </p>
+                              <span
+                                className={`px-1.5 py-0.5 rounded-md border text-[10px] font-medium ${shiftColor.badgeCls}`}
+                              >
+                                {shiftColor.label}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[var(--dash-text-secondary)] mt-0.5">
                               {ROLE_META[emp.role]?.label || emp.role} ·{" "}
                               {shiftInfo?.label || "Turno libre"}
                             </p>

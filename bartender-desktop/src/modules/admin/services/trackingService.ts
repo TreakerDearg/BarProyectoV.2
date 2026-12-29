@@ -183,6 +183,20 @@ export const generateShiftAssignments = async (payload: {
   return unwrap(res);
 };
 
+export const applyShiftScheduleToProfiles = async (
+  shiftId: string,
+  employeeIds?: string[]
+): Promise<{
+  updatedEmployees: number;
+  targetCount: number;
+  daysApplied: string[];
+}> => {
+  const res = await api.post(`/tracking/shifts/schedules/${shiftId}/apply-profile`, {
+    employeeIds: employeeIds && employeeIds.length > 0 ? employeeIds : undefined,
+  });
+  return unwrap(res);
+};
+
 // Obtener asignaciones de turnos
 export const getShiftAssignments = async (filters?: {
   userId?: string;

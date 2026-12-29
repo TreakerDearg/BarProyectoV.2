@@ -149,6 +149,7 @@ const userSchema = new mongoose.Schema(
       type: { default: {} },
       monday: {
         isAvailable: { type: Boolean, default: false },
+        shiftType: { type: String, enum: ["morning", "afternoon", "night", "event", ""], default: "" },
         startTime: { type: String, default: "09:00" },
         endTime: { type: String, default: "18:00" },
         breakStart: { type: String, default: "" },
@@ -156,6 +157,7 @@ const userSchema = new mongoose.Schema(
       },
       tuesday: {
         isAvailable: { type: Boolean, default: false },
+        shiftType: { type: String, enum: ["morning", "afternoon", "night", "event", ""], default: "" },
         startTime: { type: String, default: "09:00" },
         endTime: { type: String, default: "18:00" },
         breakStart: { type: String, default: "" },
@@ -163,6 +165,7 @@ const userSchema = new mongoose.Schema(
       },
       wednesday: {
         isAvailable: { type: Boolean, default: false },
+        shiftType: { type: String, enum: ["morning", "afternoon", "night", "event", ""], default: "" },
         startTime: { type: String, default: "09:00" },
         endTime: { type: String, default: "18:00" },
         breakStart: { type: String, default: "" },
@@ -170,6 +173,7 @@ const userSchema = new mongoose.Schema(
       },
       thursday: {
         isAvailable: { type: Boolean, default: false },
+        shiftType: { type: String, enum: ["morning", "afternoon", "night", "event", ""], default: "" },
         startTime: { type: String, default: "09:00" },
         endTime: { type: String, default: "18:00" },
         breakStart: { type: String, default: "" },
@@ -177,6 +181,7 @@ const userSchema = new mongoose.Schema(
       },
       friday: {
         isAvailable: { type: Boolean, default: false },
+        shiftType: { type: String, enum: ["morning", "afternoon", "night", "event", ""], default: "" },
         startTime: { type: String, default: "09:00" },
         endTime: { type: String, default: "18:00" },
         breakStart: { type: String, default: "" },
@@ -184,6 +189,7 @@ const userSchema = new mongoose.Schema(
       },
       saturday: {
         isAvailable: { type: Boolean, default: false },
+        shiftType: { type: String, enum: ["morning", "afternoon", "night", "event", ""], default: "" },
         startTime: { type: String, default: "09:00" },
         endTime: { type: String, default: "18:00" },
         breakStart: { type: String, default: "" },
@@ -191,6 +197,7 @@ const userSchema = new mongoose.Schema(
       },
       sunday: {
         isAvailable: { type: Boolean, default: false },
+        shiftType: { type: String, enum: ["morning", "afternoon", "night", "event", ""], default: "" },
         startTime: { type: String, default: "09:00" },
         endTime: { type: String, default: "18:00" },
         breakStart: { type: String, default: "" },

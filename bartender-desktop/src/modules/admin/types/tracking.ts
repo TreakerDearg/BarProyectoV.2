@@ -91,6 +91,7 @@ export interface KPITrend {
 
 export interface ShiftSchedule {
   _id: string;
+  name?: string;
   shiftType: "morning" | "afternoon" | "night" | "event";
   
   // Horarios

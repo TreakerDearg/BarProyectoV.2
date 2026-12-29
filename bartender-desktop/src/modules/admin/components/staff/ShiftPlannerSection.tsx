@@ -8,18 +8,26 @@ import {
   Pencil,
   Plus,
   Trash2,
+  UserCheck,
   Users,
   X,
 } from "lucide-react";
 import type { User as UserType, Shift } from "../../types/user";
 import type { ShiftSchedule } from "../../types/tracking";
 import {
+  applyShiftScheduleToProfiles,
   createShiftSchedule,
   deleteShiftSchedule,
   generateShiftAssignments,
   updateShiftSchedule,
 } from "../../services/trackingService";
-import { DAYS_OF_WEEK, SHIFT_LABELS } from "../../utils/staffHelpers";
+import {
+  DAYS_OF_WEEK,
+  SHIFT_COLOR_META,
+  SHIFT_LABELS,
+  getWeeklyHeatmap,
+  resolveEmployeeWeeklySchedule,
+} from "../../utils/staffHelpers";
 
 interface ShiftPlannerSectionProps {
   employees: UserType[];
@@ -51,6 +59,23 @@ const MODULE_LABELS: Record<string, string> = {
   roulette: "Ruleta",
 };
 
+const QUICK_TIME_PRESETS: Array<{ label: string; shiftType: Shift; start: string; end: string }> = [
+  { label: "Mañana 08-16", shiftType: "morning", start: "08:00", end: "16:00" },
+  { label: "Tarde 16-00", shiftType: "afternoon", start: "16:00", end: "00:00" },
+  { label: "Noche 20-04", shiftType: "night", start: "20:00", end: "04:00" },
+  { label: "Doble 12-23", shiftType: "afternoon", start: "12:00", end: "23:00" },
+];
+
+const SHORT_DAY_MAP: Record<string, string> = {
+  monday: "Lu",
+  tuesday: "Ma",
+  wednesday: "Mi",
+  thursday: "Ju",
+  friday: "Vi",
+  saturday: "Sá",
+  sunday: "Do",
+};
+
 function todayISO(): string {
   return new Date().toISOString().split("T")[0];
 }
@@ -63,6 +88,7 @@ function addDaysISO(base: string, days: number): string {
 
 interface ScheduleDraft {
   _id?: string;
+  name: string;
   shiftType: Shift;
   startTime: string;
   endTime: string;
@@ -76,6 +102,7 @@ interface ScheduleDraft {
 }
 
 const EMPTY_DRAFT: ScheduleDraft = {
+  name: "",
   shiftType: "night",
   startTime: "20:00",
   endTime: "04:00",
@@ -95,7 +122,6 @@ export default function ShiftPlannerSection({
 }: ShiftPlannerSectionProps) {
   const activeEmployees = employees.filter((e) => e.isActive !== false);
 
-  // Generador de agenda
   const [startDate, setStartDate] = useState(todayISO());
   const [endDate, setEndDate] = useState(() => addDaysISO(todayISO(), 6));
   const [targetEmployeeIds, setTargetEmployeeIds] = useState<string[]>([]);
@@ -103,12 +129,12 @@ export default function ShiftPlannerSection({
   const [overwrite, setOverwrite] = useState(false);
   const [applyToProfiles, setApplyToProfiles] = useState(true);
   const [generating, setGenerating] = useState(false);
+  const [applyingId, setApplyingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
 
-  // Modal crear/editar plantilla de turno
   const [modalOpen, setModalOpen] = useState(false);
   const [draft, setDraft] = useState<ScheduleDraft>(EMPTY_DRAFT);
   const [savingDraft, setSavingDraft] = useState(false);
@@ -159,6 +185,30 @@ export default function ShiftPlannerSection({
     }
   };
 
+  const handleApplyTemplate = async (s: ShiftSchedule) => {
+    setFeedback(null);
+    setApplyingId(s._id);
+    try {
+      const ids = targetEmployeeIds.length > 0 ? targetEmployeeIds : undefined;
+      const res = await applyShiftScheduleToProfiles(s._id, ids);
+      setFeedback({
+        type: "success",
+        text: `Plantilla aplicada a ${res.updatedEmployees}/${res.targetCount} empleados (${res.daysApplied.length} días).`,
+      });
+      await onRefresh();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "No se pudo aplicar la plantilla al perfil.",
+      });
+    } finally {
+      setApplyingId(null);
+    }
+  };
+
   const openCreateModal = () => {
     setDraft({ ...EMPTY_DRAFT });
     setModalOpen(true);
@@ -167,6 +217,7 @@ export default function ShiftPlannerSection({
   const openEditModal = (s: ShiftSchedule) => {
     setDraft({
       _id: s._id,
+      name: s.name || "",
       shiftType: s.shiftType,
       startTime: s.startTime,
       endTime: s.endTime,
@@ -176,9 +227,13 @@ export default function ShiftPlannerSection({
       description: s.description || "",
       modules: Array.isArray(s.modules) ? [...s.modules] : [],
       applicableDays: Array.isArray(s.applicableDays) ? [...s.applicableDays] : [],
-      assignedEmployees: (s.assignedEmployees || []).map((emp) =>
-        typeof emp === "string" ? emp : String((emp as { _id?: unknown })._id ?? "")
-      ).filter(Boolean),
+      assignedEmployees: (s.assignedEmployees || [])
+        .map((emp) =>
+          typeof emp === "string"
+            ? emp
+            : String((emp as { _id?: unknown })._id ?? "")
+        )
+        .filter(Boolean),
     });
     setModalOpen(true);
   };
@@ -189,6 +244,7 @@ export default function ShiftPlannerSection({
     setFeedback(null);
     try {
       const payload = {
+        name: draft.name.trim(),
         shiftType: draft.shiftType,
         startTime: draft.startTime,
         endTime: draft.endTime,
@@ -240,7 +296,80 @@ export default function ShiftPlannerSection({
 
   return (
     <div className="space-y-4">
-      {/* Generador de agenda (inspirado en Shift Planner) */}
+      {/* Cobertura semanal visual por empleado */}
+      <section className="dash-panel p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--dash-text)]">
+              Cobertura semanal del equipo
+            </h2>
+            <p className="text-xs text-[var(--dash-text-muted)]">
+              Coloreada por tipo de turno para detectar huecos diurnos o nocturnos al instante.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--dash-text-muted)]">
+            {(["morning", "afternoon", "night", "event"] as Shift[]).map((t) => (
+              <span key={t} className="inline-flex items-center gap-1">
+                <span className={`w-2.5 h-2.5 rounded-sm ${SHIFT_COLOR_META[t].barCls}`} />
+                {SHIFT_COLOR_META[t].label}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-left border-collapse">
+            <thead>
+              <tr className="text-[11px] text-[var(--dash-text-muted)] border-b border-[var(--dash-border)]">
+                <th className="py-2 pr-3 font-medium">Colaborador</th>
+                {DAYS_OF_WEEK.map((d) => (
+                  <th key={d.key} className="py-2 px-1 text-center font-medium w-14">
+                    {SHORT_DAY_MAP[d.key] || d.short}
+                  </th>
+                ))}
+                <th className="py-2 pl-3 text-right font-medium">Total</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--dash-border)]">
+              {activeEmployees.map((emp) => {
+                const { schedule } = resolveEmployeeWeeklySchedule(emp, schedules);
+                const heat = getWeeklyHeatmap(schedule, emp.shift);
+                return (
+                  <tr key={emp._id}>
+                    <td className="py-2 pr-3">
+                      <span className="font-medium text-[var(--dash-text)] block truncate max-w-[180px]">
+                        {emp.name}
+                      </span>
+                    </td>
+                    {heat.days.map((d) => {
+                      const style = d.shiftType ? SHIFT_COLOR_META[d.shiftType] : null;
+                      return (
+                        <td key={d.key} className="py-1.5 px-1 text-center">
+                          <span
+                            title={`${d.label}: ${d.shiftLabel}${d.active ? ` (${d.range})` : ""}`}
+                            className={`inline-flex items-center justify-center w-12 h-6 rounded-md border text-[10px] font-semibold ${
+                              style
+                                ? style.pillCls
+                                : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] opacity-55"
+                            }`}
+                          >
+                            {style ? style.label.slice(0, 3) : "-"}
+                          </span>
+                        </td>
+                      );
+                    })}
+                    <td className="py-2 pl-3 text-right font-semibold text-[var(--dash-text-secondary)] dash-tabular whitespace-nowrap">
+                      {heat.totalHours} h
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Generador de agenda */}
       <form onSubmit={handleGenerate} className="dash-panel p-5 space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -311,18 +440,17 @@ export default function ShiftPlannerSection({
               <option value="">Todas las plantillas activas</option>
               {schedules.map((s) => (
                 <option key={s._id} value={s._id}>
-                  {SHIFT_LABELS[s.shiftType]?.label || s.shiftType} ({s.startTime} - {s.endTime})
+                  {s.name || SHIFT_LABELS[s.shiftType]?.label || s.shiftType} ({s.startTime} - {s.endTime})
                 </option>
               ))}
             </select>
           </div>
         </div>
 
-        {/* Selección de colaboradores */}
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="text-[var(--dash-text-secondary)] font-medium">
-              Colaboradores a incluir
+              Colaboradores a incluir (opcional: vacío usa la plantilla del turno)
             </span>
             <button
               type="button"
@@ -362,7 +490,6 @@ export default function ShiftPlannerSection({
           </div>
         </div>
 
-        {/* Opciones + CTA */}
         <div className="pt-3 border-t border-[var(--dash-border)] flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-4 text-xs">
             <label className="inline-flex items-center gap-2 text-[var(--dash-text-secondary)]">
@@ -433,16 +560,24 @@ export default function ShiftPlannerSection({
             const assignedCount = Array.isArray(s.assignedEmployees)
               ? s.assignedEmployees.length
               : 0;
-            const label = SHIFT_LABELS[s.shiftType]?.label || s.shiftType;
+            const title = s.name || SHIFT_LABELS[s.shiftType]?.label || s.shiftType;
+            const colorMeta = SHIFT_COLOR_META[s.shiftType] || SHIFT_COLOR_META.night;
             const confirming = confirmDeleteId === s._id;
 
             return (
               <article key={s._id} className="dash-panel p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-semibold text-[var(--dash-text)]">
-                      {label}
-                    </h3>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-sm font-semibold text-[var(--dash-text)]">
+                        {title}
+                      </h3>
+                      <span
+                        className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${colorMeta.badgeCls}`}
+                      >
+                        {colorMeta.label}
+                      </span>
+                    </div>
                     <p className="text-xs text-[var(--dash-text-muted)] dash-tabular mt-0.5">
                       {s.startTime} - {s.endTime}
                       {s.description ? ` · ${s.description}` : ""}
@@ -471,7 +606,7 @@ export default function ShiftPlannerSection({
                       <button
                         type="button"
                         onClick={() => openEditModal(s)}
-                        aria-label={`Editar ${label}`}
+                        aria-label={`Editar ${title}`}
                         className="p-1.5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]"
                       >
                         <Pencil size={13} />
@@ -479,7 +614,7 @@ export default function ShiftPlannerSection({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(s._id)}
-                        aria-label={`Eliminar ${label}`}
+                        aria-label={`Eliminar ${title}`}
                         className="p-1.5 rounded-lg border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] hover:text-[var(--dash-danger-text)]"
                       >
                         <Trash2 size={13} />
@@ -488,7 +623,6 @@ export default function ShiftPlannerSection({
                   )}
                 </div>
 
-                {/* Cobertura */}
                 <div className="grid grid-cols-3 gap-2">
                   <div className="rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-2.5">
                     <p className="text-[10px] text-[var(--dash-text-muted)]">Personal</p>
@@ -510,27 +644,22 @@ export default function ShiftPlannerSection({
                   </div>
                 </div>
 
-                {/* Días aplicables */}
                 {(s.applicableDays?.length ?? 0) > 0 && (
                   <div className="flex flex-wrap gap-1">
-                    {s.applicableDays!.map((dk) => {
-                      const found = DAYS_OF_WEEK.find((d) => d.key === dk);
-                      return (
-                        <span
-                          key={dk}
-                          className="px-2 py-0.5 rounded-full text-[10px] font-medium border border-[var(--dash-accent-border)] bg-[var(--dash-accent-tint)] text-[var(--dash-accent-text)]"
-                        >
-                          {found?.short || dk}
-                        </span>
-                      );
-                    })}
+                    {s.applicableDays!.map((dk) => (
+                      <span
+                        key={dk}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${colorMeta.pillCls}`}
+                      >
+                        {SHORT_DAY_MAP[dk] || dk}
+                      </span>
+                    ))}
                   </div>
                 )}
 
-                {/* Módulos */}
-                {(s.modules?.length ?? 0) > 0 && (
-                  <div className="flex flex-wrap gap-1 pt-2 border-t border-[var(--dash-border)]">
-                    {s.modules.map((mod) => (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--dash-border)]">
+                  <div className="flex flex-wrap gap-1">
+                    {(s.modules || []).map((mod) => (
                       <span
                         key={mod}
                         className="px-2 py-0.5 rounded-md text-[10px] border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)]"
@@ -539,7 +668,21 @@ export default function ShiftPlannerSection({
                       </span>
                     ))}
                   </div>
-                )}
+
+                  <button
+                    type="button"
+                    disabled={applyingId === s._id || (s.applicableDays?.length ?? 0) === 0}
+                    onClick={() => handleApplyTemplate(s)}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[11px] font-medium text-[var(--dash-gold-text)] hover:opacity-90 disabled:opacity-45 shrink-0"
+                  >
+                    {applyingId === s._id ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <UserCheck size={12} />
+                    )}
+                    Aplicar al perfil
+                  </button>
+                </div>
               </article>
             );
           })}
@@ -548,7 +691,11 @@ export default function ShiftPlannerSection({
 
       {/* Modal crear / editar plantilla */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-[1px]">
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 backdrop-blur-[1px]"
+        >
           <form
             onSubmit={handleSaveSchedule}
             className="dash-panel w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
@@ -567,7 +714,43 @@ export default function ShiftPlannerSection({
               </button>
             </div>
 
-            <div className="p-4 overflow-y-auto space-y-3 text-xs">
+            <div className="p-4 overflow-y-auto space-y-3.5 text-xs">
+              <div>
+                <label className="text-[11px] text-[var(--dash-text-muted)] block mb-1">
+                  Nombre de la plantilla (opcional)
+                </label>
+                <input
+                  value={draft.name}
+                  onChange={(e) => setDraft((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Ej: Barra fin de semana, Apertura salón"
+                  className="w-full h-9 px-3 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text)]"
+                />
+              </div>
+
+              {/* Presets rápidos */}
+              <div className="space-y-1.5">
+                <p className="text-[11px] text-[var(--dash-text-muted)]">Presets rápidos</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {QUICK_TIME_PRESETS.map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() =>
+                        setDraft((p) => ({
+                          ...p,
+                          shiftType: preset.shiftType,
+                          startTime: preset.start,
+                          endTime: preset.end,
+                        }))
+                      }
+                      className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium ${SHIFT_COLOR_META[preset.shiftType].badgeCls}`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
                   <label className="text-[11px] text-[var(--dash-text-muted)] block mb-1">
@@ -575,17 +758,20 @@ export default function ShiftPlannerSection({
                   </label>
                   <select
                     value={draft.shiftType}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const next = e.target.value as Shift;
                       setDraft((p) => ({
                         ...p,
-                        shiftType: e.target.value as Shift,
-                      }))
-                    }
+                        shiftType: next,
+                        startTime: SHIFT_LABELS[next].defaultStart,
+                        endTime: SHIFT_LABELS[next].defaultEnd,
+                      }));
+                    }}
                     className="w-full h-9 px-2.5 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text)]"
                   >
-                    <option value="morning">Mañana</option>
+                    <option value="morning">Mañana (Diurno)</option>
                     <option value="afternoon">Tarde</option>
-                    <option value="night">Noche</option>
+                    <option value="night">Noche (Nocturno)</option>
                     <option value="event">Evento</option>
                   </select>
                 </div>
@@ -627,10 +813,7 @@ export default function ShiftPlannerSection({
                     min={1}
                     value={draft.minEmployees}
                     onChange={(e) =>
-                      setDraft((p) => ({
-                        ...p,
-                        minEmployees: Number(e.target.value),
-                      }))
+                      setDraft((p) => ({ ...p, minEmployees: Number(e.target.value) }))
                     }
                     className="w-full h-9 px-2.5 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text)] dash-tabular"
                   />
@@ -644,10 +827,7 @@ export default function ShiftPlannerSection({
                     min={1}
                     value={draft.maxEmployees}
                     onChange={(e) =>
-                      setDraft((p) => ({
-                        ...p,
-                        maxEmployees: Number(e.target.value),
-                      }))
+                      setDraft((p) => ({ ...p, maxEmployees: Number(e.target.value) }))
                     }
                     className="w-full h-9 px-2.5 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text)] dash-tabular"
                   />
@@ -662,20 +842,62 @@ export default function ShiftPlannerSection({
                     max={10}
                     value={draft.priority}
                     onChange={(e) =>
-                      setDraft((p) => ({
-                        ...p,
-                        priority: Number(e.target.value),
-                      }))
+                      setDraft((p) => ({ ...p, priority: Number(e.target.value) }))
                     }
                     className="w-full h-9 px-2.5 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text)] dash-tabular"
                   />
                 </div>
               </div>
 
-              <div>
-                <p className="text-[11px] text-[var(--dash-text-muted)] mb-1.5">
-                  Días aplicables
-                </p>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-[var(--dash-text-muted)]">Días aplicables</p>
+                  <div className="flex items-center gap-2 text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((p) => ({
+                          ...p,
+                          applicableDays: DAYS_OF_WEEK.map((d) => d.key),
+                        }))
+                      }
+                      className="text-[var(--dash-gold-text)] hover:underline"
+                    >
+                      Todos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((p) => ({
+                          ...p,
+                          applicableDays: ["monday", "tuesday", "wednesday", "thursday", "friday"],
+                        }))
+                      }
+                      className="text-[var(--dash-gold-text)] hover:underline"
+                    >
+                      Lun-Vie
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDraft((p) => ({
+                          ...p,
+                          applicableDays: ["thursday", "friday", "saturday", "sunday"],
+                        }))
+                      }
+                      className="text-[var(--dash-gold-text)] hover:underline"
+                    >
+                      Jue-Dom
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDraft((p) => ({ ...p, applicableDays: [] }))}
+                      className="text-[var(--dash-text-muted)] hover:underline"
+                    >
+                      Limpiar
+                    </button>
+                  </div>
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {DAYS_OF_WEEK.map((d) => {
                     const active = draft.applicableDays.includes(d.key);
@@ -693,11 +915,11 @@ export default function ShiftPlannerSection({
                         }
                         className={`px-2.5 py-1 rounded-full text-[11px] font-medium border ${
                           active
-                            ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
+                            ? SHIFT_COLOR_META[draft.shiftType].pillCls
                             : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)]"
                         }`}
                       >
-                        {d.short}
+                        {SHORT_DAY_MAP[d.key] || d.short}
                       </button>
                     );
                   })}

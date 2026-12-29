@@ -15,6 +15,7 @@ import {
   getShiftSchedules,
   updateShiftSchedule,
   deleteShiftSchedule,
+  applyShiftScheduleToProfiles,
   assignEmployeeToShift,
   generateShiftAssignments,
   getShiftAssignments,
@@ -64,6 +65,7 @@ router.post("/shifts/schedules", ...adminOnly, asyncHandler(createShiftSchedule)
 router.get("/shifts/schedules", ...adminOnly, asyncHandler(getShiftSchedules));
 router.put("/shifts/schedules/:id", ...adminOnly, asyncHandler(updateShiftSchedule));
 router.delete("/shifts/schedules/:id", ...adminOnly, asyncHandler(deleteShiftSchedule));
+router.post("/shifts/schedules/:id/apply-profile", ...adminOnly, asyncHandler(applyShiftScheduleToProfiles));
 
 /* =========================================================
    SHIFT ASSIGNMENTS

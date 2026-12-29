@@ -10,24 +10,6 @@ export const routesConfig = [
   {
     path: "/employees",
     title: "Gestión de Personal & Turnos",
-    children: [
-      {
-        path: "/employees",
-        name: "Directorio & Plantilla",
-      },
-      {
-        path: "/employees/shifts",
-        name: "Turnos & Asistencia",
-      },
-      {
-        path: "/employees/roles",
-        name: "Roles & Permisos",
-      },
-      {
-        path: "/employees/dashboard",
-        name: "Inteligencia Laboral",
-      },
-    ],
   },
 
   /* ===============================

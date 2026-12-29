@@ -52,9 +52,26 @@ const buildScheduleUpdate = (shift, date) => {
   return {
     shift: shift.shiftType,
     [`schedule.${dayKey}.isAvailable`]: true,
+    [`schedule.${dayKey}.shiftType`]: shift.shiftType,
     [`schedule.${dayKey}.startTime`]: shift.startTime,
     [`schedule.${dayKey}.endTime`]: shift.endTime,
   };
+};
+
+export const buildTemplateProfileUpdate = (shift) => {
+  const days =
+    Array.isArray(shift.applicableDays) && shift.applicableDays.length > 0
+      ? shift.applicableDays
+      : [];
+  const update = { shift: shift.shiftType };
+  for (const dayKey of days) {
+    if (!DAY_KEYS.includes(dayKey)) continue;
+    update[`schedule.${dayKey}.isAvailable`] = true;
+    update[`schedule.${dayKey}.shiftType`] = shift.shiftType;
+    update[`schedule.${dayKey}.startTime`] = shift.startTime;
+    update[`schedule.${dayKey}.endTime`] = shift.endTime;
+  }
+  return update;
 };
 
 const applyShiftToUserProfile = async (userId, shift, date) => {
@@ -500,6 +517,56 @@ export const deleteShiftSchedule = async (req, res, next) => {
   } catch (error) {
     throw error;
   }
+};
+
+// Aplicar una plantilla de turno directamente al horario semanal de sus empleados
+export const applyShiftScheduleToProfiles = async (req, res) => {
+  const { id } = req.params;
+  if (!isValidId(id)) return badRequest(res, "ID de turno inválido");
+
+  const shift = await ShiftSchedule.findById(id).lean();
+  if (!shift) return notFound(res, "Plantilla de turno no encontrada");
+
+  const days = Array.isArray(shift.applicableDays) ? shift.applicableDays : [];
+  if (days.length === 0) {
+    return badRequest(res, "La plantilla no tiene días aplicables configurados.");
+  }
+
+  const requestedIds = Array.isArray(req.body?.employeeIds)
+    ? req.body.employeeIds.filter(isValidId).map(String)
+    : [];
+  const assignedIds = (shift.assignedEmployees || []).map((emp) => String(emp));
+  const targetIds = requestedIds.length > 0 ? requestedIds : assignedIds;
+
+  if (targetIds.length === 0) {
+    return badRequest(res, "No hay empleados asignados para aplicar esta plantilla.");
+  }
+
+  const updateFields = buildTemplateProfileUpdate(shift);
+  const result = await User.updateMany(
+    { _id: { $in: targetIds }, deletedAt: null },
+    { $set: updateFields }
+  );
+
+  if (requestedIds.length > 0) {
+    await ShiftSchedule.findByIdAndUpdate(id, {
+      $addToSet: { assignedEmployees: { $each: requestedIds } },
+    });
+  }
+
+  logger.info(
+    `[Tracking] Plantilla ${shift.name || shift.shiftType} aplicada a ${result.modifiedCount}/${targetIds.length} perfiles`
+  );
+
+  return ok(
+    res,
+    {
+      updatedEmployees: result.modifiedCount ?? 0,
+      targetCount: targetIds.length,
+      daysApplied: days,
+    },
+    "Horario base aplicado a los empleados"
+  );
 };
 
 // Asignar empleado a turno

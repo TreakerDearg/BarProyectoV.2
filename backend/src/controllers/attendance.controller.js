@@ -13,6 +13,12 @@ const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 ========================================================= */
 const safeUserSelect = "-password -refreshToken -loginAttempts -lockUntil";
 
+const OPEN_CHECKOUT_OR = [
+  { checkOut: { $exists: false } },
+  { "checkOut.time": { $exists: false } },
+  { "checkOut.time": null },
+];
+
 /* =========================================================
    CHECK IN
 ========================================================= */
@@ -28,19 +34,15 @@ export const checkIn = async (req, res, next) => {
     const effectiveShift = shift || user.shift || "night";
     const effectiveStation = station || user.station || "Barra Principal";
 
-    // Verificar si ya tiene check-in hoy sin cerrar
+    // Verificar si ya tiene un check-in abierto (incluye turnos nocturnos iniciados antes de medianoche)
     const today = new Date();
-    const startOfDay = new Date(today);
-    startOfDay.setHours(0, 0, 0, 0);
-
     const existingAttendance = await Attendance.findOne({
       user: userId,
-      date: { $gte: startOfDay },
-      checkOut: { $exists: false }
-    });
+      $or: OPEN_CHECKOUT_OR,
+    }).sort({ "checkIn.time": -1, date: -1 });
 
     if (existingAttendance) {
-      return conflict(res, "Ya tiene un check-in activo hoy");
+      return conflict(res, "Ya tiene un turno abierto pendiente de salida");
     }
 
     // Verificar disponibilidad según horario para usuarios no administradores
@@ -92,30 +94,44 @@ export const checkOut = async (req, res, next) => {
     const userId = (req.body.targetUserId && isPrivileged) ? req.body.targetUserId : req.user._id;
     const { location, performance, notes } = req.body;
 
-    const today = new Date();
-    const startOfDay = new Date(today);
-    startOfDay.setHours(0, 0, 0, 0);
-
     const attendance = await Attendance.findOne({
       user: userId,
-      date: { $gte: startOfDay },
-      checkOut: { $exists: false }
-    });
+      $or: OPEN_CHECKOUT_OR,
+    }).sort({ "checkIn.time": -1, date: -1 });
 
     if (!attendance) {
+      // Si el perfil quedó trabado en "checked-in" sin registro abierto, reconciliar estado
+      const userDoc = await User.findById(userId).select("attendance.currentStatus").lean();
+      if (userDoc?.attendance?.currentStatus === "checked-in") {
+        await User.findByIdAndUpdate(userId, {
+          $set: {
+            "attendance.currentStatus": "checked-out",
+            "attendance.currentShiftStart": null,
+          },
+        });
+        logger.warn(`[Attendance] Estado reconciliado sin registro abierto: ${userId}`);
+        return ok(
+          res,
+          { reconciled: true, workedHours: 0 },
+          "No había un ingreso abierto; se actualizó el estado a fuera de servicio"
+        );
+      }
       return notFound(res, "No hay check-in activo para cerrar");
     }
 
-    // Calcular horas trabajadas
+    // Calcular horas trabajadas (seguro ante relojes/fechas)
     const checkOutTime = new Date();
-    const checkInTime = new Date(attendance.checkIn.time);
-    const workedHours = (checkOutTime - checkInTime) / (1000 * 60 * 60);
+    const checkInTime = new Date(attendance.checkIn?.time || attendance.date);
+    const rawHours = (checkOutTime - checkInTime) / (1000 * 60 * 60);
+    const workedHours = Number.isFinite(rawHours) ? Math.max(0, rawHours) : 0;
+    const roundedHours = parseFloat(workedHours.toFixed(2));
+    const scheduled = Number(attendance.scheduledHours) || 8;
 
     // Determinar estado basado en horario
     let status = "present";
-    if (workedHours < attendance.scheduledHours * 0.5) {
+    if (workedHours < scheduled * 0.5) {
       status = "half-day";
-    } else if (workedHours < attendance.scheduledHours * 0.75) {
+    } else if (workedHours < scheduled * 0.75) {
       status = "early-departure";
     }
 
@@ -126,9 +142,11 @@ export const checkOut = async (req, res, next) => {
       device: req.get('user-agent'),
       ip: req.ip,
     };
-    attendance.workedHours = parseFloat(workedHours.toFixed(2));
+    attendance.workedHours = roundedHours;
     attendance.status = status;
-    attendance.overtimeHours = attendance.calculateOvertime ? attendance.calculateOvertime() : Math.max(0, workedHours - (attendance.scheduledHours || 8));
+    attendance.overtimeHours = attendance.calculateOvertime
+      ? attendance.calculateOvertime()
+      : Math.max(0, parseFloat((workedHours - scheduled).toFixed(2)));
 
     if (performance) {
       attendance.performance = { ...attendance.performance, ...performance };
@@ -141,19 +159,21 @@ export const checkOut = async (req, res, next) => {
 
     await attendance.save();
 
-    // Actualizar estado del usuario
+    // Actualizar estado y horas del usuario (único $inc para no sobrescribir campos)
     await User.findByIdAndUpdate(userId, {
-      "attendance.currentStatus": "checked-out",
-      "attendance.lastCheckOut": checkOutTime,
-      "attendance.currentShiftStart": null,
-      $inc: { 
-        "attendance.totalMinutesWorked": Math.round(workedHours * 60),
-        "attendance.thisMonth.totalHours": parseFloat(workedHours.toFixed(2))
+      $set: {
+        "attendance.currentStatus": "checked-out",
+        "attendance.lastCheckOut": checkOutTime,
+        "attendance.currentShiftStart": null,
       },
-      $inc: { "performance.totalHours": parseFloat(workedHours.toFixed(2)) }
+      $inc: {
+        "attendance.totalMinutesWorked": Math.round(workedHours * 60),
+        "attendance.thisMonth.totalHours": roundedHours,
+        "performance.totalHours": roundedHours,
+      },
     });
 
-    logger.info(`[Attendance] Check-out: ${userId} (${workedHours.toFixed(2)}h)`);
+    logger.info(`[Attendance] Check-out: ${userId} (${roundedHours}h)`);
 
     return ok(res, attendance, "Check-out registrado exitosamente");
   } catch (error) { throw error; }
