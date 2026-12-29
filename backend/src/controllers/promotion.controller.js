@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Promotion from "../models/Promotion.js";
 import PricingEvent from "../models/PricingEvent.js";
 import { ok, badRequest, notFound } from "../utils/response.js";

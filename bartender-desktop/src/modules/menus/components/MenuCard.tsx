@@ -1,219 +1,269 @@
-"use client";
-
-import {
-  Pencil,
-  Trash2,
-  ChevronRight,
-  Box,
-  Target,
-  Copy,
-  CheckCircle,
-  XCircle,
-  FileText,
-  Martini,
-  Utensils,
-  Layers,
-  Star,
-  Eye,
-  Image as ImageIcon,
-  Loader2,
-  Share2,
-  QrCode,
-} from "lucide-react";
-
 import { useState, memo } from "react";
+import {
+  Check,
+  Clock,
+  Copy,
+  Layers,
+  Martini,
+  Star,
+  Tag,
+  Trash2,
+  Utensils,
+  Workflow,
+} from "lucide-react";
 import type { Menu } from "../../../types/menu";
 
-interface Props {
+interface MenuCardProps {
   menu: Menu;
-  onEdit: (menu: Menu) => void;
+  recipeCoverage?: { linked: number; total: number; percent: number };
+  promoCount?: number;
+  onOpenArchitect: (menu: Menu) => void;
   onDelete: (id: string) => void;
-  onDuplicate?: (menu: Menu) => void;
-  onExport?: (menu: Menu) => void;
-  simplified?: boolean;
 }
 
-function MenuCard({ menu, onEdit, onDelete, onDuplicate, onExport, simplified = false }: Props) {
-  const totalProducts = menu.categories?.reduce((acc, cat) => acc + (cat.products?.length || 0), 0) || 0;
-  const totalCategories = menu.categories?.length || 0;
-  const isActive = menu.active;
-  const isPublic = menu.isPublic;
+function MenuCard({
+  menu,
+  recipeCoverage,
+  promoCount = 0,
+  onOpenArchitect,
+  onDelete,
+}: MenuCardProps) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  const [imageLoading, setImageLoading] = useState(true);
-  const [imageError, setImageError]     = useState(false);
+  const totalProducts = (menu.categories ?? []).reduce(
+    (acc, cat) => acc + (cat.products?.length ?? 0),
+    0
+  );
+  const totalCategories = menu.categories?.length ?? 0;
 
-  // Products with recipe attached
-  const productsWithRecipes = menu.categories?.reduce((acc, cat) => {
-    return acc + (cat.products?.filter(p => p.hasRecipe).length || 0);
-  }, 0) || 0;
+  const typeMeta =
+    menu.type === "drink"
+      ? {
+          label: "Mixología",
+          icon: Martini,
+          cls: "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]",
+        }
+      : menu.type === "food"
+        ? {
+            label: "Gastronomía",
+            icon: Utensils,
+            cls: "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]",
+          }
+        : {
+            label: "Mixta",
+            icon: Layers,
+            cls: "border-[var(--dash-accent-border)] bg-[var(--dash-accent-tint)] text-[var(--dash-accent-text)]",
+          };
+  const TypeIcon = typeMeta.icon;
 
-  const getTypeTheme = () => {
-    switch (menu.type) {
-      case 'drink':
-        return { label: "Mixología", icon: <Martini size={13} />, badge: "bg-[rgba(240,180,41,0.12)] border-[rgba(240,180,41,0.30)] text-[#F0B429]" };
-      case 'food':
-        return { label: "Gastronomía", icon: <Utensils size={13} />, badge: "bg-[rgba(63,185,80,0.12)] border-[rgba(63,185,80,0.30)] text-[#3FB950]" };
-      case 'mixed':
-      default:
-        return { label: "Mixta", icon: <Layers size={13} />, badge: "bg-[rgba(56,139,253,0.12)] border-[rgba(56,139,253,0.30)] text-[#388BFD]" };
+  const handleCopyLink = async () => {
+    const slug = menu.slug || menu._id || "";
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/menu/${slug}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* ignore */
     }
   };
 
-  const typeTheme = getTypeTheme();
-  const currentImage = menu.image;
-
   return (
-    <div
-      onClick={() => onEdit(menu)}
-      className="group relative rounded-xl border border-[#30363D] bg-[#161B22] hover:border-[#3D444D] overflow-hidden transition-all duration-200 flex flex-col shadow-sm cursor-pointer"
+    <article
+      onClick={() => onOpenArchitect(menu)}
+      className="dash-panel group flex flex-col justify-between overflow-hidden cursor-pointer transition-colors hover:border-[var(--dash-gold-border)]"
     >
-      {/* ── Banner de Portada (Aspect Ratio 16:10) ────────────────── */}
-      <div className="relative aspect-[16/10] bg-[#090E14] overflow-hidden shrink-0 border-b border-[#30363D]">
-        {currentImage && !imageError ? (
-          <>
-            <img
-              src={currentImage}
-              alt={menu.name}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-              onLoad={() => setImageLoading(false)}
-              onError={() => {
-                setImageLoading(false);
-                setImageError(true);
-              }}
-            />
-            {imageLoading && (
-              <div className="absolute inset-0 flex items-center justify-center bg-[#161B22]">
-                <Loader2 size={24} className="text-[#F0B429] animate-spin" />
-              </div>
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#161B22] via-[#161B22]/30 to-transparent" />
-          </>
-        ) : (
-          <div className="w-full h-full bg-[#1C2333] flex items-center justify-center">
-            <ImageIcon size={36} className="text-[#8B949E]/40" />
-          </div>
-        )}
+      {/* Solo mostrar portada 16:9 cuando existe imagen real */}
+      {menu.image ? (
+        <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-[var(--dash-border)] bg-[var(--dash-surface-subtle)]">
+          <img
+            src={menu.image}
+            alt={menu.name}
+            loading="lazy"
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          />
+        </div>
+      ) : null}
 
-        {/* Badges superiores sobre la imagen */}
-        <div className="absolute inset-x-0 top-0 p-3 flex items-start justify-between">
+      <div className="p-4 flex flex-col flex-1 gap-3">
+        {/* Cabecera */}
+        <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className={`flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-bold uppercase tracking-wider backdrop-blur-md ${typeTheme.badge}`}>
-              {typeTheme.icon}
-              <span>{typeTheme.label}</span>
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${typeMeta.cls}`}
+            >
+              <TypeIcon size={11} />
+              {typeMeta.label}
             </span>
-            {isPublic && (
-              <span className="flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-semibold bg-[#161B22]/90 border-[#30363D] text-[#8B949E]">
-                <Share2 size={11} />
-                <span>Pública</span>
+            {menu.isPublic && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)]">
+                Pública QR
+              </span>
+            )}
+            {menu.featured && (
+              <Star
+                size={13}
+                className="text-[var(--dash-gold-text)] fill-current"
+                aria-label="Destacada"
+              />
+            )}
+          </div>
+
+          <span
+            className={`px-2 py-0.5 rounded-full text-[11px] font-medium border shrink-0 ${
+              menu.active
+                ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
+                : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)]"
+            }`}
+          >
+            {menu.active ? "Activa" : "Borrador"}
+          </span>
+        </div>
+
+        {/* Título y descripción */}
+        <div>
+          <h3 className="text-base font-semibold text-[var(--dash-text)] leading-snug">
+            {menu.name}
+          </h3>
+          {menu.description && (
+            <p className="text-xs text-[var(--dash-text-muted)] mt-0.5 line-clamp-2">
+              {menu.description}
+            </p>
+          )}
+        </div>
+
+        {/* Chips de categorías (máx 3) */}
+        {(menu.categories?.length ?? 0) > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {menu.categories.slice(0, 3).map((cat, idx) => (
+              <span
+                key={`${cat.name}-${idx}`}
+                className="px-2 py-0.5 rounded-lg text-[11px] border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)] dash-tabular"
+              >
+                {cat.name} ({cat.products?.length ?? 0})
+              </span>
+            ))}
+            {menu.categories.length > 3 && (
+              <span className="px-2 py-0.5 rounded-lg text-[11px] text-[var(--dash-text-muted)]">
+                +{menu.categories.length - 3} más
               </span>
             )}
           </div>
+        )}
 
-          <div className="flex items-center gap-1.5">
-            {menu.featured && (
-              <div className="p-1 rounded-md bg-[#161B22]/90 border border-[rgba(240,180,41,0.40)]">
-                <Star size={13} className="text-[#F0B429] fill-[#F0B429]" />
-              </div>
-            )}
-            <div className={`flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-bold backdrop-blur-md ${
-              isActive
-                ? "bg-[rgba(63,185,80,0.15)] border-[rgba(63,185,80,0.30)] text-[#3FB950]"
-                : "bg-[rgba(248,81,73,0.15)] border-[rgba(248,81,73,0.30)] text-[#F85149]"
-            }`}>
-              {isActive ? <CheckCircle size={12} /> : <XCircle size={12} />}
-              <span>{isActive ? "Activa" : "Pausada"}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Contenido de la Carta ─────────────────────────────────── */}
-      <div className="p-4 flex-1 flex flex-col justify-between space-y-3.5">
-        <div>
-          <h3 className="font-bold text-base text-[#E6EDF3] tracking-tight group-hover:text-[#F0B429] transition-colors truncate">
-            {menu.name}
-          </h3>
-          <p className="text-xs text-[#8B949E] mt-1 line-clamp-2 leading-relaxed">
-            {menu.description || "Carta para servicio en mesa y barra."}
-          </p>
-
-          {/* Chips de categorías incluidas */}
-          {menu.categories && menu.categories.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mt-2.5">
-              {menu.categories.slice(0, 4).map((cat, idx) => (
-                <span
-                  key={idx}
-                  className="px-2 py-0.5 rounded-md bg-[#1C2333] border border-[#30363D] text-xs font-medium text-[#8B949E]"
-                >
-                  {cat.name} ({cat.products?.length || 0})
-                </span>
-              ))}
-              {menu.categories.length > 4 && (
-                <span className="text-xs text-[#8B949E]/60 self-center">
-                  +{menu.categories.length - 4} más
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* ── Métricas Clave de la Carta ─────────────────────────── */}
-        <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#30363D]/60">
-          <div className="bg-[#1C2333] p-2 rounded-lg border border-[#30363D] text-center">
-            <span className="text-xs font-semibold text-[#8B949E] uppercase block mb-0.5">Productos</span>
-            <span className="text-xs font-black text-[#E6EDF3] flex items-center justify-center gap-1">
-              <Box size={13} className="text-[#3FB950]" />
+        {/* Métricas reales */}
+        <div className="grid grid-cols-3 gap-2 pt-2.5 mt-auto border-t border-[var(--dash-border)]">
+          <div>
+            <p className="text-[10px] text-[var(--dash-text-muted)]">Productos</p>
+            <p className="text-sm font-bold text-[var(--dash-text)] dash-tabular">
               {totalProducts}
-            </span>
+            </p>
           </div>
-
-          <div className="bg-[#1C2333] p-2 rounded-lg border border-[#30363D] text-center">
-            <span className="text-xs font-semibold text-[#8B949E] uppercase block mb-0.5">Categorías</span>
-            <span className="text-xs font-black text-[#E6EDF3] flex items-center justify-center gap-1">
-              <Target size={13} className="text-[#F0B429]" />
+          <div>
+            <p className="text-[10px] text-[var(--dash-text-muted)]">Grupos</p>
+            <p className="text-sm font-bold text-[var(--dash-text)] dash-tabular">
               {totalCategories}
-            </span>
+            </p>
           </div>
-
-          <div className="bg-[#1C2333] p-2 rounded-lg border border-[#30363D] text-center">
-            <span className="text-xs font-semibold text-[#8B949E] uppercase block mb-0.5">Recetas</span>
-            <span className="text-xs font-black text-[#E6EDF3] flex items-center justify-center gap-1">
-              <FileText size={13} className="text-[#388BFD]" />
-              {productsWithRecipes}
-            </span>
+          <div>
+            <p className="text-[10px] text-[var(--dash-text-muted)]">Recetas</p>
+            <p
+              className={`text-sm font-bold dash-tabular ${
+                (recipeCoverage?.percent ?? 0) >= 70
+                  ? "text-[var(--dash-success-text)]"
+                  : (recipeCoverage?.percent ?? 0) >= 30
+                    ? "text-[var(--dash-gold-text)]"
+                    : "text-[var(--dash-text-muted)]"
+              }`}
+            >
+              {recipeCoverage ? `${recipeCoverage.percent}%` : "0%"}
+            </p>
           </div>
         </div>
 
-        {/* ── Acciones de la Tarjeta ─────────────────────────────── */}
-        <div className="flex items-center gap-2 pt-1" onClick={(e) => e.stopPropagation()}>
-          <button
-            onClick={() => onEdit(menu)}
-            className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-[rgba(240,180,41,0.12)] hover:bg-[rgba(240,180,41,0.22)] border border-[rgba(240,180,41,0.30)] text-[#F0B429] text-xs font-bold uppercase tracking-wider transition-colors"
-          >
-            <Pencil size={13} />
-            <span>Diseñar Carta</span>
-          </button>
+        {/* Horario y promos */}
+        {(menu.availableHours?.start || promoCount > 0) && (
+          <div className="flex items-center gap-3 text-[11px] text-[var(--dash-text-muted)]">
+            {menu.availableHours?.start && menu.availableHours?.end && (
+              <span className="inline-flex items-center gap-1 dash-tabular">
+                <Clock size={11} />
+                {menu.availableHours.start} - {menu.availableHours.end}
+              </span>
+            )}
+            {promoCount > 0 && (
+              <span className="inline-flex items-center gap-1 text-[var(--dash-gold-text)] font-medium dash-tabular">
+                <Tag size={11} />
+                {promoCount} promo{promoCount === 1 ? "" : "s"}
+              </span>
+            )}
+          </div>
+        )}
 
-          {onDuplicate && (
-            <button
-              onClick={() => onDuplicate(menu)}
-              className="p-2 rounded-lg bg-[#1C2333] border border-[#30363D] text-[#8B949E] hover:text-[#E6EDF3] hover:bg-[#21283A] transition-colors"
-              title="Duplicar carta"
-            >
-              <Copy size={14} />
-            </button>
+        {/* Footer */}
+        <div
+          className="pt-2.5 border-t border-[var(--dash-border)] flex items-center justify-between gap-2"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {confirmDelete ? (
+            <>
+              <span className="text-[11px] font-medium text-[var(--dash-danger-text)]">
+                ¿Eliminar carta?
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="px-2.5 py-1.5 rounded-lg text-[11px] border border-[var(--dash-border)] text-[var(--dash-text-secondary)]"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (menu._id) onDelete(menu._id);
+                    setConfirmDelete(false);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[var(--dash-danger)] text-white"
+                >
+                  Confirmar
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => onOpenArchitect(menu)}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold border border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] hover:opacity-90"
+              >
+                <Workflow size={13} />
+                Abrir arquitecto
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                aria-label="Copiar enlace público"
+                className="inline-flex items-center justify-center h-8 w-8 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)] hover:text-[var(--dash-text)]"
+              >
+                {copied ? (
+                  <Check size={13} className="text-[var(--dash-success-text)]" />
+                ) : (
+                  <Copy size={13} />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                aria-label={`Eliminar ${menu.name}`}
+                className="inline-flex items-center justify-center h-8 w-8 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] hover:text-[var(--dash-danger-text)] hover:border-[var(--dash-danger-border)]"
+              >
+                <Trash2 size={13} />
+              </button>
+            </>
           )}
-
-          <button
-            onClick={() => onDelete(menu._id!)}
-            className="p-2 rounded-lg bg-[rgba(248,81,73,0.10)] border border-[rgba(248,81,73,0.25)] text-[#F85149] hover:bg-[rgba(248,81,73,0.20)] transition-colors"
-            title="Eliminar carta"
-          >
-            <Trash2 size={14} />
-          </button>
         </div>
       </div>
-    </div>
+    </article>
   );
 }
 
