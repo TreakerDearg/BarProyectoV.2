@@ -119,7 +119,7 @@ export default function InventoryDetailDrawer({
         role="dialog"
         aria-modal="true"
         aria-label={item.name}
-        className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-[var(--dash-border)] bg-[var(--dash-surface)] shadow-2xl"
+        className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-[var(--dash-border)] bg-[var(--dash-surface)] shadow-2xl"
       >
         {/* Header */}
         <div className="p-4 border-b border-[var(--dash-border)] flex items-start justify-between gap-3">
@@ -161,11 +161,10 @@ export default function InventoryDetailDrawer({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors ${
-                tab === t.id
+              className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors ${tab === t.id
                   ? "border-[var(--dash-gold)] text-[var(--dash-gold-text)]"
                   : "border-transparent text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
-              }`}
+                }`}
             >
               {t.label}
             </button>
@@ -282,13 +281,12 @@ export default function InventoryDetailDrawer({
                       </p>
                     </div>
                     <span
-                      className={`font-bold dash-tabular shrink-0 ${
-                        mov.type === "in"
+                      className={`font-bold dash-tabular shrink-0 ${mov.type === "in"
                           ? "text-[var(--dash-success-text)]"
                           : mov.type === "waste" || mov.type === "out"
                             ? "text-[var(--dash-danger-text)]"
                             : "text-[var(--dash-gold-text)]"
-                      }`}
+                        }`}
                     >
                       {mov.type === "in" ? "+" : mov.type === "adjustment" ? "=" : "-"}
                       {formatInventoryQty(mov.quantity, item.unit)}

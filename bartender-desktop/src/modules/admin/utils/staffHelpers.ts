@@ -1,5 +1,6 @@
 import type { DaySchedule, Shift, User as UserType, UserSchedule } from "../types/user";
 import type { TodayAttendanceStats } from "../services/attendanceService";
+import type { ShiftSchedule } from "../types/tracking";
 
 export const DAYS_OF_WEEK: {
   key: keyof UserSchedule;
@@ -90,6 +91,112 @@ export function calcDayDurationHours(day?: DaySchedule): number {
   let mins = eh * 60 + em - (sh * 60 + sm);
   if (mins <= 0) mins += 24 * 60;
   return Math.round((mins / 60) * 10) / 10;
+}
+
+export type ScheduleSource = "custom" | "shift" | "none";
+
+export function resolveEmployeeWeeklySchedule(
+  user: Pick<UserType, "_id" | "shift" | "schedule">,
+  shiftSchedules: ShiftSchedule[] = []
+): {
+  schedule: UserSchedule;
+  source: ScheduleSource;
+} {
+  const custom = user.schedule;
+  if (
+    custom &&
+    DAYS_OF_WEEK.some((d) => Boolean(custom[d.key]?.isAvailable))
+  ) {
+    return { schedule: custom, source: "custom" };
+  }
+
+  // Buscar plantillas activas donde esté asignado o que coincidan con su turno
+  const matching = shiftSchedules.filter((s) => {
+    if (!s.isActive) return false;
+    const assigned = (s.assignedEmployees || []).some((emp) => {
+      const id =
+        typeof emp === "string"
+          ? emp
+          : String((emp as { _id?: unknown })._id ?? "");
+      return id === user._id;
+    });
+    if (assigned) return true;
+    return Boolean(user.shift && s.shiftType === user.shift);
+  });
+
+  if (matching.length > 0) {
+    const derived: UserSchedule = {};
+    let hasAnyDay = false;
+    for (const tpl of matching) {
+      const days =
+        Array.isArray(tpl.applicableDays) && tpl.applicableDays.length > 0
+          ? tpl.applicableDays
+          : [];
+      for (const dk of days) {
+        const key = dk as keyof UserSchedule;
+        derived[key] = {
+          isAvailable: true,
+          startTime: tpl.startTime || "20:00",
+          endTime: tpl.endTime || "04:00",
+        };
+        hasAnyDay = true;
+      }
+    }
+    if (hasAnyDay) {
+      return { schedule: derived, source: "shift" };
+    }
+  }
+
+  return { schedule: custom || {}, source: "none" };
+}
+
+export type SchedulePresetId = "shift" | "mon_fri" | "thu_sun" | "all_off";
+
+export function buildSchedulePreset(
+  preset: SchedulePresetId,
+  shift: Shift = "night",
+  shiftSchedules: ShiftSchedule[] = [],
+  userId?: string
+): UserSchedule {
+  const defaultHours =
+    shift === "morning"
+      ? { start: "08:00", end: "16:00" }
+      : shift === "afternoon"
+        ? { start: "16:00", end: "00:00" }
+        : { start: "20:00", end: "04:00" };
+
+  if (preset === "shift" && userId) {
+    const resolved = resolveEmployeeWeeklySchedule(
+      { _id: userId, shift, schedule: undefined },
+      shiftSchedules
+    );
+    if (resolved.source === "shift") {
+      return resolved.schedule;
+    }
+  }
+
+  const out: UserSchedule = {};
+  for (const d of DAYS_OF_WEEK) {
+    let active = false;
+    if (preset === "mon_fri") {
+      active = ["monday", "tuesday", "wednesday", "thursday", "friday"].includes(d.key);
+    } else if (preset === "thu_sun") {
+      active = ["thursday", "friday", "saturday", "sunday"].includes(d.key);
+    } else if (preset === "shift") {
+      active =
+        shift === "morning"
+          ? ["monday", "tuesday", "wednesday", "thursday", "friday"].includes(d.key)
+          : ["tuesday", "wednesday", "thursday", "friday", "saturday"].includes(d.key);
+    }
+    out[d.key] = {
+      isAvailable: active,
+      startTime: defaultHours.start,
+      endTime: defaultHours.end,
+      breakStart: "",
+      breakEnd: "",
+    };
+  }
+  return out;
 }
 
 export function getWeeklyHeatmap(schedule?: UserSchedule) {

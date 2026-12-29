@@ -36,12 +36,45 @@ export const getProducts = async (req, res, next) => {
 
     const products = await Product.find(filter).sort({ createdAt: -1 }).lean();
 
+    const productIds = products.map((p) => p._id);
+    const recipes = productIds.length > 0
+      ? await Recipe.find({ product: { $in: productIds } })
+          .populate("ingredients.inventoryItem", "name unit cost stock")
+          .lean()
+      : [];
+
+    const recipeByProduct = new Map();
+    for (const r of recipes) {
+      const pid = r.product?.toString();
+      if (!pid) continue;
+      if (!recipeByProduct.has(pid) || r.isPrimary !== false) {
+        recipeByProduct.set(pid, r);
+      }
+    }
+
     const { pricingMap } = await calculateProductsPricingMap(products);
 
     const productsWithDynamicPrice = products.map((p) => {
-      const pricing = pricingMap.get(p._id?.toString());
+      const pid = p._id?.toString();
+      const pricing = pricingMap.get(pid);
+      const rec = pid ? recipeByProduct.get(pid) : null;
       return {
         ...p,
+        hasRecipe: Boolean(rec || p.hasRecipe),
+        recipeId: rec?._id?.toString() || p.recipeId || undefined,
+        recipe: rec
+          ? {
+              _id: rec._id,
+              ingredients: (rec.ingredients || []).map((ing) => ({
+                name: ing.inventoryItem?.name || "Insumo",
+                quantity: ing.quantity,
+                unit: ing.unit || ing.inventoryItem?.unit || "unit",
+              })),
+              preparationTime: Array.isArray(rec.steps)
+                ? Math.round(rec.steps.reduce((acc, s) => acc + Number(s.time || 30), 0) / 60)
+                : undefined,
+            }
+          : p.recipe,
         dynamicPrice: pricing?.finalPrice ?? p.price,
         multiplierPrice: pricing?.multiplierPrice ?? p.price,
         pricingMultiplier: pricing?.multiplier ?? 1,
@@ -93,9 +126,25 @@ export const getProduct = async (req, res, next) => {
     if (!product) return notFound(res, "Producto no encontrado");
 
     const pricing = await calculateProductPricingBreakdown(product);
+    const rec = await Recipe.findOne({ product: product._id })
+      .sort({ isPrimary: -1 })
+      .populate("ingredients.inventoryItem", "name unit cost stock")
+      .lean();
 
     return ok(res, {
       ...product,
+      hasRecipe: Boolean(rec || product.hasRecipe),
+      recipeId: rec?._id?.toString() || product.recipeId || undefined,
+      recipe: rec
+        ? {
+            _id: rec._id,
+            ingredients: (rec.ingredients || []).map((ing) => ({
+              name: ing.inventoryItem?.name || "Insumo",
+              quantity: ing.quantity,
+              unit: ing.unit || ing.inventoryItem?.unit || "unit",
+            })),
+          }
+        : product.recipe,
       dynamicPrice: pricing.finalPrice,
       multiplierPrice: pricing.multiplierPrice,
       pricingMultiplier: pricing.multiplier,

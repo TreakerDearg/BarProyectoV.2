@@ -8,6 +8,8 @@ import {
   toggleAvailability,
   updateProduct,
 } from "../services/productService";
+import { getRecipes } from "../../recipes/services/recipeService";
+import type { Recipe } from "../../recipes/types/recipe";
 import { useProductUiStore } from "../store/productUiStore";
 import { socketService } from "../../../services/socket";
 import {
@@ -55,8 +57,77 @@ export default function ProductsPage() {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     try {
-      const list = await getProducts();
-      setProducts(list);
+      const [prodRes, recRes] = await Promise.allSettled([
+        getProducts(),
+        getRecipes(),
+      ]);
+
+      if (prodRes.status === "rejected") {
+        throw prodRes.reason;
+      }
+
+      const rawProducts = Array.isArray(prodRes.value) ? prodRes.value : [];
+      const rawRecipes =
+        recRes.status === "fulfilled" && Array.isArray(recRes.value)
+          ? (recRes.value as Recipe[])
+          : [];
+
+      const recipeByProduct = new Map<string, Recipe>();
+      for (const r of rawRecipes) {
+        const ref = r.product as unknown;
+        const pid =
+          typeof ref === "string"
+            ? ref
+            : ref && typeof ref === "object" && "_id" in ref
+              ? String((ref as { _id?: unknown })._id ?? "")
+              : "";
+        if (!pid) continue;
+        if (!recipeByProduct.has(pid) || r.isPrimary !== false) {
+          recipeByProduct.set(pid, r);
+        }
+      }
+
+      const enriched: Product[] = rawProducts.map((p) => {
+        const pid = p._id ? String(p._id) : "";
+        const rec = pid ? recipeByProduct.get(pid) : undefined;
+        if (!rec) return p;
+
+        const mappedIngredients = (rec.ingredients || []).map((ing) => {
+          const invRef = ing.inventoryItem as unknown;
+          const invName =
+            invRef && typeof invRef === "object" && "name" in invRef
+              ? String((invRef as { name?: string }).name || "Insumo")
+              : "Insumo";
+          return {
+            name: invName,
+            quantity: Number(ing.quantity ?? 0),
+            unit: ing.unit || "unit",
+          };
+        });
+
+        return {
+          ...p,
+          hasRecipe: true,
+          recipeId: rec._id || p.recipeId,
+          recipe:
+            p.recipe?.ingredients && p.recipe.ingredients.length > 0
+              ? p.recipe
+              : {
+                  _id: rec._id,
+                  ingredients: mappedIngredients,
+                  preparationTime: Array.isArray(rec.steps)
+                    ? Math.round(
+                        rec.steps.reduce(
+                          (acc, s) => acc + Number(s.time ?? 30),
+                          0
+                        ) / 60
+                      )
+                    : undefined,
+                },
+        };
+      });
+
+      setProducts(enriched);
       setError(null);
     } catch (err) {
       setError(
@@ -80,6 +151,9 @@ export default function ProductsPage() {
     socketService.on("product:availability_changed", onRefresh);
     socketService.on("promotion:update", onRefresh);
     socketService.on("promotion:change", onRefresh);
+    socketService.on("recipe:created", onRefresh);
+    socketService.on("recipe:updated", onRefresh);
+    socketService.on("recipe:deleted", onRefresh);
     return () => {
       socketService.off("product:created", onRefresh);
       socketService.off("product:updated", onRefresh);
@@ -87,6 +161,9 @@ export default function ProductsPage() {
       socketService.off("product:availability_changed", onRefresh);
       socketService.off("promotion:update", onRefresh);
       socketService.off("promotion:change", onRefresh);
+      socketService.off("recipe:created", onRefresh);
+      socketService.off("recipe:updated", onRefresh);
+      socketService.off("recipe:deleted", onRefresh);
     };
   }, [loadProducts]);
 
@@ -212,12 +289,12 @@ export default function ProductsPage() {
         prev.map((p) =>
           p._id === id
             ? {
-                ...p,
-                available:
-                  typeof updated?.available === "boolean"
-                    ? updated.available
-                    : !prevAvailable,
-              }
+              ...p,
+              available:
+                typeof updated?.available === "boolean"
+                  ? updated.available
+                  : !prevAvailable,
+            }
             : p
         )
       );
@@ -275,7 +352,7 @@ export default function ProductsPage() {
 
   if (pageView === "form") {
     return (
-      <div className="p-4 lg:p-6 max-w-[1440px] mx-auto">
+      <div className="w-full pb-6">
         <ProductForm
           product={editingProduct}
           categoryNames={categoryNames}
@@ -291,7 +368,7 @@ export default function ProductsPage() {
   }
 
   return (
-    <div className="p-4 lg:p-6 max-w-[1600px] mx-auto space-y-4">
+    <div className="w-full space-y-4 pb-6">
       <ProductsToolbar
         totalCount={counts.all}
         availableCount={counts.available}

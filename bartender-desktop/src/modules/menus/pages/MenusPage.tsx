@@ -330,7 +330,7 @@ export default function MenusPage() {
   const activeGroupName = draftMenu?.categories?.[activeGroupIndex]?.name;
 
   return (
-    <div className="p-4 lg:p-6 max-w-[1600px] mx-auto space-y-4">
+    <div className="w-full space-y-4 pb-6">
       <MenuTutorial
         isOpen={tutorialOpen}
         onClose={closeTutorial}
@@ -457,7 +457,7 @@ export default function MenusPage() {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
               {filteredMenus.map((menu) => (
                 <MenuCard
                   key={menu._id}

@@ -6,6 +6,7 @@ import {
   Settings2,
 } from "lucide-react";
 import type { User as UserType } from "../types/user";
+import type { ShiftSchedule } from "../types/tracking";
 import {
   ROLE_META,
   SHIFT_LABELS,
@@ -17,6 +18,7 @@ import WeeklyHeatmapStrip from "./staff/WeeklyHeatmapStrip";
 
 interface EmployeeCardProps {
   user: UserType;
+  shiftSchedules?: ShiftSchedule[];
   onInspect: (user: UserType) => void;
   onToggleStatus: (user: UserType) => void;
   onQuickCheckIn?: (user: UserType) => void;
@@ -25,6 +27,7 @@ interface EmployeeCardProps {
 
 export default function EmployeeCard({
   user,
+  shiftSchedules = [],
   onInspect,
   onToggleStatus,
   onQuickCheckIn,
@@ -123,8 +126,8 @@ export default function EmployeeCard({
         </div>
       </div>
 
-      {/* Heatmap semanal LU-DO */}
-      <WeeklyHeatmapStrip schedule={user.schedule} />
+      {/* Heatmap semanal Lu-Do */}
+      <WeeklyHeatmapStrip user={user} shiftSchedules={shiftSchedules} />
 
       {/* Métricas reales (sin 4.8 falso) */}
       <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[var(--dash-border)] text-xs">

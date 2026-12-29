@@ -140,7 +140,7 @@ export default function ShiftAttendancePage() {
     stats.active > 0 ? Math.round((stats.onShift / stats.active) * 100) : 0;
 
   return (
-    <div className="p-4 lg:p-6 max-w-[1600px] mx-auto space-y-4">
+    <div className="w-full space-y-4 pb-6">
       <StaffSubNav />
 
       {/* Header con toggle Monitor en vivo | Planificador */}

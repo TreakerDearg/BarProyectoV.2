@@ -236,7 +236,7 @@ export default function InventoryPage() {
 
   if (pageView === "form") {
     return (
-      <div className="p-4 lg:p-6 max-w-[1440px] mx-auto">
+      <div className="w-full pb-6">
         <InventoryForm
           item={editingItem}
           categories={categories}
@@ -251,7 +251,7 @@ export default function InventoryPage() {
   }
 
   return (
-    <div className="p-4 lg:p-6 max-w-[1600px] mx-auto space-y-4">
+    <div className="w-full space-y-4 pb-6">
       <InventoryTutorial
         isOpen={tutorialOpen}
         onClose={closeTutorial}

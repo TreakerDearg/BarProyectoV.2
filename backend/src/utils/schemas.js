@@ -38,6 +38,7 @@ export const updateUserSchema = z.object({
   phone:       z.string().nullable().optional(),
   role:        z.enum(ROLES).optional(),
   shift:       z.enum(SHIFTS).nullable().optional(),
+  station:     z.string().max(80).trim().optional(),
   permissions: z.record(z.boolean()).optional(),
   isActive:    z.boolean().optional(),
   schedule:    z.any().optional(),

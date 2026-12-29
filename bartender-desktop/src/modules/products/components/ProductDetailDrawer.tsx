@@ -85,7 +85,7 @@ export default function ProductDetailDrawer({
         role="dialog"
         aria-modal="true"
         aria-label={product.name}
-        className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-[var(--dash-border)] bg-[var(--dash-surface)] shadow-2xl"
+        className="relative z-10 flex h-full w-full max-w-lg flex-col border-l border-[var(--dash-border)] bg-[var(--dash-surface)] shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 p-4 border-b border-[var(--dash-border)]">
@@ -98,11 +98,10 @@ export default function ProductDetailDrawer({
               />
             ) : (
               <div
-                className={`h-12 w-12 rounded-xl border flex items-center justify-center shrink-0 ${
-                  product.type === "drink"
+                className={`h-12 w-12 rounded-xl border flex items-center justify-center shrink-0 ${product.type === "drink"
                     ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
                     : "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
-                }`}
+                  }`}
               >
                 {product.type === "drink" ? (
                   <Wine size={20} />
@@ -154,11 +153,10 @@ export default function ProductDetailDrawer({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors ${
-                  active
+                className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors ${active
                     ? "border-[var(--dash-gold)] text-[var(--dash-gold-text)]"
                     : "border-transparent text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
-                }`}
+                  }`}
               >
                 {item.label}
               </button>
@@ -212,11 +210,10 @@ export default function ProductDetailDrawer({
                 <div className="rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-3">
                   <p className="text-[11px] text-[var(--dash-text-muted)]">Estado</p>
                   <p
-                    className={`text-xs font-semibold mt-1 ${
-                      product.available
+                    className={`text-xs font-semibold mt-1 ${product.available
                         ? "text-[var(--dash-success-text)]"
                         : "text-[var(--dash-danger-text)]"
-                    }`}
+                      }`}
                   >
                     {product.available ? "Disponible en carta" : "Pausado"}
                   </p>
@@ -319,9 +316,8 @@ export default function ProductDetailDrawer({
                 </p>
                 <p className="text-[var(--dash-text-muted)]">
                   {(product.menuIds?.length ?? 0) > 0
-                    ? `Presente en ${product.menuIds!.length} menú${
-                        product.menuIds!.length === 1 ? "" : "s"
-                      }.`
+                    ? `Presente en ${product.menuIds!.length} menú${product.menuIds!.length === 1 ? "" : "s"
+                    }.`
                     : "Disponible en la carta general sin restricción de menú."}
                 </p>
               </div>

@@ -24,7 +24,9 @@ import {
   updateUser,
 } from "../services/userService";
 import { recordCheckIn, recordCheckOut } from "../services/attendanceService";
+import { getShiftSchedules } from "../services/trackingService";
 import type { User as UserType } from "../types/user";
+import type { ShiftSchedule } from "../types/tracking";
 import { computeStaffStats, formatHours } from "../utils/staffHelpers";
 
 export default function EmployeesPage() {
@@ -32,6 +34,7 @@ export default function EmployeesPage() {
   const isAdmin = currentUser?.role === "admin";
 
   const [employees, setEmployees] = useState<UserType[]>([]);
+  const [shiftSchedules, setShiftSchedules] = useState<ShiftSchedule[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,9 +55,19 @@ export default function EmployeesPage() {
   const loadEmployees = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await getEmployees();
-      setEmployees(Array.isArray(list) ? list : []);
-      setError(null);
+      const [empRes, schRes] = await Promise.allSettled([
+        getEmployees(),
+        getShiftSchedules(),
+      ]);
+      if (empRes.status === "fulfilled") {
+        setEmployees(Array.isArray(empRes.value) ? empRes.value : []);
+        setError(null);
+      } else {
+        setError("No se pudieron cargar los colaboradores.");
+      }
+      if (schRes.status === "fulfilled") {
+        setShiftSchedules(Array.isArray(schRes.value) ? schRes.value : []);
+      }
     } catch {
       setError("No se pudieron cargar los colaboradores.");
     } finally {
@@ -159,7 +172,7 @@ export default function EmployeesPage() {
   };
 
   return (
-    <div className="p-4 lg:p-6 max-w-[1600px] mx-auto space-y-4">
+    <div className="w-full space-y-4 pb-6">
       <StaffSubNav />
 
       {/* Header */}
@@ -346,17 +359,18 @@ export default function EmployeesPage() {
 
       {/* Grilla de colaboradores */}
       {loading && employees.length === 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="dash-panel h-60 animate-pulse" />
           ))}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
           {filtered.map((emp) => (
             <EmployeeCard
               key={emp._id}
               user={emp}
+              shiftSchedules={shiftSchedules}
               onInspect={(u) => {
                 setSelectedUser(u);
                 setDrawerOpen(true);
@@ -390,11 +404,32 @@ export default function EmployeesPage() {
       <EmployeeDetailDrawer
         user={selectedUser}
         isOpen={drawerOpen}
+        shiftSchedules={shiftSchedules}
         onClose={() => {
           setDrawerOpen(false);
           setSelectedUser(null);
         }}
         onSave={handleSaveDrawer}
+        onQuickCheckIn={
+          isAdmin
+            ? async (user) => {
+                await recordCheckIn({
+                  targetUserId: user._id,
+                  shift: user.shift || "night",
+                  station: user.station,
+                });
+                await loadEmployees();
+              }
+            : undefined
+        }
+        onQuickCheckOut={
+          isAdmin
+            ? async (user) => {
+                await recordCheckOut({ targetUserId: user._id });
+                await loadEmployees();
+              }
+            : undefined
+        }
       />
 
       {createOpen && (

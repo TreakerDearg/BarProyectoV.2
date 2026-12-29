@@ -17,7 +17,7 @@ const isValidId = (id) => mongoose.Types.ObjectId.isValid(id);
 export const populateMenu = (q) =>
   q.populate({
     path: "categories.products.product",
-    select: "name price image available",
+    select: "name price image available type category",
   });
 
 /**
@@ -33,9 +33,9 @@ export const normalizeMenuPayload = (body) => {
     allowEmptyCategories = false,
   } = body;
 
-  // Advanced format (already structured from new MenuForm)
+  // Advanced format (already structured from new MenuForm / Architect)
   if (categories && Array.isArray(categories)) {
-    return {
+    const normalized = {
       name,
       description,
       type,
@@ -43,6 +43,28 @@ export const normalizeMenuPayload = (body) => {
       categories,
       allowEmptyCategories,
     };
+    const optionalFields = [
+      "isPublic",
+      "featured",
+      "color",
+      "image",
+      "imagePublicId",
+      "availableHours",
+      "availableDays",
+      "tags",
+      "dietaryRestrictions",
+      "metaTitle",
+      "metaDescription",
+      "keywords",
+      "schedule",
+      "drinkStyle",
+    ];
+    for (const field of optionalFields) {
+      if (body[field] !== undefined) {
+        normalized[field] = body[field];
+      }
+    }
+    return normalized;
   }
 
   // Legacy format (simple frontend)
