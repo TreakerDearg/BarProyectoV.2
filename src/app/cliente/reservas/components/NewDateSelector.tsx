@@ -72,7 +72,7 @@ export function NewDateSelector({
           <span className={styles.sectionStepBadge}>01</span>
           <div>
             <h2 className={styles.sectionTitle}>
-              <CalendarIcon size={18} className="text-[#F0B429]" />
+              <CalendarIcon size={18} className={styles.sectionIcon} aria-hidden="true" />
               ¿Cuándo querés venir?
             </h2>
             <p className={styles.sectionSubtitle}>
@@ -82,7 +82,7 @@ export function NewDateSelector({
         </div>
 
         <label className={styles.customDateLabel} title="Elegir otra fecha en calendario">
-          <CalendarDays size={15} className="text-[#F0B429]" />
+          <CalendarDays size={15} className={styles.sectionIcon} aria-hidden="true" />
           <span>Otra fecha</span>
           <input
             type="date"

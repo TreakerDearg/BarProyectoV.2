@@ -168,6 +168,10 @@ function CartaContent() {
   }
 
   const topPromo = !promos.loading && promos.promotions.length > 0 ? promos.promotions[0] : null;
+  const topPromoImg =
+    topPromo?.image ||
+    topPromo?.applicableProducts?.find((p) => p?.image)?.image ||
+    "";
   const topPromoBadge = topPromo
     ? topPromo.type === "PERCENT"
       ? `-${topPromo.value}%`
@@ -197,6 +201,17 @@ function CartaContent() {
 
           {topPromo && (
             <div className={styles.heroPromoCard}>
+              {topPromoImg && (
+                <div className={styles.heroPromoMedia}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={topPromoImg}
+                    alt={topPromo.name}
+                    className={styles.heroPromoImg}
+                    loading="lazy"
+                  />
+                </div>
+              )}
               <div className={styles.heroPromoTop}>
                 <span className={styles.heroPromoLabel}>
                   <Tag size={12} aria-hidden="true" /> Oferta activa hoy

@@ -38,8 +38,15 @@ export const getPromotions = async (): Promise<Promotion[]> => {
    CREATE
 ========================================================= */
 export const createPromotion = async (
-  data: Omit<Promotion, "_id" | "createdAt" | "updatedAt" | "createdBy">
+  data: Omit<Promotion, "_id" | "createdAt" | "updatedAt" | "createdBy">,
+  imageFile?: File | null
 ): Promise<Promotion> => {
+  if (imageFile instanceof File) {
+    const fd = new FormData();
+    fd.append("data", JSON.stringify(data));
+    fd.append("image", imageFile);
+    return safeRequest<Promotion>(api.post("/promotions", fd));
+  }
   return safeRequest<Promotion>(api.post("/promotions", data));
 };
 
@@ -48,8 +55,15 @@ export const createPromotion = async (
 ========================================================= */
 export const updatePromotion = async (
   id: string,
-  data: Partial<Omit<Promotion, "_id" | "createdAt" | "updatedAt" | "createdBy">>
+  data: Partial<Omit<Promotion, "_id" | "createdAt" | "updatedAt" | "createdBy">>,
+  imageFile?: File | null
 ): Promise<Promotion> => {
+  if (imageFile instanceof File) {
+    const fd = new FormData();
+    fd.append("data", JSON.stringify(data));
+    fd.append("image", imageFile);
+    return safeRequest<Promotion>(api.put(`/promotions/${id}`, fd));
+  }
   return safeRequest<Promotion>(api.put(`/promotions/${id}`, data));
 };
 

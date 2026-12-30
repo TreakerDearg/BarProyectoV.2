@@ -216,7 +216,7 @@ export default function RecipeMasterPage() {
             payload.steps.reduce((acc, s) => acc + Number(s.time || 0), 0) / 60
           )
         ),
-      });
+      }, payload.imageFile || null);
       if (!createdProduct?._id) {
         throw new Error("No se pudo crear el producto en la carta.");
       }
@@ -243,7 +243,7 @@ export default function RecipeMasterPage() {
     };
 
     if (payload.recipeId) {
-      await updateRecipe(payload.recipeId, recipeBody);
+      await updateRecipe(payload.recipeId, recipeBody, payload.imageFile || null);
     } else if (payload.parentId && !payload.isPrimary) {
       await createRecipeVariant(payload.parentId, {
         ...recipeBody,
@@ -251,7 +251,7 @@ export default function RecipeMasterPage() {
         isPrimary: false,
       });
     } else {
-      await createRecipe(recipeBody);
+      await createRecipe(recipeBody, payload.imageFile || null);
     }
 
     setEditingRecipe(null);

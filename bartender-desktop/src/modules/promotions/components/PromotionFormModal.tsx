@@ -19,6 +19,7 @@ import {
   type PromotionType,
 } from "../types/promotion";
 import type { Product } from "../../../types/product";
+import ImageFieldInput from "../../../components/shared/ImageFieldInput";
 
 export type PromotionFormPayload = Omit<
   Promotion,
@@ -30,7 +31,7 @@ interface PromotionFormModalProps {
   initialPromotion: Promotion | null;
   saving: boolean;
   onClose: () => void;
-  onSave: (payload: PromotionFormPayload) => Promise<void>;
+  onSave: (payload: PromotionFormPayload, imageFile?: File | null) => Promise<void>;
 }
 
 const DEFAULT_FORM: PromotionFormPayload = {
@@ -67,6 +68,8 @@ function PromotionFormContent({
   const [description, setDescription] = useState(
     () => initialPromotion?.description || ""
   );
+  const [image, setImage] = useState(() => initialPromotion?.image || "");
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [audience, setAudience] = useState<"web" | "app" | "both">(
     () => initialPromotion?.audience || "both"
   );
@@ -207,6 +210,7 @@ function PromotionFormContent({
       await onSave({
         name: name.trim(),
         description: description.trim() || undefined,
+        image: image.trim(),
         audience,
         type,
         value: type === "2X1" ? 2 : Number(value || 0),
@@ -220,7 +224,7 @@ function PromotionFormContent({
           startDate: startDate ? new Date(`${startDate}T00:00:00`).toISOString() : null,
           endDate: endDate ? new Date(`${endDate}T23:59:59`).toISOString() : null,
         },
-      });
+      }, imageFile);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "No se pudo guardar la promoción.");
     }
@@ -303,6 +307,18 @@ function PromotionFormContent({
                 className="w-full p-3 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-sm text-[var(--dash-text)] placeholder:text-[var(--dash-text-muted)] focus:outline-none focus:border-[var(--dash-gold-border)] resize-none"
               />
             </label>
+
+            <div className="rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-3.5">
+              <ImageFieldInput
+                label="Imagen de la promoción (opcional)"
+                value={image}
+                file={imageFile}
+                aspectClass="aspect-[16/9]"
+                helperText="PNG, JPG o WebP hasta 8 MB, o pega una URL directa."
+                onChangeFile={(file) => setImageFile(file)}
+                onChangeUrl={(url) => setImage(url)}
+              />
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block space-y-1">

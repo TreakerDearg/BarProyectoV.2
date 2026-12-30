@@ -5,6 +5,8 @@ import Product from "../models/Product.js";
 import ActivityLog from "../models/ActivityLog.js";
 import { logger } from "../config/logger.js";
 import { deleteImage } from "../config/cloudinary.js";
+import { extractUploadedFile } from "../middlewares/upload.js";
+import { unwrapMultipartJsonBody } from "../middlewares/validate.js";
 import {
   ok, created, badRequest, notFound, conflict,
 } from "../utils/response.js";
@@ -64,25 +66,34 @@ export const getRecipe = async (req, res, next) => {
 ========================================================= */
 export const createRecipe = async (req, res, next) => {
   try {
+    const body = unwrapMultipartJsonBody(req.body);
+    const parseJsonField = (val, fallback) => {
+      if (Array.isArray(val)) return val;
+      if (typeof val === "string" && val.trim().startsWith("[")) {
+        try {
+          const parsed = JSON.parse(val);
+          return Array.isArray(parsed) ? parsed : fallback;
+        } catch {
+          return fallback;
+        }
+      }
+      return fallback;
+    };
+
     const {
-      product, ingredients = [], type, method = "",
-      steps = [], category = "general", image = "", imagePublicId = "",
+      product, type, method = "",
+      category = "general", image = "", imagePublicId = "",
       isPrimary = true, variantName = "", parentId = null,
-    } = req.body;
+    } = body;
+    const ingredients = parseJsonField(body.ingredients, []);
+    const steps = parseJsonField(body.steps, []);
+    const isPrimaryBool = typeof isPrimary === "string" ? isPrimary !== "false" : Boolean(isPrimary);
 
     if (!product || !type) {
       return badRequest(res, "product y type son obligatorios");
     }
     if (!ingredients.length) {
       return badRequest(res, "Debes agregar al menos un ingrediente");
-    }
-
-    // Validación de consistencia de imagen (image ↔ imagePublicId)
-    if (image && !imagePublicId) {
-      return badRequest(res, "Se requiere imagePublicId cuando se proporciona una imagen");
-    }
-    if (imagePublicId && !image) {
-      return badRequest(res, "Se requiere image URL cuando se proporciona imagePublicId");
     }
 
     let finalProductId = product;
@@ -135,12 +146,12 @@ export const createRecipe = async (req, res, next) => {
     }
 
     // Si no es primaria y no tiene parentId, es una variante sin padre (no permitido)
-    if (!isPrimary && !parentId) {
+    if (!isPrimaryBool && !parentId) {
       return badRequest(res, "Las variantes deben tener una receta padre (parentId)");
     }
 
     // Si es primaria, verificar que no exista otra receta primaria para este producto
-    if (isPrimary) {
+    if (isPrimaryBool) {
       const exists = await Recipe.findOne({ product: finalProductId, isPrimary: true });
       if (exists) return conflict(res, "Ya existe una receta primaria para este producto");
     }
@@ -168,22 +179,24 @@ export const createRecipe = async (req, res, next) => {
     const cleanSteps = steps.map((s, i) => ({
       stepNumber: s.stepNumber || i + 1,
       instruction: typeof s === "string" ? s : s.instruction || "",
+      time: Number(s?.time ?? 30),
     }));
 
-    // Procesar imagen si se proporciona (ya subida por multer-storage-cloudinary)
+    // Procesar imagen si se proporciona (archivo multipart o URL directa)
     let imageUrl = image || "";
     let imagePublicIdFinal = imagePublicId || "";
 
     if (req.file) {
-      imageUrl = req.file.secure_url || req.file.path;
-      imagePublicIdFinal = req.file.public_id;
+      const uploaded = extractUploadedFile(req.file);
+      imageUrl = uploaded.url;
+      imagePublicIdFinal = uploaded.publicId;
       logger.info(`[Recipe] Imagen subida a Cloudinary: ${imagePublicIdFinal}`);
     }
 
     const recipe = await Recipe.create({
       product: finalProductId, ingredients: cleanIngredients, type, method,
       steps: cleanSteps, category, image: imageUrl, imagePublicId: imagePublicIdFinal,
-      isPrimary, variantName, parentId,
+      isPrimary: isPrimaryBool, variantName, parentId,
     });
 
     if (!productDoc.hasRecipe) {
@@ -236,41 +249,41 @@ export const updateRecipe = async (req, res, next) => {
     const { id } = req.params;
     if (!isValidId(id)) return badRequest(res, "ID inválido");
 
+    const body = unwrapMultipartJsonBody(req.body);
     const ALLOWED = ["ingredients", "type", "method", "steps", "category", "image", "imagePublicId", "isActive", "drinkStyle"];
     const updates = Object.fromEntries(
-      Object.entries(req.body).filter(([k]) => ALLOWED.includes(k))
+      Object.entries(body).filter(([k]) => ALLOWED.includes(k))
     );
 
-    // Validación de consistencia de imagen (image ↔ imagePublicId)
-    if (updates.image !== undefined) {
-      if (updates.image && !updates.imagePublicId) {
-        return badRequest(res, "Se requiere imagePublicId cuando se proporciona una imagen");
-      }
-      if (updates.imagePublicId && !updates.image) {
-        return badRequest(res, "Se requiere image URL cuando se proporciona imagePublicId");
-      }
+    if (typeof updates.ingredients === "string" && updates.ingredients.trim().startsWith("[")) {
+      try { updates.ingredients = JSON.parse(updates.ingredients); } catch { /* noop */ }
+    }
+    if (typeof updates.steps === "string" && updates.steps.trim().startsWith("[")) {
+      try { updates.steps = JSON.parse(updates.steps); } catch { /* noop */ }
     }
 
-    // Manejar actualización de imagen (ya subida por multer-storage-cloudinary)
+    // Manejar actualización o limpieza de imagen (archivo multipart o URL directa)
     if (req.file) {
-      try {
-        const existingRecipe = await Recipe.findById(id);
-        if (existingRecipe?.imagePublicId) {
-          await deleteImage(existingRecipe.imagePublicId);
-          logger.info(`[Recipe] Imagen anterior eliminada: ${existingRecipe.imagePublicId}`);
-        }
-
-        updates.image = req.file.secure_url || req.file.path;
-        updates.imagePublicId = req.file.public_id;
-        logger.info(`[Recipe] Nueva imagen subida a Cloudinary: ${req.file.public_id}`);
-      } catch (uploadError) {
-        logger.error("[Recipe] Error actualizando imagen:", uploadError);
-        logger.error("[Recipe] Detalles del error:", {
-          message: uploadError.message,
-          stack: uploadError.stack,
-        });
-        // Continuar sin actualizar imagen si falla
+      const existingRecipe = await Recipe.findById(id).lean();
+      if (existingRecipe?.imagePublicId) {
+        await deleteImage(existingRecipe.imagePublicId).catch((err) =>
+          logger.error(`[Recipe] Error eliminando imagen anterior: ${err.message}`)
+        );
       }
+      const uploaded = extractUploadedFile(req.file);
+      updates.image = uploaded.url;
+      updates.imagePublicId = uploaded.publicId;
+      logger.info(`[Recipe] Nueva imagen subida a Cloudinary: ${uploaded.publicId}`);
+    } else if (updates.image === "") {
+      const existingRecipe = await Recipe.findById(id).lean();
+      if (existingRecipe?.imagePublicId) {
+        await deleteImage(existingRecipe.imagePublicId).catch((err) =>
+          logger.error(`[Recipe] Error eliminando imagen anterior: ${err.message}`)
+        );
+      }
+      updates.imagePublicId = "";
+    } else if (updates.image && !updates.imagePublicId) {
+      updates.imagePublicId = "";
     }
 
     const updated = await Recipe.findByIdAndUpdate(id, updates, {

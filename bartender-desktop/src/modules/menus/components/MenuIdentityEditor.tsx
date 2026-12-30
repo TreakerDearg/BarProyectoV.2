@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Type, Image as ImageIcon, Globe, Clock, Plus, XCircle, X, AlertCircle, Upload, Loader2, CheckCircle2, Eye, Info, Sparkles } from "lucide-react";
 import type { Menu } from "../../../types/menu";
-import { validateImageFile, uploadMultipleImages, uploadImage } from "../../../services/uploadService";
+import { uploadMultipleImages } from "../../../services/uploadService";
+import ImageFieldInput from "../../../components/shared/ImageFieldInput";
 import IdentityPreview from "./IdentityPreview";
 
 interface Props {
@@ -15,13 +16,8 @@ export default function MenuIdentityEditor({ menu, onUpdate }: Props) {
   const [name, setName] = useState(menu.name || "");
   const [description, setDescription] = useState(menu.description || "");
   const [type, setType] = useState(menu.type || "mixed");
-  const [, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [imageUploading, setImageUploading] = useState(false);
-  const [imageUploadProgress, setImageUploadProgress] = useState(0);
-  const [uploadSuccess, setUploadSuccess] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
+  const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string>(menu.image || "");
   const [galleryUploading, setGalleryUploading] = useState(false);
   const [galleryUploadError, setGalleryUploadError] = useState<string | null>(null);
   const [showPreview, setShowPreview] = useState(false);
@@ -86,82 +82,6 @@ export default function MenuIdentityEditor({ menu, onUpdate }: Props) {
       : [...availableDays, day];
     setAvailableDays(newDays);
     onUpdate({ availableDays: newDays });
-  };
-
-  const handleImageUpload = async (file: File) => {
-    try {
-      setImageUploading(true);
-      setImageUploadProgress(0);
-      setUploadError(null);
-      setUploadSuccess(false);
-
-      const progressInterval = setInterval(() => {
-        setImageUploadProgress(prev => {
-          if (prev >= 90) {
-            clearInterval(progressInterval);
-            return 90;
-          }
-          return prev + 10;
-        });
-      }, 100);
-
-      const result = await uploadImage(file, {
-        folder: "bartender/menus",
-        transformation: [{ width: 1200, height: 630, crop: "fill" }],
-      });
-
-      clearInterval(progressInterval);
-      setImageUploadProgress(100);
-
-      onUpdate({
-        image: result.url,
-        imagePublicId: result.publicId,
-        imageFile: file,
-      });
-
-      setUploadSuccess(true);
-      setTimeout(() => setUploadSuccess(false), 3000);
-    } catch (error: any) {
-      console.error("Error uploading image:", error);
-      setUploadError(error.message || "Error al subir la imagen");
-    } finally {
-      setImageUploading(false);
-    }
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  };
-
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-  };
-
-  const handleDrop = async (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragging(false);
-
-    const file = e.dataTransfer.files?.[0];
-    if (file) {
-      const validation = validateImageFile(file);
-      if (!validation.isValid) {
-        setUploadError(validation.error || "Error de validación");
-        return;
-      }
-
-      setUploadError(null);
-      setImageFile(file);
-
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result as string);
-      };
-      reader.readAsDataURL(file);
-
-      await handleImageUpload(file);
-    }
   };
 
   const addGalleryImage = async (files: FileList | null) => {
@@ -300,93 +220,24 @@ export default function MenuIdentityEditor({ menu, onUpdate }: Props) {
         </div>
       </div>
 
-      {/* Cover Image Upload */}
-      <div className="space-y-2">
-        <label className="text-xs font-semibold text-[#8B949E] uppercase tracking-wider block">
-          Imagen de Portada
-        </label>
-        <div
-          className={`relative group cursor-pointer border-2 border-dashed rounded-xl overflow-hidden aspect-[16/7] flex flex-col items-center justify-center transition-all ${
-            isDragging
-              ? "border-[#F0B429] bg-[rgba(240,180,41,0.05)]"
-              : "border-[#30363D] hover:border-[#F0B429]/60 bg-[#0D1117]"
-          }`}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-        >
-          {imageUploading ? (
-            <div className="relative z-10 flex flex-col items-center text-[#F0B429]">
-              <Loader2 size={28} className="mb-2 animate-spin" />
-              <p className="text-xs font-semibold">Subiendo portada...</p>
-              <div className="w-32 h-1.5 bg-[#161B22] rounded-full mt-2 overflow-hidden">
-                <div
-                  className="h-full bg-[#F0B429] transition-all duration-300"
-                  style={{ width: `${imageUploadProgress}%` }}
-                />
-              </div>
-            </div>
-          ) : uploadSuccess ? (
-            <div className="relative z-10 flex flex-col items-center text-[#3FB950]">
-              <CheckCircle2 size={28} className="mb-1" />
-              <p className="text-xs font-semibold">¡Imagen subida con éxito!</p>
-            </div>
-          ) : imagePreview || menu.image ? (
-            <>
-              <img
-                src={imagePreview || menu.image}
-                alt="Portada de carta"
-                className="absolute inset-0 w-full h-full object-cover opacity-60 group-hover:scale-105 transition-transform duration-300"
-              />
-              <div className="relative z-10 flex flex-col items-center p-3 rounded-xl bg-black/60 backdrop-blur-xs text-[#E6EDF3] border border-[#30363D]">
-                <ImageIcon size={20} className="mb-1 text-[#F0B429]" />
-                <p className="text-xs font-semibold">Clic para cambiar imagen</p>
-                <p className="text-xs text-[#8B949E]">o arrastra una nueva imagen</p>
-              </div>
-            </>
-          ) : (
-            <div className="relative z-10 flex flex-col items-center text-[#8B949E] group-hover:text-[#E6EDF3] p-4 text-center">
-              <div className="p-3 bg-[#161B22] border border-[#30363D] rounded-full mb-2">
-                <Upload size={20} className="text-[#F0B429]" />
-              </div>
-              <p className="text-xs font-semibold text-[#E6EDF3]">Arrastra una imagen aquí</p>
-              <p className="text-xs text-[#8B949E]">o haz clic para explorar tus archivos</p>
-              <p className="text-xs text-[#8B949E]/70 mt-1">PNG, JPG, WebP hasta 5MB</p>
-            </div>
-          )}
-          <input
-            type="file"
-            accept="image/*"
-            onChange={async (e) => {
-              const file = e.target.files?.[0];
-              if (file) {
-                const validation = validateImageFile(file);
-                if (!validation.isValid) {
-                  setUploadError(validation.error || "Error de validación");
-                  return;
-                }
-
-                setUploadError(null);
-                setImageFile(file);
-
-                const reader = new FileReader();
-                reader.onloadend = () => {
-                  setImagePreview(reader.result as string);
-                };
-                reader.readAsDataURL(file);
-
-                await handleImageUpload(file);
-              }
-            }}
-            className="absolute inset-0 opacity-0 cursor-pointer"
-          />
-        </div>
-        {uploadError && (
-          <div className="flex items-center gap-1.5 text-[#F85149] text-xs">
-            <AlertCircle size={13} />
-            <span>{uploadError}</span>
-          </div>
-        )}
+      {/* Cover Image Upload (archivo directo en Guardar o URL opcional) */}
+      <div className="p-3.5 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)]">
+        <ImageFieldInput
+          label="Imagen de portada de la carta"
+          value={coverUrl}
+          file={selectedImageFile}
+          aspectClass="aspect-[16/7]"
+          helperText="PNG, JPG o WebP hasta 8 MB. Se sube al guardar la carta."
+          onChangeFile={(file) => {
+            setSelectedImageFile(file);
+            onUpdate({ imageFile: file || undefined });
+          }}
+          onChangeUrl={(url) => {
+            setCoverUrl(url);
+            setSelectedImageFile(null);
+            onUpdate({ image: url, imagePublicId: "", imageFile: undefined });
+          }}
+        />
       </div>
 
       {/* Dietary Restrictions */}

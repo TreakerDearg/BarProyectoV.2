@@ -7,6 +7,14 @@ const promotionSchema = new mongoose.Schema(
       required: true,
     },
     description: String,
+    image: {
+      type: String,
+      default: "",
+    },
+    imagePublicId: {
+      type: String,
+      default: "",
+    },
     audience: {
       type: String,
       enum: ["web", "app", "both"],

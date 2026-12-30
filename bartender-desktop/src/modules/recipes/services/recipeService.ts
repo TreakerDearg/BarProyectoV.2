@@ -5,30 +5,13 @@ import type { Recipe } from "../types/recipe";
    IMAGE VALIDATION
 ========================= */
 export function validateImageData(recipe: any): { valid: boolean; error?: string } {
-  // If image URL is provided, publicId must also be provided
-  if (recipe.image && !recipe.imagePublicId) {
+  const url = typeof recipe?.image === "string" ? recipe.image.trim() : "";
+  if (url && !/^https?:\/\/|^\/|^data:image\//i.test(url)) {
     return {
       valid: false,
-      error: 'Se requiere imagePublicId cuando se proporciona una imagen'
+      error: "La URL de la imagen debe comenzar con https:// o http://",
     };
   }
-
-  // If publicId is provided, image URL must also be provided
-  if (recipe.imagePublicId && !recipe.image) {
-    return {
-      valid: false,
-      error: 'Se requiere image URL cuando se proporciona imagePublicId'
-    };
-  }
-
-  // Validate Cloudinary URL format (basic check)
-  if (recipe.image && !recipe.image.includes('cloudinary.com')) {
-    return {
-      valid: false,
-      error: 'La URL de la imagen debe ser de Cloudinary'
-    };
-  }
-
   return { valid: true };
 }
 
@@ -54,26 +37,26 @@ const normalizeRecipe = (r: Recipe) => ({
 
   ingredients: Array.isArray(r.ingredients)
     ? r.ingredients
-        .filter((i) => i.inventoryItem && i.quantity > 0)
-        .map((i) => ({
-          inventoryItem:
-            typeof i.inventoryItem === "string"
-              ? i.inventoryItem
-              : i.inventoryItem._id,
+      .filter((i) => i.inventoryItem && i.quantity > 0)
+      .map((i) => ({
+        inventoryItem:
+          typeof i.inventoryItem === "string"
+            ? i.inventoryItem
+            : i.inventoryItem._id,
 
-          quantity: Number(i.quantity),
-          unit: i.unit || "ml",
-          order: i.order ?? 0,
-          baseUnitMultiplier: i.baseUnitMultiplier || 1,
-        }))
+        quantity: Number(i.quantity),
+        unit: i.unit || "ml",
+        order: i.order ?? 0,
+        baseUnitMultiplier: i.baseUnitMultiplier || 1,
+      }))
     : [],
 
   steps: Array.isArray(r.steps)
     ? r.steps.map((s, index) => ({
-        stepNumber: s.stepNumber || index + 1,
-        instruction: s.instruction || "",
-        time: Number(s.time ?? 30),
-      }))
+      stepNumber: s.stepNumber || index + 1,
+      instruction: s.instruction || "",
+      time: Number(s.time ?? 30),
+    }))
     : [],
 });
 
@@ -88,15 +71,25 @@ export const getRecipe = async (id: string): Promise<Recipe> => {
 /* =========================
    CREATE
 ========================= */
-export const createRecipe = async (recipe: Recipe) => {
+function buildRecipeFormData(payload: ReturnType<typeof normalizeRecipe>, imageFile: File): FormData {
+  const fd = new FormData();
+  fd.append("data", JSON.stringify(payload));
+  fd.append("image", imageFile);
+  return fd;
+}
+
+export const createRecipe = async (recipe: Recipe, imageFile?: File | null) => {
   try {
-    // Validate image data before sending
     const imageValidation = validateImageData(recipe);
     if (!imageValidation.valid) {
       throw new Error(imageValidation.error);
     }
 
     const payload = normalizeRecipe(recipe);
+    if (imageFile instanceof File) {
+      const { data } = await api.post("/recipes", buildRecipeFormData(payload, imageFile));
+      return data;
+    }
 
     const { data } = await api.post("/recipes", payload);
     return data;
@@ -109,15 +102,18 @@ export const createRecipe = async (recipe: Recipe) => {
 /* =========================
    UPDATE
 ========================= */
-export const updateRecipe = async (id: string, recipe: Recipe) => {
+export const updateRecipe = async (id: string, recipe: Recipe, imageFile?: File | null) => {
   try {
-    // Validate image data before sending
     const imageValidation = validateImageData(recipe);
     if (!imageValidation.valid) {
       throw new Error(imageValidation.error);
     }
 
     const payload = normalizeRecipe(recipe);
+    if (imageFile instanceof File) {
+      const { data } = await api.patch(`/recipes/${id}`, buildRecipeFormData(payload, imageFile));
+      return data;
+    }
 
     const { data } = await api.patch(`/recipes/${id}`, payload);
     return data;
@@ -170,7 +166,7 @@ export const getDrinkProductsWithRecipes = async (params?: { category?: string; 
   const queryParams = new URLSearchParams();
   if (params?.category) queryParams.append('category', params.category);
   if (params?.available !== undefined) queryParams.append('available', params.available.toString());
-  
+
   const url = `/recipes/drinks/with-recipes${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
   const { data } = await api.get(url);
   return data;
@@ -183,7 +179,7 @@ export const getRecipes = async (params?: { type?: string; category?: string }):
   const queryParams = new URLSearchParams();
   if (params?.type) queryParams.append('type', params.type);
   if (params?.category) queryParams.append('category', params.category);
-  
+
   const url = `/recipes${queryParams.toString() ? `?${queryParams.toString()}` : ''}`;
   const { data } = await api.get(url);
   return Array.isArray(data) ? data : [];
@@ -329,8 +325,8 @@ export const getRecipeLogs = async (params?: {
   recipeId?: string;
 }) => {
   const qs = new URLSearchParams();
-  if (params?.limit)    qs.set("limit",    String(params.limit));
-  if (params?.page)     qs.set("page",     String(params.page));
+  if (params?.limit) qs.set("limit", String(params.limit));
+  if (params?.page) qs.set("page", String(params.page));
   if (params?.recipeId) qs.set("recipeId", params.recipeId);
   const { data } = await api.get(`/recipes/dashboard/logs?${qs.toString()}`);
   return data as {

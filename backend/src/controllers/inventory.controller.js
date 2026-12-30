@@ -3,7 +3,8 @@ import InventoryItem from "../models/InventoryItem.js";
 import Recipe from "../models/Recipe.js";
 import { logger } from "../config/logger.js";
 import { createNotificationAndEmit } from "../services/alertEngine.js";
-import { uploadImage, deleteImage } from "../config/cloudinary.js";
+import { deleteImage } from "../config/cloudinary.js";
+import { extractUploadedFile } from "../middlewares/upload.js";
 import {
   ok, created, badRequest, notFound,
 } from "../utils/response.js";
@@ -78,8 +79,9 @@ export const createInventoryItem = async (req, res, next) => {
     let imagePublicIdFinal = imagePublicId || "";
 
     if (req.file) {
-      imageUrl = req.file.secure_url || req.file.path;
-      imagePublicIdFinal = req.file.public_id;
+      const uploaded = extractUploadedFile(req.file);
+      imageUrl = uploaded.url;
+      imagePublicIdFinal = uploaded.publicId;
       logger.info(`[Inventory] Imagen subida a Cloudinary: ${imagePublicIdFinal}`);
     }
 
@@ -129,28 +131,27 @@ export const updateInventoryItem = async (req, res, next) => {
 
     if (updates.category) updates.category = updates.category.toLowerCase();
 
-    // Manejar actualización de imagen (ya subida por multer-storage-cloudinary)
     if (req.file) {
-      try {
-        // Eliminar imagen anterior si existe
-        const existingItem = await InventoryItem.findById(id);
-        if (existingItem?.imagePublicId) {
-          await deleteImage(existingItem.imagePublicId);
-          logger.info(`[Inventory] Imagen anterior eliminada: ${existingItem.imagePublicId}`);
-        }
-
-        // Usar la nueva imagen ya subida por multer-storage-cloudinary
-        updates.image = req.file.secure_url || req.file.path;
-        updates.imagePublicId = req.file.public_id;
-        logger.info(`[Inventory] Nueva imagen subida a Cloudinary: ${req.file.public_id}`);
-      } catch (uploadError) {
-        logger.error("[Inventory] Error actualizando imagen:", uploadError);
-        logger.error("[Inventory] Detalles del error:", {
-          message: uploadError.message,
-          stack: uploadError.stack,
-        });
-        // Continuar sin actualizar imagen si falla
+      const existingItem = await InventoryItem.findById(id).lean();
+      if (existingItem?.imagePublicId) {
+        await deleteImage(existingItem.imagePublicId).catch((err) =>
+          logger.error(`[Inventory] Error eliminando imagen anterior: ${err.message}`)
+        );
       }
+      const uploaded = extractUploadedFile(req.file);
+      updates.image = uploaded.url;
+      updates.imagePublicId = uploaded.publicId;
+      logger.info(`[Inventory] Nueva imagen subida a Cloudinary: ${uploaded.publicId}`);
+    } else if (updates.image === "") {
+      const existingItem = await InventoryItem.findById(id).lean();
+      if (existingItem?.imagePublicId) {
+        await deleteImage(existingItem.imagePublicId).catch((err) =>
+          logger.error(`[Inventory] Error eliminando imagen anterior: ${err.message}`)
+        );
+      }
+      updates.imagePublicId = "";
+    } else if (updates.image && !updates.imagePublicId) {
+      updates.imagePublicId = "";
     }
 
     const updated = await InventoryItem.findByIdAndUpdate(

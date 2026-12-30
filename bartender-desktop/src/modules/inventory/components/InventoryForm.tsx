@@ -1,12 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
   DollarSign,
-  Image as ImageIcon,
   Loader2,
-  Trash2,
-  Upload,
 } from "lucide-react";
 import type { InventoryItem } from "../types/inventory";
 import {
@@ -15,6 +12,7 @@ import {
   getStockLevelPercent,
   getStockStatus,
 } from "../utils/inventoryHelpers";
+import ImageFieldInput from "../../../components/shared/ImageFieldInput";
 
 const EMPTY_FORM: InventoryItem = {
   name: "",
@@ -63,27 +61,13 @@ export default function InventoryForm({
     item ? { ...EMPTY_FORM, ...item } : { ...EMPTY_FORM }
   );
   const [imageFile, setImageFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string>(item?.image || "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
-    };
-  }, [preview]);
 
   const status = getStockStatus(form);
   const meta = STOCK_STATUS_META[status];
   const pct = getStockLevelPercent(form);
   const investment = Math.max(0, Number(form.stock ?? 0)) * Math.max(0, Number(form.cost ?? 0));
-
-  const handleImagePick = (file: File | null) => {
-    if (!file) return;
-    if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
-    setImageFile(file);
-    setPreview(URL.createObjectURL(file));
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -155,16 +139,14 @@ export default function InventoryForm({
           className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-xs font-medium text-[var(--dash-text)] shrink-0"
         >
           <span
-            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
-              form.isActive !== false
+            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${form.isActive !== false
                 ? "border-[var(--dash-success-border)] bg-[var(--dash-success)]"
                 : "border-[var(--dash-border)] bg-[var(--dash-surface)]"
-            }`}
+              }`}
           >
             <span
-              className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-                form.isActive !== false ? "translate-x-[18px]" : "translate-x-[2px]"
-              }`}
+              className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${form.isActive !== false ? "translate-x-[18px]" : "translate-x-[2px]"
+                }`}
             />
           </span>
           <span className="hidden sm:inline">
@@ -362,51 +344,18 @@ export default function InventoryForm({
 
         {/* Derecha */}
         <div className="lg:col-span-5 space-y-4">
-          <section className="dash-panel p-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <ImageIcon size={14} className="text-[var(--dash-gold-text)]" />
-              <h2 className="text-xs font-semibold text-[var(--dash-text)]">
-                Imagen (opcional)
-              </h2>
-            </div>
-            {preview ? (
-              <div className="relative aspect-[16/9] rounded-xl overflow-hidden border border-[var(--dash-border)]">
-                <img
-                  src={preview}
-                  alt="Vista previa"
-                  className="h-full w-full object-cover"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (preview.startsWith("blob:")) URL.revokeObjectURL(preview);
-                    setImageFile(null);
-                    setPreview("");
-                    setForm((p) => ({ ...p, image: "" }));
-                  }}
-                  aria-label="Quitar imagen"
-                  className="absolute top-2 right-2 p-1.5 rounded-lg bg-[var(--dash-surface)]/95 border border-[var(--dash-danger-border)] text-[var(--dash-danger-text)]"
-                >
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            ) : (
-              <label className="flex flex-col items-center justify-center gap-1.5 py-6 rounded-xl border border-dashed border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] cursor-pointer hover:border-[var(--dash-gold-border)]">
-                <Upload size={18} className="text-[var(--dash-text-muted)]" />
-                <span className="text-xs font-medium text-[var(--dash-text)]">
-                  Subir foto del insumo
-                </span>
-                <span className="text-[10px] text-[var(--dash-text-muted)]">
-                  PNG, JPG o WebP
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  onChange={(e) => handleImagePick(e.target.files?.[0] || null)}
-                />
-              </label>
-            )}
+          <section className="dash-panel p-4">
+            <ImageFieldInput
+              label="Imagen (opcional)"
+              value={form.image || ""}
+              file={imageFile}
+              aspectClass="aspect-[16/9]"
+              helperText="PNG, JPG o WebP hasta 8 MB, o pega una URL directa."
+              onChangeFile={(file) => setImageFile(file)}
+              onChangeUrl={(url) =>
+                setForm((p) => ({ ...p, image: url }))
+              }
+            />
           </section>
 
           <section className="dash-panel p-4 space-y-3">
@@ -452,11 +401,10 @@ export default function InventoryForm({
                     key={s.id}
                     type="button"
                     onClick={() => setForm((p) => ({ ...p, sector: s.id }))}
-                    className={`py-2 rounded-xl border text-xs font-medium ${
-                      form.sector === s.id
+                    className={`py-2 rounded-xl border text-xs font-medium ${form.sector === s.id
                         ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
                         : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)]"
-                    }`}
+                      }`}
                   >
                     {s.label}
                   </button>
@@ -480,11 +428,10 @@ export default function InventoryForm({
                     key={loc.id}
                     type="button"
                     onClick={() => setForm((p) => ({ ...p, location: loc.id }))}
-                    className={`py-2 rounded-xl border text-xs font-medium ${
-                      form.location === loc.id
+                    className={`py-2 rounded-xl border text-xs font-medium ${form.location === loc.id
                         ? "border-[var(--dash-accent-border)] bg-[var(--dash-accent-tint)] text-[var(--dash-accent-text)]"
                         : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)]"
-                    }`}
+                      }`}
                   >
                     {loc.label}
                   </button>

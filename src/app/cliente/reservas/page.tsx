@@ -99,7 +99,7 @@ export default function NewReservasPage() {
   if (success) {
     return (
       <div className={styles.pageShell}>
-        <div className={styles.ambientGlow} />
+        <div className={styles.ambientGlow} aria-hidden="true" />
         <NewReservationHero
           currentStep={2}
           hasSlot={true}
@@ -108,9 +108,11 @@ export default function NewReservasPage() {
         <NewReservationSuccess
           date={date}
           time={startIso}
+          endTime={endIso}
           guests={guests}
           preferredZone={preferredZone}
           customerName={state.customerName}
+          occasion={state.occasion}
           createdReservation={createdReservation}
           guestDietaryRestrictions={guestDietaryRestrictions}
           onReset={() => {
@@ -124,7 +126,7 @@ export default function NewReservasPage() {
 
   return (
     <div className={styles.pageShell}>
-      <div className={styles.ambientGlow} />
+      <div className={styles.ambientGlow} aria-hidden="true" />
 
       <NewReservationHero
         currentStep={editingSchedule || !hasSlot ? (state.currentStep < 2 ? state.currentStep : 1) : 2}
@@ -134,25 +136,24 @@ export default function NewReservasPage() {
       />
 
       <main className={styles.splitContainer}>
-        {/* Columna izquierda (60%): Flujo editable no destructivo */}
         <div className={styles.flowColumn}>
           {hasSlot && !editingSchedule && (
             <div className={styles.compactEditBar}>
               <div className={styles.compactEditChips}>
                 <span className={styles.compactChip}>
-                  <Calendar size={14} className="text-[#F0B429]" />
+                  <Calendar size={14} className={styles.compactChipIcon} aria-hidden="true" />
                   {formattedDateChip}
                 </span>
                 <span className={`${styles.compactChip} ${styles.compactChipAccent}`}>
-                  <Clock size={14} />
+                  <Clock size={14} aria-hidden="true" />
                   {formattedTimeChip} hs
                 </span>
                 <span className={styles.compactChip}>
-                  <Users size={14} className="text-[#F0B429]" />
-                  {guests} {guests === 1 ? "pers." : "pers."}
+                  <Users size={14} className={styles.compactChipIcon} aria-hidden="true" />
+                  {guests} pers.
                 </span>
                 <span className={styles.compactChip}>
-                  <MapPin size={14} className="text-[#F0B429]" />
+                  <MapPin size={14} className={styles.compactChipIcon} aria-hidden="true" />
                   {ZONE_LABELS[preferredZone]}
                 </span>
               </div>
@@ -162,7 +163,7 @@ export default function NewReservasPage() {
                 onClick={() => setEditingSchedule(true)}
                 className={styles.editActionBtn}
               >
-                <Pencil size={13} />
+                <Pencil size={13} aria-hidden="true" />
                 <span>Cambiar fecha / turno</span>
               </button>
             </div>
@@ -228,7 +229,6 @@ export default function NewReservasPage() {
           )}
         </div>
 
-        {/* Columna derecha (40% sticky): Pase VIP de Reserva */}
         <div className={styles.sidebarColumn}>
           <NewReservationSummary
             date={date}

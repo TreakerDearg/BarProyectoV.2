@@ -1,26 +1,49 @@
 import multer from 'multer';
 import { CloudinaryStorage } from 'multer-storage-cloudinary';
 import { v2 as cloudinary } from 'cloudinary';
-import { logger } from '../config/logger.js';
 
 // Cloudinary ya está configurado en config/cloudinary.js que se importa
 // en server.js al iniciar. Aquí usamos directamente v2.
 
+/**
+ * Normaliza el archivo devuelto por multer-storage-cloudinary v4
+ * (que expone `path` y `filename`, no `secure_url`/`public_id`).
+ */
+export const extractUploadedFile = (file) => {
+  if (!file) return null;
+  return {
+    url: file.path || file.secure_url || '',
+    publicId: file.filename || file.public_id || '',
+    originalName: file.originalname || '',
+    mimeType: file.mimetype || '',
+    size: file.size || 0,
+  };
+};
+
 const storage = new CloudinaryStorage({
   cloudinary,
   params: async (req, file) => {
-    // Determinar carpeta según el campo y la ruta
     let folder = 'nebula/general';
-    if (req.baseUrl?.includes('products') || req.path?.includes('products')) {
+    const ref = `${req.baseUrl || ''}${req.path || ''}`.toLowerCase();
+    if (ref.includes('products')) {
       folder = 'nebula/products';
-    } else if (req.baseUrl?.includes('recipes')) {
+    } else if (ref.includes('inventory')) {
+      folder = 'nebula/inventory';
+    } else if (ref.includes('menus')) {
+      folder = 'nebula/menus';
+    } else if (ref.includes('recipes')) {
       folder = 'nebula/recipes';
-    } else if (req.baseUrl?.includes('upload')) {
+    } else if (ref.includes('promotions')) {
+      folder = 'nebula/promotions';
+    } else if (ref.includes('upload')) {
       folder = 'nebula/uploads';
     }
 
     const timestamp = Date.now();
-    const originalName = file.originalname.replace(/\.[^/.]+$/, '').replace(/[^a-z0-9]/gi, '-').toLowerCase();
+    const originalName = file.originalname
+      .replace(/\.[^/.]+$/, '')
+      .replace(/[^a-z0-9]/gi, '-')
+      .toLowerCase();
 
     return {
       folder,

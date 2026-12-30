@@ -78,13 +78,18 @@ export const errorHandler = (err, req, res, _next) => {
   }
 
   /* ==============================
-     ZOD — PARSE ERROR
+     ZOD — PARSE ERROR (v4 .issues / v3 .errors)
   ============================== */
   if (err.name === "ZodError") {
     statusCode = 400;
-    errors = err.errors.map((e) => ({
-      field:   e.path.join("."),
-      message: e.message,
+    const issues = Array.isArray(err.issues)
+      ? err.issues
+      : Array.isArray(err.errors)
+        ? err.errors
+        : [];
+    errors = issues.map((e) => ({
+      field:   Array.isArray(e?.path) ? e.path.join(".") : "",
+      message: e?.message || "Valor inválido",
     }));
     message = "Datos inválidos";
   }

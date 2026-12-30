@@ -73,13 +73,13 @@ function buildProductFormData(
   }
 
   // Imagen principal: si hay un File nuevo, adjuntarlo.
-  // Si ya tiene URL de Cloudinary (sin cambios), enviarla como campo.
+  // Si hay URL existente/externa, enviarla; si fue borrada (""), enviarla para limpiar en backend.
   if (imageFile instanceof File) {
     fd.append("image", imageFile);
-  } else if (product.image && product.image.includes("cloudinary.com")) {
-    fd.append("image", product.image);
+  } else {
+    fd.append("image", (product.image || "").trim());
     const withPublicId = product as Product & { imagePublicId?: string };
-    if (withPublicId.imagePublicId) {
+    if (product.image && withPublicId.imagePublicId) {
       fd.append("imagePublicId", withPublicId.imagePublicId);
     }
   }
@@ -142,10 +142,7 @@ export const createProduct = async (
   try {
     const fd = buildProductFormData(product, imageFile, galleryFiles);
 
-    // El interceptor de Axios del desktop NO debe serializar FormData como JSON
-    const data = (await api.post("/products", fd, {
-      headers: { "Content-Type": "multipart/form-data" },
-    })) as ApiListEnvelope<Product> | Product;
+    const data = (await api.post("/products", fd)) as ApiListEnvelope<Product> | Product;
     return (data && typeof data === "object" && "data" in data && data.data ? data.data : data) as Product;
   } catch (error) {
     throw new Error(extractError(error));
@@ -164,9 +161,7 @@ export const updateProduct = async (
   try {
     const fd = buildProductFormData(product, imageFile, galleryFiles);
 
-    const data = (await api.put(`/products/${id}`, fd, {
-      headers: { "Content-Type": "multipart/form-data" },
-    })) as ApiListEnvelope<Product> | Product;
+    const data = (await api.put(`/products/${id}`, fd)) as ApiListEnvelope<Product> | Product;
     return (data && typeof data === "object" && "data" in data && data.data ? data.data : data) as Product;
   } catch (error) {
     throw new Error(extractError(error));

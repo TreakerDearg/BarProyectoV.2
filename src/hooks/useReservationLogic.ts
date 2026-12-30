@@ -476,22 +476,29 @@ export function useReservationLogic() {
           }))
           .filter((g) => g.restrictions.length > 0),
       })) as {
+        id?: string;
         _id?: string;
+        table?: { number?: number | null; location?: string | null } | null;
         tableId?: { number?: number; location?: string } | string;
       } | null;
 
       const populatedTable =
-        response && typeof response.tableId === "object" && response.tableId !== null
-          ? response.tableId
-          : null;
+        response?.table && typeof response.table === "object"
+          ? response.table
+          : response && typeof response.tableId === "object" && response.tableId !== null
+            ? response.tableId
+            : null;
 
       setState((prev) => ({
         ...prev,
         success: true,
-        message: "¡Reserva confirmada! Te esperamos en Nebula.",
+        message: "Reserva confirmada. Te esperamos en Nebula.",
         createdReservation: {
-          id: response?._id,
-          tableNumber: populatedTable?.number,
+          id: response?.id ?? response?._id,
+          tableNumber:
+            typeof populatedTable?.number === "number"
+              ? populatedTable.number
+              : undefined,
           tableLocation: populatedTable?.location ?? prev.preferredZone,
         },
       }));

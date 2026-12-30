@@ -86,6 +86,7 @@ function normalize(item: InventoryItem): Record<string, unknown> {
     cost:        Number(item.cost ?? 0),
     supplier:    item.supplier?.trim() ?? "",
     isActive:    item.isActive !== false,
+    image:       (item.image || "").trim(),
   };
 }
 
@@ -162,9 +163,7 @@ export const createInventoryItem = async (
       if (v !== null && v !== undefined) fd.append(k, String(v));
     });
     fd.append("image", imageFile);
-    const res = await api.post("/inventory", fd, {
-      headers: { "Content-Type": "multipart/form-data" },
-    });
+    const res = await api.post("/inventory", fd);
     return unwrap<InventoryItem>(res) as InventoryItem;
   }
 
@@ -185,9 +184,7 @@ export const updateInventoryItem = async (
       if (v !== null && v !== undefined) fd.append(k, String(v));
     });
     fd.append("image", imageFile);
-    const res = await api.patch(`/inventory/${id}`, fd, {
-      headers: { "Content-Type": "multipart/form-data" },
-    });
+    const res = await api.patch(`/inventory/${id}`, fd);
     return unwrap<InventoryItem>(res) as InventoryItem;
   }
 

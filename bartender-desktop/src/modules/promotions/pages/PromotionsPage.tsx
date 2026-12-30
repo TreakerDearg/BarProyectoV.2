@@ -151,13 +151,13 @@ export default function PromotionsPage() {
     });
   }, [promotions, filterTab, search]);
 
-  const handleSave = async (payload: PromotionFormPayload) => {
+  const handleSave = async (payload: PromotionFormPayload, imageFile?: File | null) => {
     setSaving(true);
     try {
       if (editing?._id) {
-        await updatePromotion(editing._id, payload);
+        await updatePromotion(editing._id, payload, imageFile);
       } else {
-        await createPromotion(payload);
+        await createPromotion(payload, imageFile);
       }
       setFormOpen(false);
       setEditing(null);
@@ -381,14 +381,30 @@ export default function PromotionsPage() {
             const badge = STATUS_BADGES[group];
             const isToggling = togglingId === id;
             const confirmingDelete = confirmDeleteId === id;
+            const firstProd = Array.isArray(promo.applicableProducts)
+              ? promo.applicableProducts.find((p) => typeof p === "object" && p?.image)
+              : undefined;
+            const coverImage =
+              promo.image ||
+              (firstProd && typeof firstProd === "object" ? firstProd.image : "");
 
             return (
               <article
                 key={id}
-                className={`dash-panel flex flex-col justify-between p-4 gap-3.5 ${group === "inactive" || group === "expired" ? "opacity-80" : ""
+                className={`dash-panel overflow-hidden flex flex-col justify-between p-4 gap-3.5 ${group === "inactive" || group === "expired" ? "opacity-80" : ""
                   }`}
               >
                 <div className="space-y-2.5">
+                  {coverImage && (
+                    <div className="-mx-4 -mt-4 mb-1 aspect-[16/9] overflow-hidden bg-[var(--dash-surface-subtle)] border-b border-[var(--dash-border)]">
+                      <img
+                        src={coverImage}
+                        alt={promo.name}
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                    </div>
+                  )}
                   <div className="flex items-start justify-between gap-2">
                     <span
                       className={`px-2 py-0.5 rounded-full text-[11px] font-medium border ${badge.className}`}

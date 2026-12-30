@@ -20,6 +20,8 @@ export interface Promotion {
   _id?:                  string;
   name:                  string;
   description?:          string;
+  image?:                string;
+  imagePublicId?:        string;
   audience?:              "web" | "app" | "both";
   type:                  PromotionType;
   value:                 number;

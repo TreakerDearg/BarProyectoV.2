@@ -265,6 +265,7 @@ export type PromotionPublicDTO = {
   name: string;
   audience?: "web" | "app" | "both";
   description: string;
+  image?: string;
   type: string;
   value: number;
   applicableProducts: Array<{

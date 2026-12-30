@@ -88,9 +88,10 @@ function GuestDietarySelector({
           <div>
             <p className="text-sm font-semibold m-0">{guestLabel}</p>
             <span
-              className={`text-xs ${
-                hasRestrictions ? "text-[#F0B429]" : "text-gray-400"
-              }`}
+              className="text-xs"
+              style={{
+                color: hasRestrictions ? "var(--gold-light)" : "var(--text-muted)",
+              }}
             >
               {hasRestrictions
                 ? `${safeEntry.restrictions.length} restricción${
@@ -280,7 +281,7 @@ export function NewReservationForm({
               className={styles.select}
             >
               {OCCASION_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value} className="bg-[#0F141C]">
+                <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
               ))}
@@ -350,24 +351,29 @@ export function NewReservationForm({
                 className={styles.dietaryBody}
               >
                 <div className={styles.dietaryBodyInner}>
-                  <p className="text-xs text-gray-400 flex items-center gap-1.5 m-0">
-                    <Users size={12} className="text-[#F0B429]" />
-                    Expandí cada invitado para seleccionar sus restricciones
+                  <p
+                    className="text-xs flex items-center gap-1.5 m-0"
+                    style={{ color: "var(--text-dim)" }}
+                  >
+                    <Users size={12} className={styles.sectionIcon} aria-hidden="true" />
+                    Expandí cada invitado para registrar alergias o dietas
                   </p>
-                  {Array.from({ length: safeGuests }, (_, i) => (
-                    <GuestDietarySelector
-                      key={i}
-                      index={i}
-                      entry={
-                        dietaryEntries[i] ?? {
-                          guestName: "",
-                          restrictions: [],
-                          notes: "",
+                  <div className={styles.dietaryGrid}>
+                    {Array.from({ length: safeGuests }, (_, i) => (
+                      <GuestDietarySelector
+                        key={i}
+                        index={i}
+                        entry={
+                          dietaryEntries[i] ?? {
+                            guestName: "",
+                            restrictions: [],
+                            notes: "",
+                          }
                         }
-                      }
-                      onChange={(entry) => onDietaryChange(i, entry)}
-                    />
-                  ))}
+                        onChange={(entry) => onDietaryChange(i, entry)}
+                      />
+                    ))}
+                  </div>
                 </div>
               </motion.div>
             )}

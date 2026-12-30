@@ -3,7 +3,8 @@ import Product from "../models/Product.js";
 import Recipe  from "../models/Recipe.js";
 import Order   from "../models/Order.js";
 import { logger } from "../config/logger.js";
-import { uploadImage, deleteImage, uploadMultipleImages } from "../config/cloudinary.js";
+import { deleteImage } from "../config/cloudinary.js";
+import { extractUploadedFile } from "../middlewares/upload.js";
 import {
   ok, created, badRequest, notFound, conflict, serverError,
 } from "../utils/response.js";
@@ -167,44 +168,31 @@ export const createProduct = async (req, res, next) => {
     const exists = await Product.findOne({ name: name.trim().toLowerCase() });
     if (exists) return conflict(res, "El producto ya existe");
 
-    // Validación de consistencia de imagen (image ↔ imagePublicId)
-    if (image && !imagePublicId) {
-      return badRequest(res, "Se requiere imagePublicId cuando se proporciona una imagen");
-    }
-    if (imagePublicId && !image) {
-      return badRequest(res, "Se requiere image URL cuando se proporciona imagePublicId");
-    }
-
-    // Validación de estructura de galería
-    if (gallery && Array.isArray(gallery)) {
-      for (const item of gallery) {
-        if (!item.url || !item.publicId) {
-          return badRequest(res, "Cada item de galería debe tener url y publicId");
-        }
-      }
-    }
-
-    // Procesar imagen principal si se proporciona (ya subida por multer-storage-cloudinary)
-    let imageUrl = image || null;
-    let imagePublicIdFinal = imagePublicId || null;
+    // Procesar imagen principal opcional (archivo multipart o URL directa)
+    let imageUrl = image || "";
+    let imagePublicIdFinal = imagePublicId || "";
 
     if (req.files && req.files.image) {
       const imageFile = Array.isArray(req.files.image) ? req.files.image[0] : req.files.image;
-      imageUrl = imageFile.secure_url || imageFile.path;
-      imagePublicIdFinal = imageFile.public_id;
+      const uploaded = extractUploadedFile(imageFile);
+      imageUrl = uploaded.url;
+      imagePublicIdFinal = uploaded.publicId;
       logger.info(`[Product] Imagen principal subida a Cloudinary: ${imagePublicIdFinal}`);
     }
 
-    // Procesar galería de imágenes si se proporciona (ya subida por multer-storage-cloudinary)
-    let galleryFinal = gallery || [];
+    // Procesar galería opcional
+    let galleryFinal = Array.isArray(gallery) ? gallery : [];
 
     if (req.files && req.files.gallery) {
       const galleryFiles = Array.isArray(req.files.gallery) ? req.files.gallery : [req.files.gallery];
-      galleryFinal = galleryFiles.map((f, index) => ({
-        url: f.secure_url || f.path,
-        publicId: f.public_id,
-        order: index,
-      }));
+      galleryFinal = galleryFiles.map((f, index) => {
+        const uploaded = extractUploadedFile(f);
+        return {
+          url: uploaded.url,
+          publicId: uploaded.publicId,
+          order: index,
+        };
+      });
       logger.info(`[Product] Galería de ${galleryFiles.length} imágenes subida a Cloudinary`);
     }
 
@@ -244,7 +232,7 @@ export const updateProduct = async (req, res, next) => {
     const ALLOWED = [
       "name", "description", "price", "cost", "category", "subcategory",
       "type", "available", "isActiveForPOS", "image", "imagePublicId",
-      "gallery", "featured",
+      "gallery", "featured", "dietaryRestrictions",
       "tags", "preparationTime", "hasRecipe", "isAlcohol", "stockImpact",
       "drinkStyle",
     ];
@@ -253,83 +241,73 @@ export const updateProduct = async (req, res, next) => {
       Object.entries(req.body).filter(([k]) => ALLOWED.includes(k))
     );
 
-    if (Object.keys(updates).length === 0) {
+    const hasUploadedImage = Boolean(req.files && req.files.image);
+    const hasUploadedGallery = Boolean(req.files && req.files.gallery);
+
+    if (Object.keys(updates).length === 0 && !hasUploadedImage && !hasUploadedGallery) {
       return badRequest(res, "No hay campos válidos para actualizar");
     }
 
-    // Validación de consistencia de imagen (image ↔ imagePublicId)
-    if (updates.image !== undefined) {
-      if (updates.image && !updates.imagePublicId) {
-        return badRequest(res, "Se requiere imagePublicId cuando se proporciona una imagen");
-      }
-      if (updates.imagePublicId && !updates.image) {
-        return badRequest(res, "Se requiere image URL cuando se proporciona imagePublicId");
-      }
+    const needsExisting =
+      hasUploadedImage ||
+      hasUploadedGallery ||
+      updates.image === "";
+    const existingProduct = needsExisting
+      ? await Product.findById(req.params.id).lean()
+      : null;
+
+    if (needsExisting && !existingProduct) {
+      return notFound(res, "Producto no encontrado");
     }
 
-    // Validación de estructura de galería
-    if (updates.gallery && Array.isArray(updates.gallery)) {
-      for (const item of updates.gallery) {
-        if (!item.url || !item.publicId) {
-          return badRequest(res, "Cada item de galería debe tener url y publicId");
-        }
+    // Si el usuario quitó explícitamente la imagen
+    if (!hasUploadedImage && updates.image === "") {
+      if (existingProduct?.imagePublicId) {
+        await deleteImage(existingProduct.imagePublicId).catch((err) =>
+          logger.error(`[Product] Error eliminando imagen anterior: ${err.message}`)
+        );
       }
+      updates.imagePublicId = "";
+    } else if (!hasUploadedImage && updates.image && !updates.imagePublicId) {
+      // URL externa directa: limpiar publicId anterior si existía
+      updates.imagePublicId = "";
     }
 
     // Manejar actualización de imagen principal (ya subida por multer-storage-cloudinary)
-    if (req.files && req.files.image) {
-      try {
-        const existingProduct = await Product.findById(req.params.id);
-        if (existingProduct?.imagePublicId) {
-          await deleteImage(existingProduct.imagePublicId);
-          logger.info(`[Product] Imagen principal anterior eliminada: ${existingProduct.imagePublicId}`);
-        }
-
-        const imageFile = Array.isArray(req.files.image) ? req.files.image[0] : req.files.image;
-        updates.image = imageFile.secure_url || imageFile.path;
-        updates.imagePublicId = imageFile.public_id;
-        logger.info(`[Product] Nueva imagen principal subida a Cloudinary: ${imageFile.public_id}`);
-      } catch (uploadError) {
-        logger.error("[Product] Error actualizando imagen principal:", uploadError);
-        logger.error("[Product] Detalles del error:", {
-          message: uploadError.message,
-          stack: uploadError.stack,
-        });
-        // Continuar sin actualizar imagen si falla
+    if (hasUploadedImage) {
+      if (existingProduct?.imagePublicId) {
+        await deleteImage(existingProduct.imagePublicId).catch((err) =>
+          logger.error(`[Product] Error eliminando imagen principal anterior: ${err.message}`)
+        );
       }
+      const imageFile = Array.isArray(req.files.image) ? req.files.image[0] : req.files.image;
+      const uploaded = extractUploadedFile(imageFile);
+      updates.image = uploaded.url;
+      updates.imagePublicId = uploaded.publicId;
+      logger.info(`[Product] Nueva imagen principal subida a Cloudinary: ${uploaded.publicId}`);
     }
 
-    // Manejar actualización de galería (ya subida por multer-storage-cloudinary)
-    if (req.files && req.files.gallery) {
-      try {
-        const existingProduct = await Product.findById(req.params.id);
-
-        // Eliminar imágenes anteriores de la galería
-        if (existingProduct?.gallery?.length > 0) {
-          for (const item of existingProduct.gallery) {
-            try {
-              await deleteImage(item.publicId);
-            } catch (deleteError) {
-              logger.error(`[Product] Error eliminando imagen de galería: ${deleteError.message}`);
-            }
+    // Manejar actualización de galería
+    if (hasUploadedGallery) {
+      if (existingProduct?.gallery?.length > 0) {
+        for (const item of existingProduct.gallery) {
+          if (item?.publicId) {
+            await deleteImage(item.publicId).catch((err) =>
+              logger.error(`[Product] Error eliminando imagen de galería: ${err.message}`)
+            );
           }
         }
-
-        const galleryFiles = Array.isArray(req.files.gallery) ? req.files.gallery : [req.files.gallery];
-        updates.gallery = galleryFiles.map((f, index) => ({
-          url: f.secure_url || f.path,
-          publicId: f.public_id,
-          order: index,
-        }));
-        logger.info(`[Product] Galería de ${galleryFiles.length} imágenes actualizada en Cloudinary`);
-      } catch (uploadError) {
-        logger.error("[Product] Error actualizando galería:", uploadError);
-        logger.error("[Product] Detalles del error:", {
-          message: uploadError.message,
-          stack: uploadError.stack,
-        });
-        // Continuar sin actualizar galería si falla
       }
+      const galleryFiles = Array.isArray(req.files.gallery) ? req.files.gallery : [req.files.gallery];
+      updates.gallery = galleryFiles.map((f, index) => {
+        const uploaded = extractUploadedFile(f);
+        return {
+          url: uploaded.url,
+          publicId: uploaded.publicId,
+          order: index,
+        };
+      });
+      logger.info(`[Product] Galería de ${galleryFiles.length} imágenes actualizada en Cloudinary`);
     }
 
     const updated = await Product.findByIdAndUpdate(

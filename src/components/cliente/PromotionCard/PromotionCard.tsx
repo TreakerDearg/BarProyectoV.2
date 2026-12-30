@@ -80,10 +80,14 @@ export function PromotionCard() {
               const discountedPrice = product
                 ? calcDiscountedPrice(basePrice, promo.type, promo.value)
                 : null;
-              const hasImage = Boolean(
-                product?.image &&
-                  (product.image.startsWith("http") || product.image.startsWith("/"))
-              );
+              const promoImg =
+                promo.image && (promo.image.startsWith("http") || promo.image.startsWith("/"))
+                  ? promo.image
+                  : product?.image &&
+                      (product.image.startsWith("http") || product.image.startsWith("/"))
+                    ? product.image
+                    : "";
+              const hasImage = Boolean(promoImg);
 
               const categoriesLabel =
                 promo.applicableCategories && promo.applicableCategories.length > 0
@@ -106,10 +110,10 @@ export function PromotionCard() {
                       <span className={styles.valueText}>{discountLabel}</span>
                     </div>
 
-                    {hasImage && product?.image && (
+                    {hasImage && promoImg && (
                       <img
-                        src={product.image}
-                        alt={product.name ?? promo.name}
+                        src={promoImg}
+                        alt={promo.name || product?.name || "Promoción"}
                         className={styles.thumb}
                         loading="lazy"
                       />

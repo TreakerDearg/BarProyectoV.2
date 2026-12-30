@@ -1,6 +1,6 @@
 "use client";
 
-import { Sparkles, Check } from "lucide-react";
+import { CalendarCheck, Check } from "lucide-react";
 import styles from "../Reservas.module.css";
 
 interface NewReservationHeroProps {
@@ -34,14 +34,14 @@ export function NewReservationHero({
       <div className={styles.heroInner}>
         <div className={styles.heroLeft}>
           <div className={styles.heroEyebrow}>
-            <Sparkles size={13} />
-            <span>Reservas Nebula · Salón &amp; Barra VIP</span>
+            <CalendarCheck size={13} aria-hidden="true" />
+            <span>Reservas Nebula · Salón y Barra</span>
           </div>
           <h1 className={styles.heroTitle}>
             Reservá tu <span className={styles.heroTitleAccent}>Mesa</span>
           </h1>
           <p className={styles.heroSubtitle}>
-            Confirmación inmediata · Elegí tu ambiente preferido, horario y detalles sin seña previa.
+            Confirmación inmediata sin seña previa. Elegí fecha, ambiente y horario.
           </p>
         </div>
 
@@ -62,7 +62,7 @@ export function NewReservationHero({
                 } ${clickable ? styles.stepPillClickable : ""}`}
               >
                 <span className={styles.stepNum}>
-                  {done ? <Check size={12} strokeWidth={3} /> : step.id + 1}
+                  {done ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : step.id + 1}
                 </span>
                 <span>{step.label}</span>
               </button>

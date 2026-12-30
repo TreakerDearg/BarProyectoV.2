@@ -4,7 +4,9 @@ import Recipe from "../models/Recipe.js";
 import InventoryItem from "../models/InventoryItem.js";
 import Product from "../models/Product.js";
 import { logger } from "../config/logger.js";
-import { uploadImage, deleteImage } from "../config/cloudinary.js";
+import { deleteImage } from "../config/cloudinary.js";
+import { extractUploadedFile } from "../middlewares/upload.js";
+import { unwrapMultipartJsonBody } from "../middlewares/validate.js";
 import {
   ok,
   created,
@@ -83,8 +85,9 @@ export const getMenus = async (req, res, next) => {
 ========================================================= */
 export const createMenu = async (req, res, next) => {
   try {
+    const body = unwrapMultipartJsonBody(req.body);
     //  NORMALIZACIÓN
-    const normalized = normalizeMenuPayload(req.body);
+    const normalized = normalizeMenuPayload(body);
 
     //  VALIDACIÓN
     const errorMsg = await validateMenu(normalized);
@@ -98,29 +101,16 @@ export const createMenu = async (req, res, next) => {
       return badRequest(res, "Ya existe un menú con este nombre");
     }
 
-    // Procesar imagen: puede venir de multer (req.file) o del frontend (req.body)
+    // Procesar imagen: archivo multipart o URL directa
     if (req.file) {
-      // Imagen subida directamente via multer
-      normalized.image = req.file.secure_url || req.file.path;
-      normalized.imagePublicId = req.file.public_id;
+      const uploaded = extractUploadedFile(req.file);
+      normalized.image = uploaded.url;
+      normalized.imagePublicId = uploaded.publicId;
       logger.info(`[Menu] Imagen subida via multer: ${normalized.imagePublicId}`);
-    } else if (req.body.image) {
-      // Imagen enviada desde frontend (ya subida a Cloudinary)
-      normalized.image = req.body.image;
-      // Validación de consistencia: si la imagen cambia, se requiere publicId
-      if (req.body.imagePublicId !== undefined) {
-        normalized.imagePublicId = req.body.imagePublicId;
-      } else {
-        // Si no se envía publicId, verificar si es una imagen existente
-        const existingMenu = await Menu.findOne({ name: normalized.name });
-        if (existingMenu && existingMenu.image === req.body.image) {
-          normalized.imagePublicId = existingMenu.imagePublicId;
-        } else {
-          // Nuevo menú con imagen sin publicId - permitir para compatibilidad
-          normalized.imagePublicId = "";
-        }
-      }
-      logger.info(`[Menu] Imagen desde frontend: ${normalized.imagePublicId || 'sin publicId'}`);
+    } else if (body.image) {
+      normalized.image = body.image;
+      normalized.imagePublicId = body.imagePublicId || "";
+      logger.info(`[Menu] Imagen desde frontend: ${normalized.imagePublicId || 'URL directa'}`);
     }
 
     const menu = await Menu.create(normalized);
@@ -152,7 +142,8 @@ export const updateMenu = async (req, res, next) => {
       return badRequest(res, "ID inválido");
     }
 
-    const normalized = normalizeMenuPayload(req.body);
+    const body = unwrapMultipartJsonBody(req.body);
+    const normalized = normalizeMenuPayload(body);
 
     const errorMsg = await validateMenu(normalized);
     if (errorMsg) return badRequest(res, errorMsg);
@@ -168,62 +159,38 @@ export const updateMenu = async (req, res, next) => {
       }
     }
 
-    // Procesar imagen: puede venir de multer (req.file) o del frontend (req.body)
+    // Procesar imagen: archivo multipart o URL directa / limpieza
     if (req.file) {
-      // Imagen subida directamente via multer
-      try {
-        const existingMenu = await Menu.findById(req.params.id);
-        
-        // Eliminar imagen anterior si existe
+      const existingMenu = await Menu.findById(req.params.id).lean();
+      if (existingMenu?.imagePublicId) {
+        await deleteImage(existingMenu.imagePublicId).catch((err) =>
+          logger.error(`[Menu] Error eliminando imagen anterior: ${err.message}`)
+        );
+      }
+      const uploaded = extractUploadedFile(req.file);
+      normalized.image = uploaded.url;
+      normalized.imagePublicId = uploaded.publicId;
+      logger.info(`[Menu] Imagen subida via multer: ${uploaded.publicId}`);
+    } else if (body.image !== undefined) {
+      const existingMenu = await Menu.findById(req.params.id).lean();
+      if (body.image === "") {
         if (existingMenu?.imagePublicId) {
-          await deleteImage(existingMenu.imagePublicId);
-          logger.info(`[Menu] Imagen anterior eliminada: ${existingMenu.imagePublicId}`);
+          await deleteImage(existingMenu.imagePublicId).catch((err) =>
+            logger.error(`[Menu] Error eliminando imagen anterior: ${err.message}`)
+          );
         }
-        
-        normalized.image = req.file.secure_url || req.file.path;
-        normalized.imagePublicId = req.file.public_id;
-        logger.info(`[Menu] Imagen subida via multer: ${normalized.imagePublicId}`);
-      } catch (uploadError) {
-        logger.error("[Menu] Error actualizando imagen via multer:", uploadError);
+        normalized.image = "";
+        normalized.imagePublicId = "";
+      } else {
+        normalized.image = body.image;
+        normalized.imagePublicId =
+          body.imagePublicId !== undefined
+            ? body.imagePublicId
+            : existingMenu?.image === body.image
+              ? existingMenu.imagePublicId || ""
+              : "";
       }
-    } else if (req.body.image !== undefined) {
-      // Imagen enviada desde frontend (ya subida a Cloudinary)
-      try {
-        const existingMenu = await Menu.findById(req.params.id);
-        
-        // Solo requerir imagePublicId si la imagen está cambiando a una nueva URL
-        // Permitir imagePublicId vacío para compatibilidad con frontend
-        if (req.body.image && req.body.image !== existingMenu?.image && (!req.body.imagePublicId || req.body.imagePublicId === "")) {
-          // No requerir imagePublicId - permitir para compatibilidad
-          logger.warn("[Menu] Imagen cambiada sin imagePublicId, permitiendo para compatibilidad");
-        }
-        
-        // Si se envía imagePublicId pero no image, es un error
-        if (req.body.imagePublicId && !req.body.image) {
-          return badRequest(res, "Se requiere image URL cuando se proporciona imagePublicId");
-        }
-        
-        // Si la imagen cambió y existe una imagen anterior, eliminarla de Cloudinary
-        if (existingMenu?.imagePublicId && req.body.imagePublicId && req.body.imagePublicId !== existingMenu.imagePublicId) {
-          await deleteImage(existingMenu.imagePublicId);
-          logger.info(`[Menu] Imagen anterior eliminada: ${existingMenu.imagePublicId}`);
-        }
-
-        normalized.image = req.body.image;
-        if (req.body.imagePublicId !== undefined) {
-          normalized.imagePublicId = req.body.imagePublicId;
-        } else if (existingMenu?.image === req.body.image) {
-          // Mantener el publicId existente si la imagen no cambió
-          normalized.imagePublicId = existingMenu.imagePublicId;
-        }
-        logger.info(`[Menu] Imagen actualizada desde frontend: ${normalized.imagePublicId || 'sin publicId'}`);
-      } catch (uploadError) {
-        logger.error("[Menu] Error actualizando imagen:", uploadError);
-        logger.error("[Menu] Detalles del error:", {
-          message: uploadError.message,
-          stack: uploadError.stack,
-        });
-      }
+      logger.info(`[Menu] Imagen actualizada desde frontend: ${normalized.imagePublicId || 'URL directa'}`);
     }
 
     const updated = await populateMenu(

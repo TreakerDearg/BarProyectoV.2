@@ -1,15 +1,12 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
   Clock,
   DollarSign,
-  Image as ImageIcon,
   Loader2,
   Star,
   Tag,
-  Trash2,
-  Upload,
   UtensilsCrossed,
   Wine,
   X,
@@ -20,6 +17,7 @@ import {
   formatProductPrice,
   getMarginToneClass,
 } from "../utils/productFormatters";
+import ImageFieldInput from "../../../components/shared/ImageFieldInput";
 
 const EMPTY_FORM: Product = {
   name: "",
@@ -42,13 +40,13 @@ const DIETARY_OPTIONS: {
   value: Product["dietaryRestrictions"][number];
   label: string;
 }[] = [
-  { value: "vegan", label: "Vegano" },
-  { value: "vegetarian", label: "Vegetariano" },
-  { value: "gluten-free", label: "Sin gluten" },
-  { value: "dairy-free", label: "Sin lácteos" },
-  { value: "nut-free", label: "Sin frutos secos" },
-  { value: "sugar-free", label: "Sin azúcar" },
-];
+    { value: "vegan", label: "Vegano" },
+    { value: "vegetarian", label: "Vegetariano" },
+    { value: "gluten-free", label: "Sin gluten" },
+    { value: "dairy-free", label: "Sin lácteos" },
+    { value: "nut-free", label: "Sin frutos secos" },
+    { value: "sugar-free", label: "Sin azúcar" },
+  ];
 
 const PREP_PRESETS = [3, 5, 10, 15];
 
@@ -68,11 +66,10 @@ interface ProductFormProps {
 }
 
 function inputCls(hasError?: boolean) {
-  return `w-full rounded-xl px-3 py-2 text-xs text-[var(--dash-text)] placeholder:text-[var(--dash-text-muted)] bg-[var(--dash-surface-subtle)] border outline-none transition-colors ${
-    hasError
+  return `w-full rounded-xl px-3 py-2 text-xs text-[var(--dash-text)] placeholder:text-[var(--dash-text-muted)] bg-[var(--dash-surface-subtle)] border outline-none transition-colors ${hasError
       ? "border-[var(--dash-danger-border)] focus:border-[var(--dash-danger)]"
       : "border-[var(--dash-border)] focus:border-[var(--dash-gold-border)]"
-  }`;
+    }`;
 }
 
 export default function ProductForm({
@@ -85,47 +82,20 @@ export default function ProductForm({
   const [formData, setFormData] = useState<Product>(() =>
     product
       ? {
-          ...EMPTY_FORM,
-          ...product,
-          tags: Array.isArray(product.tags) ? [...product.tags] : [],
-          dietaryRestrictions: Array.isArray(product.dietaryRestrictions)
-            ? [...product.dietaryRestrictions]
-            : [],
-        }
+        ...EMPTY_FORM,
+        ...product,
+        tags: Array.isArray(product.tags) ? [...product.tags] : [],
+        dietaryRestrictions: Array.isArray(product.dietaryRestrictions)
+          ? [...product.dietaryRestrictions]
+          : [],
+      }
       : { ...EMPTY_FORM }
   );
   const [imageFile, setImageFile] = useState<File | null>(null);
-  const [imagePreview, setImagePreview] = useState<string>(product?.image || "");
   const [tagInput, setTagInput] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    return () => {
-      if (imagePreview.startsWith("blob:")) {
-        URL.revokeObjectURL(imagePreview);
-      }
-    };
-  }, [imagePreview]);
-
-  const handleImagePick = (file: File | null) => {
-    if (!file) return;
-    if (imagePreview.startsWith("blob:")) {
-      URL.revokeObjectURL(imagePreview);
-    }
-    setImageFile(file);
-    setImagePreview(URL.createObjectURL(file));
-  };
-
-  const handleRemoveImage = () => {
-    if (imagePreview.startsWith("blob:")) {
-      URL.revokeObjectURL(imagePreview);
-    }
-    setImageFile(null);
-    setImagePreview("");
-    setFormData((prev) => ({ ...prev, image: "" }));
-  };
 
   const toggleDietary = (value: Product["dietaryRestrictions"][number]) => {
     setFormData((prev) => {
@@ -231,16 +201,14 @@ export default function ProductForm({
           className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-xs font-medium text-[var(--dash-text)] self-start sm:self-auto"
         >
           <span
-            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
-              formData.available
+            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${formData.available
                 ? "border-[var(--dash-success-border)] bg-[var(--dash-success)]"
                 : "border-[var(--dash-border)] bg-[var(--dash-surface)]"
-            }`}
+              }`}
           >
             <span
-              className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-                formData.available ? "translate-x-[18px]" : "translate-x-[2px]"
-              }`}
+              className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${formData.available ? "translate-x-[18px]" : "translate-x-[2px]"
+                }`}
             />
           </span>
           <span>{formData.available ? "Visible en carta" : "Oculto"}</span>
@@ -261,64 +229,23 @@ export default function ProductForm({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         {/* Columna izquierda: Imagen + Identidad */}
         <div className="lg:col-span-7 space-y-4">
-          {/* Imagen 16:9 */}
-          <section className="dash-panel p-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <ImageIcon size={15} className="text-[var(--dash-gold-text)]" />
-              <h2 className="text-xs font-semibold text-[var(--dash-text)]">
-                Imagen del producto
-              </h2>
-            </div>
-
-            {imagePreview ? (
-              <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)]">
-                <img
-                  src={imagePreview}
-                  alt="Vista previa"
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
-                  <label className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-[var(--dash-surface)]/95 border border-[var(--dash-border)] text-[var(--dash-text)] hover:border-[var(--dash-gold-border)]">
-                    <Upload size={12} />
-                    Cambiar
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(e) =>
-                        handleImagePick(e.target.files?.[0] || null)
-                      }
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={handleRemoveImage}
-                    aria-label="Quitar imagen"
-                    className="p-1.5 rounded-lg bg-[var(--dash-surface)]/95 border border-[var(--dash-danger-border)] text-[var(--dash-danger-text)]"
-                  >
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <label className="flex flex-col items-center justify-center gap-2 aspect-[16/7] rounded-xl border border-dashed border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] cursor-pointer hover:border-[var(--dash-gold-border)] transition-colors text-center p-4">
-                <Upload size={20} className="text-[var(--dash-text-muted)]" />
-                <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-[var(--dash-text)]">
-                    Subir fotografía (16:9 recomendado)
-                  </p>
-                  <p className="text-[11px] text-[var(--dash-text-muted)]">
-                    PNG, JPG o WebP. Si no subes foto, se mostrará como tarjeta compacta.
-                  </p>
-                </div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  onChange={(e) => handleImagePick(e.target.files?.[0] || null)}
-                />
-              </label>
-            )}
+          {/* Imagen 16:9 (archivo o URL opcional) */}
+          <section className="dash-panel p-4">
+            <ImageFieldInput
+              label="Imagen del producto"
+              value={formData.image || ""}
+              file={imageFile}
+              aspectClass="aspect-[16/9]"
+              helperText="PNG, JPG o WebP hasta 8 MB. También puedes pegar una URL directa."
+              onChangeFile={(file) => setImageFile(file)}
+              onChangeUrl={(url) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  image: url,
+                  ...(url !== prev.image ? { imagePublicId: "" } : {}),
+                }))
+              }
+            />
           </section>
 
           {/* Identidad */}
@@ -367,13 +294,12 @@ export default function ProductForm({
                     onClick={() =>
                       setFormData((prev) => ({ ...prev, type: opt.value }))
                     }
-                    className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-medium transition-colors ${
-                      active
+                    className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-medium transition-colors ${active
                         ? opt.value === "drink"
                           ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
                           : "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
                         : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
-                    }`}
+                      }`}
                   >
                     <Icon size={14} />
                     <span>{opt.label}</span>
@@ -396,11 +322,10 @@ export default function ProductForm({
                     onClick={() =>
                       setFormData((prev) => ({ ...prev, drinkStyle: opt.value }))
                     }
-                    className={`py-2 rounded-xl border text-xs font-medium transition-colors ${
-                      formData.drinkStyle === opt.value
+                    className={`py-2 rounded-xl border text-xs font-medium transition-colors ${formData.drinkStyle === opt.value
                         ? "border-[var(--dash-accent-border)] bg-[var(--dash-accent-tint)] text-[var(--dash-accent-text)]"
                         : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
-                    }`}
+                      }`}
                   >
                     {opt.label}
                   </button>
@@ -594,11 +519,10 @@ export default function ProductForm({
                     onClick={() =>
                       setFormData((prev) => ({ ...prev, preparationTime: min }))
                     }
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border dash-tabular ${
-                      formData.preparationTime === min
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border dash-tabular ${formData.preparationTime === min
                         ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
                         : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)]"
-                    }`}
+                      }`}
                   >
                     {min}m
                   </button>
@@ -633,11 +557,10 @@ export default function ProductForm({
                     key={opt.value}
                     type="button"
                     onClick={() => toggleDietary(opt.value)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
-                      active
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${active
                         ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
                         : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
-                    }`}
+                      }`}
                   >
                     {opt.label}
                   </button>
@@ -660,11 +583,10 @@ export default function ProductForm({
                 onClick={() =>
                   setFormData((prev) => ({ ...prev, featured: !prev.featured }))
                 }
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
-                  formData.featured
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${formData.featured
                     ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
                     : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)]"
-                }`}
+                  }`}
               >
                 <Star
                   size={11}

@@ -6,7 +6,7 @@ import {
   Users,
   User,
   MapPin,
-  Sparkles,
+  PartyPopper,
   CheckCircle2,
   ArrowRight,
   Loader2,
@@ -69,7 +69,7 @@ export function NewReservationSummary({
 
   const formattedRange = startIso
     ? endIso
-      ? `${formatTime(startIso)} – ${formatTime(endIso)} hs`
+      ? `${formatTime(startIso)} - ${formatTime(endIso)} hs`
       : `${formatTime(startIso)} hs`
     : null;
 
@@ -85,7 +85,7 @@ export function NewReservationSummary({
 
   return (
     <aside className={styles.vipPassCard} aria-label="Pase de reserva en vivo">
-      <div className={styles.vipPassTopStrip} />
+      <div className={styles.vipPassTopStrip} aria-hidden="true" />
       <div className={styles.vipPassBody}>
         <div className={styles.vipPassHeader}>
           <span className={styles.vipPassEyebrow}>Pase de Reserva</span>
@@ -95,7 +95,7 @@ export function NewReservationSummary({
         <div className={styles.vipRows}>
           <div className={styles.vipRow}>
             <span className={styles.vipRowLabel}>
-              <Calendar size={14} className="text-[#F0B429]" />
+              <Calendar size={14} className={styles.sectionIcon} aria-hidden="true" />
               Fecha
             </span>
             <span className={styles.vipRowValue}>{formattedDate}</span>
@@ -103,7 +103,7 @@ export function NewReservationSummary({
 
           <div className={styles.vipRow}>
             <span className={styles.vipRowLabel}>
-              <Clock size={14} className="text-[#F0B429]" />
+              <Clock size={14} className={styles.sectionIcon} aria-hidden="true" />
               Horario
             </span>
             <span
@@ -117,7 +117,7 @@ export function NewReservationSummary({
 
           <div className={styles.vipRow}>
             <span className={styles.vipRowLabel}>
-              <Users size={14} className="text-[#F0B429]" />
+              <Users size={14} className={styles.sectionIcon} aria-hidden="true" />
               Comensales
             </span>
             <span className={styles.vipRowValue}>
@@ -127,7 +127,7 @@ export function NewReservationSummary({
 
           <div className={styles.vipRow}>
             <span className={styles.vipRowLabel}>
-              <MapPin size={14} className="text-[#F0B429]" />
+              <MapPin size={14} className={styles.sectionIcon} aria-hidden="true" />
               Zona
             </span>
             <span className={styles.vipRowValue}>
@@ -138,7 +138,7 @@ export function NewReservationSummary({
           {customerName.trim() && (
             <div className={styles.vipRow}>
               <span className={styles.vipRowLabel}>
-                <User size={14} className="text-[#F0B429]" />
+                <User size={14} className={styles.sectionIcon} aria-hidden="true" />
                 Titular
               </span>
               <span className={styles.vipRowValue}>{customerName.trim()}</span>
@@ -148,7 +148,7 @@ export function NewReservationSummary({
           {occasion && (
             <div className={styles.vipRow}>
               <span className={styles.vipRowLabel}>
-                <Sparkles size={14} className="text-[#F0B429]" />
+                <PartyPopper size={14} className={styles.sectionIcon} aria-hidden="true" />
                 Ocasión
               </span>
               <span className={styles.vipRowValue}>{occasion}</span>
@@ -158,7 +158,14 @@ export function NewReservationSummary({
           {dietaryCount > 0 && (
             <div className={styles.vipRow}>
               <span className={styles.vipRowLabel}>Alergias / Dieta</span>
-              <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-[#F0B429] border border-amber-500/30">
+              <span
+                className="text-xs font-bold px-2 py-0.5 rounded-full"
+                style={{
+                  background: "var(--gold-soft)",
+                  color: "var(--gold-light)",
+                  border: "1px solid var(--border-gold)",
+                }}
+              >
                 {dietaryCount} aviso{dietaryCount > 1 ? "s" : ""} a cocina
               </span>
             </div>
@@ -169,23 +176,23 @@ export function NewReservationSummary({
 
         <div className={styles.perksList}>
           <div className={styles.perkItem}>
-            <CheckCircle2 size={14} className={styles.perkIcon} />
+            <CheckCircle2 size={14} className={styles.perkIcon} aria-hidden="true" />
             <span>Confirmación inmediata sin seña</span>
           </div>
           <div className={styles.perkItem}>
-            <CheckCircle2 size={14} className={styles.perkIcon} />
+            <CheckCircle2 size={14} className={styles.perkIcon} aria-hidden="true" />
             <span>15 min de tolerancia en tu llegada</span>
           </div>
           <div className={styles.perkItem}>
-            <CheckCircle2 size={14} className={styles.perkIcon} />
+            <CheckCircle2 size={14} className={styles.perkIcon} aria-hidden="true" />
             <span>Preferencias y alergias notificadas al bar</span>
           </div>
         </div>
 
         {error && (
           <div className={styles.errorAlert} role="alert">
-            <AlertCircle size={15} className="inline mr-1.5 -mt-0.5" />
-            {error}
+            <AlertCircle size={15} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
+            <span>{error}</span>
           </div>
         )}
 
@@ -197,13 +204,13 @@ export function NewReservationSummary({
         >
           {loading ? (
             <>
-              <Loader2 size={18} className="animate-spin" />
-              <span>Confirmando reserva…</span>
+              <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+              <span>Confirmando reserva...</span>
             </>
           ) : (
             <>
               <span>Confirmar Reserva</span>
-              <ArrowRight size={17} />
+              <ArrowRight size={17} aria-hidden="true" />
             </>
           )}
         </button>

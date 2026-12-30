@@ -42,7 +42,7 @@ export function NewTimeSlotSelector({
           <span className={styles.sectionStepBadge}>02</span>
           <div>
             <h2 className={styles.sectionTitle}>
-              <Clock size={18} className="text-[#F0B429]" />
+              <Clock size={18} className={styles.sectionIcon} aria-hidden="true" />
               Horarios disponibles
             </h2>
             <p className={styles.sectionSubtitle}>

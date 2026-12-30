@@ -5,6 +5,9 @@ import { ok, badRequest, notFound } from "../utils/response.js";
 import { getIO } from "../socket/index.js";
 import { logger } from "../config/logger.js";
 import { invalidateAllMenuCaches } from "../services/menuCacheService.js";
+import { deleteImage } from "../config/cloudinary.js";
+import { extractUploadedFile } from "../middlewares/upload.js";
+import { unwrapMultipartJsonBody } from "../middlewares/validate.js";
 
 /**
  * Notifica en tiempo real a clientes web, apps y terminales del salón
@@ -18,6 +21,7 @@ const broadcastPromotionChange = (action, promotion) => {
         action,
         id: promotion?._id ? promotion._id.toString() : promotion?.id,
         name: promotion?.name,
+        image: promotion?.image || "",
         type: promotion?.type,
         value: promotion?.value,
         audience: promotion?.audience || "both",
@@ -75,6 +79,7 @@ export const getPublicPromotions = async (req, res, next) => {
       id: promo._id.toString(),
       name: promo.name,
       description: promo.description,
+      image: promo.image || "",
       audience: promo.audience || "both",
       type: promo.type,
       value: promo.value,
@@ -102,8 +107,20 @@ export const getPublicPromotions = async (req, res, next) => {
 
 export const createPromotion = async (req, res, next) => {
   try {
+    const body = unwrapMultipartJsonBody(req.body);
+    let imageUrl = typeof body.image === "string" ? body.image.trim() : "";
+    let imagePublicId = typeof body.imagePublicId === "string" ? body.imagePublicId.trim() : "";
+
+    if (req.file) {
+      const uploaded = extractUploadedFile(req.file);
+      imageUrl = uploaded.url;
+      imagePublicId = uploaded.publicId;
+    }
+
     const promotion = new Promotion({
-      ...req.body,
+      ...body,
+      image: imageUrl,
+      imagePublicId,
       createdBy: req.user.id,
     });
 
@@ -130,14 +147,33 @@ export const createPromotion = async (req, res, next) => {
 export const updatePromotion = async (req, res, next) => {
   try {
     const { id } = req.params;
+    const body = unwrapMultipartJsonBody(req.body);
 
     const ALLOWED = [
-      "name", "description", "audience", "type", "value",
+      "name", "description", "image", "imagePublicId", "audience", "type", "value",
       "schedule", "applicableProducts", "applicableCategories", "isActive",
     ];
     const updates = Object.fromEntries(
-      Object.entries(req.body).filter(([k]) => ALLOWED.includes(k))
+      Object.entries(body).filter(([k]) => ALLOWED.includes(k))
     );
+
+    if (req.file) {
+      const existing = await Promotion.findById(id).select("imagePublicId").lean();
+      if (existing?.imagePublicId) {
+        await deleteImage(existing.imagePublicId).catch(() => {});
+      }
+      const uploaded = extractUploadedFile(req.file);
+      updates.image = uploaded.url;
+      updates.imagePublicId = uploaded.publicId;
+    } else if (updates.image === "") {
+      const existing = await Promotion.findById(id).select("imagePublicId").lean();
+      if (existing?.imagePublicId) {
+        await deleteImage(existing.imagePublicId).catch(() => {});
+      }
+      updates.imagePublicId = "";
+    } else if (updates.image && !updates.imagePublicId) {
+      updates.imagePublicId = "";
+    }
 
     if (Object.keys(updates).length === 0) {
       return badRequest(res, "No hay campos válidos para actualizar");
@@ -208,6 +244,10 @@ export const deletePromotion = async (req, res, next) => {
   try {
     const promotion = await Promotion.findByIdAndDelete(req.params.id);
     if (!promotion) return notFound(res, "Promoción no encontrada");
+
+    if (promotion.imagePublicId) {
+      await deleteImage(promotion.imagePublicId).catch(() => {});
+    }
 
     broadcastPromotionChange("deleted", promotion);
 

@@ -53,24 +53,73 @@ export const updatePermissionsSchema = z.object({
   permissions: z.record(z.boolean()),
 });
 
+/* ─────────────────── HELPERS MULTIPART / ZOD V4 ─────────────────── */
+const numCoerce = (min = 0) =>
+  z.preprocess((val) => {
+    if (val === "" || val === null || val === undefined) return undefined;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : val;
+  }, z.number().min(min));
+
+const boolCoerce = z.preprocess((val) => {
+  if (typeof val === "boolean") return val;
+  if (typeof val === "string") {
+    const lower = val.trim().toLowerCase();
+    if (lower === "true" || lower === "1") return true;
+    if (lower === "false" || lower === "0") return false;
+  }
+  return val;
+}, z.boolean());
+
+const strArrayCoerce = z.preprocess((val) => {
+  if (val === undefined || val === null || val === "") return [];
+  if (Array.isArray(val)) return val.map((v) => String(v).trim()).filter(Boolean);
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) return parsed.map((v) => String(v).trim()).filter(Boolean);
+      } catch {
+        // Fallback a string único
+      }
+    }
+    return trimmed ? [trimmed] : [];
+  }
+  return val;
+}, z.array(z.string()));
+
+const optionalImageUrl = z.preprocess(
+  (val) => (val === null || val === undefined ? undefined : String(val).trim()),
+  z.union([z.string().url(), z.literal(""), z.string().startsWith("/")]).optional()
+);
+
 /* ─────────────────── PRODUCTS ─────────────────── */
 export const createProductSchema = z.object({
   name: z.string().min(2).max(100).trim(),
   description: z.string().max(300).optional().default(""),
-  price: z.number().min(0),
-  cost: z.number().min(0).optional().default(0),
+  price: numCoerce(0),
+  cost: numCoerce(0).optional().default(0),
   category: z.string().min(1).trim(),
   subcategory: z.string().optional().default(""),
   type: z.enum(["drink", "food"]),
-  available: z.boolean().optional().default(true),
-  isActiveForPOS: z.boolean().optional().default(true),
-  image: z.string().url().optional().or(z.literal("")).default(""),
-  featured: z.boolean().optional().default(false),
-  tags: z.array(z.string()).optional().default([]),
-  preparationTime: z.number().min(0).optional().default(0),
-  isAlcohol: z.boolean().optional().default(false),
-  stockImpact: z.boolean().optional().default(true),
-  hasRecipe: z.boolean().optional().default(false),
+  drinkStyle: z.enum(["author", "classic", ""]).optional(),
+  available: boolCoerce.optional().default(true),
+  isActiveForPOS: boolCoerce.optional().default(true),
+  image: optionalImageUrl.default(""),
+  imagePublicId: z.string().optional().default(""),
+  gallery: z.array(z.object({
+    url: z.string().min(1),
+    publicId: z.string().optional().default(""),
+    order: z.number().optional().default(0),
+  })).optional(),
+  featured: boolCoerce.optional().default(false),
+  tags: strArrayCoerce.optional().default([]),
+  dietaryRestrictions: strArrayCoerce.optional().default([]),
+  preparationTime: numCoerce(0).optional().default(0),
+  isAlcohol: boolCoerce.optional().default(false),
+  stockImpact: boolCoerce.optional().default(true),
+  hasRecipe: boolCoerce.optional().default(false),
 });
 
 export const updateProductSchema = createProductSchema.partial();
@@ -84,15 +133,20 @@ export const createInventorySchema = z.object({
   name: z.string().min(2).max(80).trim(),
   category: z.string().min(1).trim(),
   unit: z.enum(UNITS).optional().default("unit"),
-  stock: z.number().min(0).optional().default(0),
-  minStock: z.number().min(0).optional().default(5),
-  maxStock: z.number().min(0).optional().default(100),
-  cost: z.number().min(0).optional().default(0),
+  stock: numCoerce(0).optional().default(0),
+  minStock: numCoerce(0).optional().default(5),
+  maxStock: numCoerce(0).optional().default(100),
+  cost: numCoerce(0).optional().default(0),
   supplier: z.string().optional().default(""),
   sector: z.enum(SECTORS).optional().default("general"),
   location: z.enum(LOCATIONS).optional().default("storage"),
   description: z.string().max(200).optional().default(""),
+  isActive: boolCoerce.optional().default(true),
+  image: optionalImageUrl.default(""),
+  imagePublicId: z.string().optional().default(""),
 });
+
+export const updateInventorySchema = createInventorySchema.partial();
 
 export const adjustStockSchema = z.object({
   amount: z.number().min(0, "amount no puede ser negativo"),

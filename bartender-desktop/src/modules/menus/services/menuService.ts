@@ -47,11 +47,7 @@ export const createMenu = async (
     // Add image file
     formData.append('image', options.imageFile);
     
-    return safeRequest<any>(api.post("/menus", formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    }));
+    return safeRequest<any>(api.post("/menus", formData));
   }
   
   // Otherwise, send as JSON
@@ -79,11 +75,7 @@ export const updateMenu = async (
     // Add image file
     formData.append('image', options.imageFile);
     
-    return safeRequest<any>(api.put(`/menus/${id}`, formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
-    }));
+    return safeRequest<any>(api.put(`/menus/${id}`, formData));
   }
   
   // Otherwise, send as JSON

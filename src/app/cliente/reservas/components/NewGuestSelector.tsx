@@ -5,7 +5,7 @@ import {
   Plus,
   Minus,
   Armchair,
-  Sparkles,
+  Compass,
   Wine,
   Sun,
   Check,
@@ -64,7 +64,7 @@ export function NewGuestSelector({
       <div className={styles.guestControlBar}>
         <div className={styles.guestMeta}>
           <h4>
-            <Users size={16} className="text-[#F0B429]" />
+            <Users size={16} className={styles.sectionIcon} aria-hidden="true" />
             Cantidad de personas
           </h4>
           <p>Ajustá comensales para calcular las mesas disponibles</p>
@@ -116,7 +116,7 @@ export function NewGuestSelector({
       <div>
         <div className={styles.zoneHeading}>
           <span className={styles.zoneHeadingTitle}>
-            <Sparkles size={15} className="text-[#F0B429]" />
+            <Compass size={15} className={styles.sectionIcon} aria-hidden="true" />
             Ambiente / Zona preferida
           </span>
           <span className={styles.zoneHeadingHint}>Sujeto a disponibilidad</span>

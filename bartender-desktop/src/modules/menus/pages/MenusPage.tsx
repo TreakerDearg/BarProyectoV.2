@@ -266,12 +266,15 @@ export default function MenusPage() {
     setSaving(true);
     setError(null);
     try {
-      const updated = await updateMenu(draftMenu._id, draftMenu, {
+      const { imageFile, ...menuPayload } = draftMenu as Menu & { imageFile?: File };
+      const updated = await updateMenu(draftMenu._id, menuPayload, {
         allowEmptyCategories: true,
+        imageFile,
       });
       setMenus((prev) =>
         prev.map((m) => (m._id === draftMenu._id ? { ...m, ...updated } : m))
       );
+      setDraftMenu((prev) => (prev ? { ...prev, ...updated, imageFile: undefined } : prev));
       setIsDirty(false);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 2500);

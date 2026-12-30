@@ -30,6 +30,7 @@ import {
   getRecipeProductRefId,
   getRecipeSalePrice,
 } from "../../utils/recipeViewHelpers";
+import ImageFieldInput from "../../../../components/shared/ImageFieldInput";
 
 export interface DesignerIngredientRow {
   inventoryItem: string;
@@ -53,6 +54,7 @@ export interface DesignerSavePayload {
   category: string;
   method: string;
   image: string;
+  imageFile?: File | null;
   isPrimary: boolean;
   parentId?: string;
   variantName?: string;
@@ -143,6 +145,7 @@ export default function RecipeDesignerView({
     initialRecipe?.method || variantParent?.method || ""
   );
   const [image, setImage] = useState<string>(initialRecipe?.image || "");
+  const [imageFile, setImageFile] = useState<File | null>(null);
   const [variantName, setVariantName] = useState<string>(
     initialRecipe?.variantName || ""
   );
@@ -277,6 +280,7 @@ export default function RecipeDesignerView({
         category: category.trim().toLowerCase() || "general",
         method: method.trim(),
         image: image.trim(),
+        imageFile,
         isPrimary: isCreatingVariant ? false : initialRecipe?.isPrimary !== false,
         parentId: isCreatingVariant
           ? variantParent?._id
@@ -743,17 +747,15 @@ export default function RecipeDesignerView({
               />
             </div>
 
-            <div>
-              <label className="text-[11px] text-[var(--dash-text-muted)] block mb-1">
-                URL de imagen Cloudinary (opcional)
-              </label>
-              <input
-                value={image}
-                onChange={(e) => setImage(e.target.value)}
-                placeholder="https://res.cloudinary.com/..."
-                className={inputCls()}
-              />
-            </div>
+            <ImageFieldInput
+              label="Imagen de la receta (opcional)"
+              value={image}
+              file={imageFile}
+              aspectClass="aspect-[16/9]"
+              helperText="PNG, JPG o WebP hasta 8 MB, o pega una URL directa."
+              onChangeFile={(file) => setImageFile(file)}
+              onChangeUrl={(url) => setImage(url)}
+            />
 
             {/* Datos de variante si aplica */}
             {(isCreatingVariant || initialRecipe?.isPrimary === false) && (
