@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookOpen, ArrowRight, Sparkles } from "lucide-react";
+import { BookOpen, ArrowRight } from "lucide-react";
 import { getPublicMenus } from "@/lib/api/bartender";
 import type { PublicMenu } from "@/lib/types/api";
 import { MenuDetailModal } from "./MenuDetailModal";
@@ -28,20 +28,18 @@ export function MenusShowcase() {
 
   return (
     <>
-      <section className="w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-4 pb-6">
-        <div className="flex items-center justify-between gap-4 mb-4">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#F0B429]/15 border border-[#F0B429]/30 flex items-center justify-center text-[#F0B429]">
-              <BookOpen size={16} />
-            </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-[#F8FAFC] leading-tight">
-                Menús de la Casa
-              </h2>
-              <p className="text-xs text-[#94A3B8]">
-                Elegí un menú para ver todas las opciones que ofrece
-              </p>
-            </div>
+      <section className="w-full max-w-[1280px] mx-auto px-5 md:px-8 pt-6 pb-4">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="w-9 h-9 rounded-[10px] bg-[var(--gold-soft)] border border-[var(--border-gold)] flex items-center justify-center text-[var(--gold-light)] shrink-0">
+            <BookOpen size={16} aria-hidden="true" />
+          </div>
+          <div>
+            <h2 className="font-[var(--font-display)] text-lg md:text-xl font-normal text-[var(--text)] leading-tight">
+              Cartas de la Casa
+            </h2>
+            <p className="text-xs text-[var(--text-dim)]">
+              Elegí una carta temática para recorrer sus secciones
+            </p>
           </div>
         </div>
 
@@ -58,31 +56,30 @@ export function MenusShowcase() {
                 key={menu._id}
                 type="button"
                 onClick={() => setSelectedMenu(menu)}
-                className="group text-left p-4 rounded-xl bg-[#0F141C] border border-white/10 hover:border-[#F0B429]/50 transition-all flex flex-col justify-between gap-3 cursor-pointer"
+                className="group text-left p-4 rounded-2xl bg-[var(--surface)] border border-[var(--border-strong)] hover:border-[var(--border-gold)] transition-colors flex flex-col justify-between gap-3 cursor-pointer"
               >
                 <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#F0B429]">
-                    <Sparkles size={11} />
-                    <span>{menu.type || "Menú Especial"}</span>
+                  <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--gold-light)]">
+                    <span>{menu.type || "Carta Especial"}</span>
                   </div>
 
-                  <h3 className="text-base font-bold text-[#F8FAFC] group-hover:text-[#F0B429] transition-colors">
+                  <h3 className="font-[var(--font-display)] text-lg font-normal text-[var(--text)] group-hover:text-[var(--gold-light)] transition-colors capitalize">
                     {menu.name}
                   </h3>
 
                   {menu.description && (
-                    <p className="text-xs text-[#94A3B8] line-clamp-2 leading-relaxed">
+                    <p className="text-xs text-[var(--text-dim)] line-clamp-2 leading-relaxed">
                       {menu.description}
                     </p>
                   )}
                 </div>
 
-                <div className="flex items-center justify-between pt-2 border-t border-white/5 text-xs">
-                  <span className="text-[#94A3B8]">
+                <div className="flex items-center justify-between pt-2.5 border-t border-[var(--border)] text-xs">
+                  <span className="text-[var(--text-muted)] tabular-nums">
                     {menu.categories?.length ?? 0} secciones · {totalItems} opciones
                   </span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-[#F0B429] group-hover:translate-x-0.5 transition-transform whitespace-nowrap">
-                    Ver menú <ArrowRight size={13} />
+                  <span className="inline-flex items-center gap-1 font-semibold text-[var(--gold-light)] whitespace-nowrap">
+                    Ver carta <ArrowRight size={13} aria-hidden="true" />
                   </span>
                 </div>
               </button>

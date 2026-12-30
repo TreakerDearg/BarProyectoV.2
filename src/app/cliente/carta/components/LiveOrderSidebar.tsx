@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ShoppingBag, Plus, Minus, Trash2, ArrowRight, Sparkles } from "lucide-react";
+import { ShoppingBag, Plus, Minus, Trash2, ArrowRight, Dices } from "lucide-react";
 import { useClienteStore } from "@/stores/useClienteStore";
 import styles from "./LiveOrderSidebar.module.css";
 
@@ -38,19 +38,18 @@ export function LiveOrderSidebar() {
 
   return (
     <aside className={styles.sidebar} aria-label="Resumen de tu comanda">
-      {/* Panel de Comanda en Vivo */}
       <div className={styles.card}>
         <div className={styles.header}>
           <div className={styles.headerLeft}>
             <div className={styles.iconBox}>
-              <ShoppingBag size={16} />
+              <ShoppingBag size={16} aria-hidden="true" />
             </div>
             <div>
               <h2 className={styles.title}>Tu Comanda</h2>
               <p className={styles.subtitle}>
                 {totalItems === 0
                   ? "Aún sin productos"
-                  : `${totalItems} ${totalItems === 1 ? "ítem" : "ítems"} en mesa`}
+                  : `${totalItems} ${totalItems === 1 ? "ítem" : "ítems"} en pedido`}
               </p>
             </div>
           </div>
@@ -62,7 +61,7 @@ export function LiveOrderSidebar() {
 
         {cart.length === 0 ? (
           <p className={styles.emptyText}>
-            Tocá <strong style={{ color: "#F0B429" }}>+ Agregar</strong> en cualquier cóctel o plato para armar tu pedido en vivo.
+            Tocá <strong className={styles.emptyStrong}>+ Agregar</strong> en cualquier cóctel o plato para armar tu pedido en vivo.
           </p>
         ) : (
           <>
@@ -73,15 +72,13 @@ export function LiveOrderSidebar() {
                     <p className={styles.itemName}>
                       {line.name}
                       {line.promoLabel && (
-                        <span style={{ marginLeft: 6, color: "#3FB950", fontSize: "0.7rem", fontWeight: 700 }}>
-                          {line.promoLabel}
-                        </span>
+                        <span className={styles.promoTag}>{line.promoLabel}</span>
                       )}
                     </p>
                     <p className={styles.itemPrice}>
                       {fmtPrice(line.price * line.quantity)}
                       {(line.originalPrice ?? line.price) > line.price && (
-                        <span style={{ marginLeft: 6, color: "#64748B", textDecoration: "line-through", fontWeight: 500 }}>
+                        <span className={styles.strikeInline}>
                           {fmtPrice((line.originalPrice ?? line.price) * line.quantity)}
                         </span>
                       )}
@@ -119,7 +116,7 @@ export function LiveOrderSidebar() {
 
             <div className={styles.footer}>
               {totalSavings > 0 && (
-                <div className={styles.subtotalRow} style={{ color: "#3FB950", fontSize: "0.76rem", marginBottom: "0.25rem" }}>
+                <div className={styles.savingsRow}>
                   <span>Ahorro por promociones</span>
                   <span>-{fmtPrice(totalSavings)}</span>
                 </div>
@@ -130,24 +127,23 @@ export function LiveOrderSidebar() {
               </div>
 
               <Link href="/cliente/pedido" className={styles.confirmBtn}>
-                <span>Confirmar Pedido</span>
-                <ArrowRight size={14} />
+                <span>Revisar y enviar</span>
+                <ArrowRight size={14} aria-hidden="true" />
               </Link>
             </div>
           </>
         )}
       </div>
 
-      {/* Acceso Interactivo a Ruleta Nebula */}
       <Link href="/cliente/ruleta" className={styles.rouletteCard}>
         <div className={styles.iconBox}>
-          <Sparkles size={17} />
+          <Dices size={17} aria-hidden="true" />
         </div>
         <div>
-          <p className={styles.rouletteEyebrow}>¿No sabés qué elegir?</p>
-          <p className={styles.rouletteTitle}>Girá la Ruleta Nebula</p>
+          <p className={styles.rouletteEyebrow}>¿Indeciso esta noche?</p>
+          <p className={styles.rouletteTitle}>Ruleta Nebula</p>
           <p className={styles.rouletteDesc}>
-            Dejá que la barra elija tu próximo trago y desbloqueá premios al instante.
+            Dejá que la barra elija tu próximo trago y desbloqueá beneficios.
           </p>
         </div>
       </Link>

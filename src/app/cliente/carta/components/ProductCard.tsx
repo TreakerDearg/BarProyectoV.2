@@ -8,15 +8,10 @@ import { useFavorites } from "@/hooks/useFavorites";
 import { useClienteStore } from "@/stores/useClienteStore";
 import styles from "./ProductCard.module.css";
 
-// ─────────────────────────────────────────────────────────────────
-// ProductCard — Nocturne Menu Card (Bento Editorial + Emblema sin foto)
-// ─────────────────────────────────────────────────────────────────
-
 interface ProductCardProps {
   product: ProductPublicDTO;
   promotion: ProductPromotion | null;
   cartQty: number;
-  panoramic?: boolean;
   onAdd: (product: ProductPublicDTO) => void;
   onOpenDetail: (product: ProductPublicDTO) => void;
 }
@@ -29,7 +24,6 @@ export const ProductCard = memo(function ProductCard({
   product,
   promotion,
   cartQty,
-  panoramic = false,
   onAdd,
   onOpenDetail,
 }: ProductCardProps) {
@@ -59,16 +53,15 @@ export const ProductCard = memo(function ProductCard({
 
   return (
     <article
-      className={`${styles.card} ${panoramic ? styles.cardPanoramic : ""} ${
-        !isAvailable ? styles.cardUnavailable : ""
-      }`}
-      aria-label={`${product.name}${!isAvailable ? " — Agotado" : ""}`}
+      className={`${styles.card} ${hasImage ? styles.cardWithImage : styles.cardCompact} ${!isAvailable ? styles.cardUnavailable : ""
+        }`}
+      aria-label={`${product.name}${!isAvailable ? " (Agotado)" : ""}`}
     >
-      {/* ── Imagen real (solo si existe) ────────────────────────── */}
+      {/* Imagen real 4:3 solo si existe */}
       {hasImage && (
         <button
           type="button"
-          className={panoramic ? styles.imageBtnPanoramic : styles.imageBtn}
+          className={styles.imageBtn}
           onClick={() => isAvailable && onOpenDetail(product)}
           aria-label={`Ver detalle de ${product.name}`}
           tabIndex={isAvailable ? 0 : -1}
@@ -96,13 +89,13 @@ export const ProductCard = memo(function ProductCard({
 
           {product.featured && isAvailable && !badgeLabel && (
             <div className={styles.featuredBadge} aria-hidden="true">
-              ✦ Destacado
+              Destacado
             </div>
           )}
         </button>
       )}
 
-      {/* ── Contenido ───────────────────────────────────────────── */}
+      {/* Contenido */}
       <div
         className={styles.content}
         onClick={() => isAvailable && onOpenDetail(product)}
@@ -115,109 +108,184 @@ export const ProductCard = memo(function ProductCard({
           }
         }}
       >
-        {/* Top Row: Emblema si no hay foto + Categoría + Badges inline */}
-        <div className={styles.topRow}>
-          {!hasImage && (
+        {hasImage ? (
+          <>
+            <div className={styles.topRow}>
+              <span className={styles.typeLabel} aria-hidden="true">
+                {isDrink ? "Bebida" : "Cocina"}
+                {product.category ? ` · ${product.category}` : ""}
+              </span>
+              {user && (
+                <button
+                  type="button"
+                  className={`${styles.favBtn} ${favActive ? styles.favBtnActive : ""}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleFavorite(product.id);
+                  }}
+                  aria-label={
+                    favActive
+                      ? `Quitar ${product.name} de favoritos`
+                      : `Guardar ${product.name} en favoritos`
+                  }
+                  aria-pressed={favActive}
+                >
+                  <Heart size={15} fill={favActive ? "currentColor" : "none"} />
+                </button>
+              )}
+            </div>
+
+            <div className={styles.textBlock}>
+              <h3 className={styles.name}>{product.name}</h3>
+              {product.description && (
+                <p className={styles.description}>{product.description}</p>
+              )}
+            </div>
+
+            <div className={styles.footer}>
+              <div className={styles.priceBlock}>
+                {strikePrice != null && (
+                  <span
+                    className={styles.strikePrice}
+                    aria-label={`Precio original: $${formatPrice(strikePrice)}`}
+                  >
+                    ${formatPrice(strikePrice)}
+                  </span>
+                )}
+                <span
+                  className={`${styles.price} ${promotion?.promoPrice != null ? styles.promoPrice : ""
+                    }`}
+                  aria-label={`Precio: $${formatPrice(displayPrice)}`}
+                >
+                  ${formatPrice(displayPrice)}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                className={`${styles.addPill} ${cartQty > 0 ? styles.addPillActive : ""}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isAvailable) onAdd(product);
+                }}
+                disabled={!isAvailable}
+                aria-label={
+                  cartQty > 0
+                    ? `${cartQty} en el pedido, agregar otro`
+                    : `Agregar ${product.name} al pedido`
+                }
+              >
+                {cartQty > 0 ? (
+                  <>
+                    <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                    <span>{cartQty}</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
+                    <span>Agregar</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </>
+        ) : (
+          /* Layout horizontal compacto para productos sin foto */
+          <div className={styles.compactRow}>
             <div className={styles.emblemBox} aria-hidden="true">
               {isDrink ? <GlassWater size={20} /> : <UtensilsCrossed size={20} />}
             </div>
-          )}
 
-          <div className={styles.topMeta}>
-            <span className={styles.typeLabel} aria-hidden="true">
-              {isDrink ? "Bebida" : "Cocina"}
-              {product.category ? ` · ${product.category}` : ""}
-            </span>
-
-            {!hasImage && (
-              <div className={styles.inlineBadges}>
+            <div className={styles.compactBody}>
+              <div className={styles.compactMetaLine}>
+                <span className={styles.typeLabel} aria-hidden="true">
+                  {isDrink ? "Bebida" : "Cocina"}
+                  {product.category ? ` · ${product.category}` : ""}
+                </span>
                 {!isAvailable && <span className={styles.inlineSoldOut}>Agotado</span>}
                 {badgeLabel && isAvailable && (
                   <span className={styles.inlinePromo}>{badgeLabel}</span>
                 )}
                 {product.featured && isAvailable && !badgeLabel && (
-                  <span className={styles.inlineFeatured}>✦ Destacado</span>
+                  <span className={styles.inlineFeatured}>Destacado</span>
                 )}
               </div>
-            )}
+
+              <h3 className={styles.name}>{product.name}</h3>
+              {product.description && (
+                <p className={styles.description}>{product.description}</p>
+              )}
+
+              <div className={styles.compactFooter}>
+                <div className={styles.priceBlock}>
+                  {strikePrice != null && (
+                    <span
+                      className={styles.strikePrice}
+                      aria-label={`Precio original: $${formatPrice(strikePrice)}`}
+                    >
+                      ${formatPrice(strikePrice)}
+                    </span>
+                  )}
+                  <span
+                    className={`${styles.price} ${promotion?.promoPrice != null ? styles.promoPrice : ""
+                      }`}
+                    aria-label={`Precio: $${formatPrice(displayPrice)}`}
+                  >
+                    ${formatPrice(displayPrice)}
+                  </span>
+                </div>
+
+                <div className={styles.compactActions}>
+                  {user && (
+                    <button
+                      type="button"
+                      className={`${styles.favBtn} ${favActive ? styles.favBtnActive : ""}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleFavorite(product.id);
+                      }}
+                      aria-label={
+                        favActive
+                          ? `Quitar ${product.name} de favoritos`
+                          : `Guardar ${product.name} en favoritos`
+                      }
+                      aria-pressed={favActive}
+                    >
+                      <Heart size={14} fill={favActive ? "currentColor" : "none"} />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    className={`${styles.addPill} ${cartQty > 0 ? styles.addPillActive : ""}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (isAvailable) onAdd(product);
+                    }}
+                    disabled={!isAvailable}
+                    aria-label={
+                      cartQty > 0
+                        ? `${cartQty} en el pedido, agregar otro`
+                        : `Agregar ${product.name} al pedido`
+                    }
+                  >
+                    {cartQty > 0 ? (
+                      <>
+                        <Check size={14} strokeWidth={2.5} aria-hidden="true" />
+                        <span>{cartQty}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
+                        <span>Agregar</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
-
-          {user && (
-            <button
-              type="button"
-              className={`${styles.favBtn} ${favActive ? styles.favBtnActive : ""}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                toggleFavorite(product.id);
-              }}
-              aria-label={
-                favActive
-                  ? `Quitar ${product.name} de favoritos`
-                  : `Guardar ${product.name} en favoritos`
-              }
-              aria-pressed={favActive}
-            >
-              <Heart size={15} fill={favActive ? "currentColor" : "none"} />
-            </button>
-          )}
-        </div>
-
-        {/* Título + Descripción */}
-        <div className={styles.textBlock}>
-          <h3 className={styles.name}>{product.name}</h3>
-          {product.description && (
-            <p className={styles.description}>{product.description}</p>
-          )}
-        </div>
-
-        {/* Footer: Precio protagonista + CTA Pill */}
-        <div className={styles.footer}>
-          <div className={styles.priceBlock}>
-            {strikePrice != null && (
-              <span
-                className={styles.strikePrice}
-                aria-label={`Precio original: $${formatPrice(strikePrice)}`}
-              >
-                ${formatPrice(strikePrice)}
-              </span>
-            )}
-            <span
-              className={`${styles.price} ${
-                promotion?.promoPrice != null ? styles.promoPrice : ""
-              }`}
-              aria-label={`Precio: $${formatPrice(displayPrice)}`}
-            >
-              ${formatPrice(displayPrice)}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            className={`${styles.addPill} ${cartQty > 0 ? styles.addPillActive : ""}`}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (isAvailable) onAdd(product);
-            }}
-            disabled={!isAvailable}
-            aria-label={
-              cartQty > 0
-                ? `${cartQty} en el pedido — agregar otro`
-                : `Agregar ${product.name} al pedido`
-            }
-          >
-            {cartQty > 0 ? (
-              <>
-                <Check size={14} strokeWidth={2.5} />
-                <span>{cartQty}</span>
-              </>
-            ) : (
-              <>
-                <Plus size={14} strokeWidth={2.5} />
-                <span>Agregar</span>
-              </>
-            )}
-          </button>
-        </div>
+        )}
       </div>
     </article>
   );

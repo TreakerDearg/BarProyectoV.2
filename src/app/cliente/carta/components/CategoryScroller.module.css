@@ -61,7 +61,7 @@
   font-weight: var(--font-semibold);
 }
 
-.pillLabel { line-height: 1; }
+.pillLabel { line-height: 1; text-transform: capitalize; }
 
 .pillCount {
   font-size: var(--text-xs);

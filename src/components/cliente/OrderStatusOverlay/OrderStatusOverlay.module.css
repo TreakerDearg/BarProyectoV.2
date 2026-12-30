@@ -1,196 +1,474 @@
-/* ================================================================
-   OrderStatusOverlay — NightGold Edition
-   Tres fases: pending (dorado) · in-progress (naranja) · completed (verde)
-================================================================ */
-
-/* ── Backdrop ─────────────────────────────────────────────────── */
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: 1000;
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  z-index: 1200;
+  background: rgba(11, 10, 9, 0.80);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem;
+  padding: 1.25rem;
 }
 
-/* ── Panel ────────────────────────────────────────────────────── */
-.panel {
-  position: relative;
-  width: min(92vw, 380px);
-  border-radius: 2rem;
-  padding: 3rem 2rem 2rem;
+/* ── Etapa 1: Enviando comanda ─────────────────────────────────── */
+.sendingCard {
+  width: min(94vw, 460px);
+  background:
+    radial-gradient(ellipse 90% 60% at 50% 0%, rgba(200, 138, 75, 0.16), transparent 65%),
+    var(--surface);
+  border: 1px solid var(--border-gold);
+  border-radius: 18px;
+  padding: 1.75rem;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
   gap: 1.25rem;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+}
+
+.sendingHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.sendingKicker {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold-light);
+}
+
+.sendingStatusDot {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+
+.liveDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--gold);
+}
+
+.sendingVisual {
+  display: flex;
+  justify-content: center;
+  padding: 0.75rem 0;
+}
+
+.sendingPulseRing {
+  width: 68px;
+  height: 68px;
+  border-radius: 9999px;
+  background: var(--gold-soft);
+  border: 1px solid var(--border-gold);
+  color: var(--gold-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sendingText {
+  text-align: center;
+}
+
+.sendingTitle {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 1.65rem;
+  font-weight: 400;
+  color: var(--text);
+  line-height: 1.15;
+}
+
+.sendingSub {
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--text-dim);
+}
+
+.progressTrack {
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--surface-3);
   overflow: hidden;
-  border: 1px solid transparent;
 }
 
-/* ── Variantes de fase ────────────────────────────────────────── */
-.phasePending {
-  background: linear-gradient(145deg, #1a1610 0%, #0f0e09 100%);
-  border-color: rgba(212, 163, 64, 0.35);
-  box-shadow:
-    0 32px 80px rgba(0, 0, 0, 0.7),
-    0 0 60px rgba(212, 163, 64, 0.12),
-    inset 0 1px 0 rgba(212, 163, 64, 0.1);
+.progressFill {
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, var(--wine) 0%, var(--gold) 65%, var(--gold-light) 100%);
+  transform-origin: left center;
 }
 
-.phasePending .iconWrap { color: var(--gold, #D4AF37); }
-.phasePending .headline { color: var(--gold-light, #E6C766); }
-.phasePending .timerBar { background: var(--gold, #D4AF37); }
-.phasePending .particle { background: var(--gold, #D4AF37); }
-.phasePending .orderId  { color: rgba(212, 163, 64, 0.6); }
-
-.phasePrep {
-  background: linear-gradient(145deg, #1a1208 0%, #100d05 100%);
-  border-color: rgba(224, 120, 40, 0.35);
-  box-shadow:
-    0 32px 80px rgba(0, 0, 0, 0.7),
-    0 0 60px rgba(224, 120, 40, 0.12),
-    inset 0 1px 0 rgba(224, 120, 40, 0.1);
+.sendingSteps {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding-top: 0.25rem;
 }
 
-.phasePrep .iconWrap { color: #E07828; }
-.phasePrep .headline { color: #F09040; }
-.phasePrep .timerBar { background: #E07828; }
-.phasePrep .particle { background: #E07828; }
-.phasePrep .orderId  { color: rgba(224, 120, 40, 0.6); }
-
-/* Flame pulse para in-progress */
-.phasePrep .iconWrap > svg {
-  animation: flamePulse 1.2s ease-in-out infinite alternate;
+.sendingStep {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
 }
 
-@keyframes flamePulse {
-  from { transform: scale(1) rotate(-3deg); filter: drop-shadow(0 0 6px #E07828); }
-  to   { transform: scale(1.1) rotate(3deg); filter: drop-shadow(0 0 16px #F09040); }
+.stepDone {
+  color: var(--green-light);
 }
 
-.phaseDone {
-  background: linear-gradient(145deg, #0d1a0d 0%, #090f09 100%);
-  border-color: rgba(52, 185, 100, 0.35);
-  box-shadow:
-    0 32px 80px rgba(0, 0, 0, 0.7),
-    0 0 60px rgba(52, 185, 100, 0.12),
-    inset 0 1px 0 rgba(52, 185, 100, 0.1);
+.stepActive {
+  color: var(--gold-light);
+  font-weight: 600;
 }
 
-.phaseDone .iconWrap { color: #34B964; }
-.phaseDone .headline { color: #4AD07C; }
-.phaseDone .timerBar { background: #34B964; }
-.phaseDone .particle { background: #34B964; }
-.phaseDone .orderId  { color: rgba(52, 185, 100, 0.6); }
+/* ── Etapa 2: Tarjeta dividida con recibo dentado ─────────────── */
+.splitCard {
+  position: relative;
+  width: min(95vw, 720px);
+  background: var(--surface);
+  border: 1px solid var(--border-gold);
+  border-radius: 20px;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 1fr;
+  box-shadow: 0 32px 84px rgba(0, 0, 0, 0.72);
+}
 
-/* ── Botón de cierre ──────────────────────────────────────────── */
+@media (min-width: 720px) {
+  .splitCard {
+    grid-template-columns: 0.9fr 1.1fr;
+  }
+}
+
 .closeBtn {
   position: absolute;
-  top: 1rem;
-  right: 1rem;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.4);
+  top: 0.85rem;
+  right: 0.85rem;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  border: 1px solid var(--border-strong);
+  background: rgba(17, 15, 14, 0.7);
+  color: var(--text-dim);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: color 150ms ease, background-color 150ms ease;
 }
 
-.closeBtn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: rgba(255, 255, 255, 0.8);
+.leftPane {
+  padding: 2.25rem 1.75rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 1.15rem;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
 }
 
-/* ── Ícono ────────────────────────────────────────────────────── */
-.iconWrap {
+@media (min-width: 720px) {
+  .leftPane {
+    border-bottom: 0;
+    border-right: 1px solid var(--border);
+  }
+}
+
+.statusIconWrap {
+  width: 74px;
+  height: 74px;
+  border-radius: 9999px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 96px;
-  height: 96px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid currentColor;
+  border: 1px solid transparent;
+}
+
+.tonePending .statusIconWrap {
+  background: var(--gold-soft);
+  border-color: var(--border-gold);
+  color: var(--gold-light);
+}
+
+.tonePrep .statusIconWrap {
+  background: var(--orange-soft);
+  border-color: var(--orange-border);
+  color: var(--orange-light);
+}
+
+.toneDone .statusIconWrap {
+  background: var(--green-soft);
+  border-color: var(--green-border);
+  color: var(--green-light);
+}
+
+.leftCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.leftHeadline {
+  font-family: var(--font-display), Georgia, serif;
+  font-size: 2rem;
+  font-weight: 400;
+  color: var(--text);
+  line-height: 1.08;
+}
+
+.leftSub {
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--text-dim);
+  max-width: 28ch;
+  margin: 0 auto;
+}
+
+.deliveryTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.85rem;
+  border-radius: 9999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.rightPane {
+  padding: 1.75rem 1.5rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  background: var(--surface);
+}
+
+/* Papel crema con borde inferior dentado */
+.paperReceipt {
   position: relative;
+  background: #F6F1E9;
+  color: #1A1614;
+  padding: 1.25rem 1.25rem 1.65rem;
+  border-radius: 6px 6px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.paperReceipt::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -10px;
+  height: 10px;
+  background:
+    linear-gradient(-45deg, transparent 7px, #F6F1E9 7px),
+    linear-gradient(45deg, transparent 7px, #F6F1E9 7px);
+  background-size: 16px 10px;
+  background-repeat: repeat-x;
+}
+
+.receiptHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px dashed rgba(26, 22, 20, 0.22);
+}
+
+.receiptOrder {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #1A1614;
+  letter-spacing: 0.04em;
+}
+
+.receiptDate {
+  font-size: 0.72rem;
+  color: rgba(26, 22, 20, 0.62);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.receiptStatusWrap {
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.receiptStatusLabel {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(26, 22, 20, 0.55);
+}
+
+.receiptStatusBadge {
+  padding: 0.2rem 0.55rem;
+  border-radius: 5px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.tonePending .receiptStatusBadge {
+  background: #F0DEC8;
+  color: #6B3F14;
+}
+
+.tonePrep .receiptStatusBadge {
+  background: #F5DDD0;
+  color: #7D3618;
+}
+
+.toneDone .receiptStatusBadge {
+  background: #CFEADB;
+  color: #1B5E3A;
+}
+
+.receiptItems {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 170px;
+  overflow-y: auto;
+}
+
+.receiptItemRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+  color: #1A1614;
+}
+
+.receiptItemName {
+  text-transform: capitalize;
+  font-weight: 500;
+  min-width: 0;
+}
+
+.receiptItemPrice {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
-  opacity: 0.9;
-  filter: drop-shadow(0 0 20px currentColor);
 }
 
-/* ── Partículas decorativas ───────────────────────────────────── */
-.particles {
-  position: absolute;
-  top: 40%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
+.receiptEmptyNote {
+  font-size: 0.8rem;
+  color: rgba(26, 22, 20, 0.7);
 }
 
-.particle {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
+.receiptTotals {
+  padding-top: 0.75rem;
+  border-top: 1px dashed rgba(26, 22, 20, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
 }
 
-/* ── Texto ────────────────────────────────────────────────────── */
-.textBlock {
+.receiptSubRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  color: rgba(26, 22, 20, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+
+.receiptTotalRow {
+  display: flex;
+  justify-content: space-between;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #1A1614;
+  padding-top: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.rightActions {
+  margin-top: 0.5rem;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+.primaryAction {
   width: 100%;
-}
-
-.headline {
-  font-family: var(--font-sans);
-  font-size: clamp(1.375rem, 4vw, 1.625rem);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
-  margin: 0;
-}
-
-.sub {
+  min-height: 44px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--gold);
+  color: #110F0E;
   font-family: var(--font-sans);
   font-size: 0.875rem;
-  color: rgba(255, 255, 255, 0.55);
-  line-height: 1.55;
-  margin: 0;
-}
-
-.orderId {
-  font-family: var(--font-sans);
-  font-size: 0.6875rem;
   font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  margin-top: 0.25rem;
+  cursor: pointer;
+  transition: background-color 150ms ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
-/* ── Barra de auto-descarte ───────────────────────────────────── */
-.timerBar {
-  position: absolute;
-  bottom: 0;
-  left: 0;
+.toneDone .primaryAction {
+  background: var(--green);
+  color: #0B0A09;
+}
+
+.secondaryAction {
   width: 100%;
-  height: 3px;
-  border-radius: 0 0 2rem 2rem;
-  transform-origin: left;
-  opacity: 0.7;
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 150ms ease;
 }
 
-/* ── Reduced motion ───────────────────────────────────────────── */
+@media (hover: hover) and (pointer: fine) {
+  .closeBtn:hover {
+    color: var(--text);
+    background: var(--surface-3);
+  }
+  .primaryAction:hover {
+    filter: brightness(1.06);
+  }
+  .secondaryAction:hover {
+    border-color: var(--border-gold);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .phasePrep .iconWrap > svg { animation: none; }
+  .primaryAction {
+    transition: background-color 150ms ease;
+  }
 }

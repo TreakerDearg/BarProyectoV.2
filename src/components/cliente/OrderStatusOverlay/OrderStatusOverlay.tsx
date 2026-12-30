@@ -1,196 +1,335 @@
 "use client";
 
-/**
- * OrderStatusOverlay
- * Animación full-screen que aparece cuando el estado del pedido cambia.
- * Tres fases:
- *   pending      → "Su orden fue tomada"      (dorado, icono check animado)
- *   in-progress  → "En preparación"           (naranja, icono fuego pulsante)
- *   completed    → "Lista para servir"        (verde, icono confeti)
- *
- * Se auto-descarta después de `autoDismissMs` ms.
- * El usuario también puede cerrar con el botón o haciendo tap fuera.
- */
-
-import { useEffect, useRef, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useEffect } from "react";
+import Link from "next/link";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  CheckCircle2, Flame, PartyPopper, X, UtensilsCrossed,
+  Check,
+  CheckCircle2,
+  Clock,
+  Flame,
+  Loader2,
+  MapPin,
+  Store,
+  UtensilsCrossed,
+  X,
 } from "lucide-react";
 import styles from "./OrderStatusOverlay.module.css";
 
-// ── Config por fase ───────────────────────────────────────────────
+export type OrderOverlayPhase = "sending" | "pending" | "in-progress" | "completed";
 
-type Phase = "pending" | "in-progress" | "completed";
-
-interface PhaseConfig {
-  headline:  string;
-  sub:       string;
-  icon:      React.ReactNode;
-  classMod:  string;   // clase modificadora del wrapper
+export interface OrderReceiptItem {
+  name: string;
+  quantity: number;
+  price: number;
 }
 
-const PHASE: Record<Phase, PhaseConfig> = {
+export interface OrderReceiptData {
+  orderId?: string;
+  createdAt?: string;
+  deliveryMode: "table" | "bar";
+  tableCode?: string | null;
+  items: OrderReceiptItem[];
+  subtotal: number;
+  discountTotal: number;
+  tipAmount: number;
+  total: number;
+}
+
+interface Props {
+  phase: OrderOverlayPhase | null;
+  orderId?: string;
+  receipt?: OrderReceiptData | null;
+  onDismiss: () => void;
+}
+
+function fmtPrice(n: number) {
+  return n.toLocaleString("es-AR", {
+    style: "currency",
+    currency: "ARS",
+    maximumFractionDigits: 0,
+  });
+}
+
+function fmtTime(iso?: string) {
+  const date = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("es-AR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+const PHASE_COPY = {
   pending: {
-    headline: "Su orden fue tomada",
-    sub:      "El equipo recibió tu pedido y lo está procesando",
-    icon:     <CheckCircle2 size={56} aria-hidden="true" />,
-    classMod: styles.phasePending,
+    headline: "¡Comanda recibida!",
+    sub: "El equipo ya tiene tu pedido en pantalla y comenzará en breve.",
+    badge: "RECIBIDO",
+    action: "Entendido",
+    mod: styles.tonePending,
   },
   "in-progress": {
     headline: "En preparación",
-    sub:      "Tus productos están siendo preparados con todo el cuidado",
-    icon:     <Flame size={56} aria-hidden="true" />,
-    classMod: styles.phasePrep,
+    sub: "Barra y cocina están preparando tus productos con cuidado.",
+    badge: "PREPARANDO",
+    action: "Seguir esperando",
+    mod: styles.tonePrep,
   },
   completed: {
-    headline: "Lista para servir",
-    sub:      "Tu orden está lista — el mozo la llevará a tu mesa",
-    icon:     <UtensilsCrossed size={56} aria-hidden="true" />,
-    classMod: styles.phaseDone,
+    headline: "¡Listo!",
+    subTable: "Tu pedido está listo. El mozo lo llevará a tu mesa.",
+    subBar: "Tu pedido está listo en la barra. Acércate para retirarlo.",
+    badge: "LISTO",
+    action: "Confirmar retiro",
+    mod: styles.toneDone,
   },
-};
+} as const;
 
-const AUTO_DISMISS_MS: Record<Phase, number> = {
-  pending:       3500,
-  "in-progress": 3000,
-  completed:     5000,
-};
+export function OrderStatusOverlay({ phase, orderId, receipt, onDismiss }: Props) {
+  const reduceMotion = useReducedMotion();
 
-// ── Props ─────────────────────────────────────────────────────────
-
-interface Props {
-  /** Fase que dispara el overlay. null = no mostrar */
-  phase:      Phase | null;
-  orderId?:   string;
-  onDismiss:  () => void;
-}
-
-// ── Componente ────────────────────────────────────────────────────
-
-export function OrderStatusOverlay({ phase, orderId, onDismiss }: Props) {
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const dismiss = useCallback(() => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    onDismiss();
-  }, [onDismiss]);
-
-  // Auto-descarte
   useEffect(() => {
-    if (!phase) return;
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(dismiss, AUTO_DISMISS_MS[phase]);
-    return () => { if (timerRef.current) clearTimeout(timerRef.current); };
-  }, [phase, dismiss]);
-
-  // Cerrar con Escape
-  useEffect(() => {
+    if (!phase || phase === "sending") return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && phase) dismiss();
+      if (e.key === "Escape") onDismiss();
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [phase, dismiss]);
+  }, [phase, onDismiss]);
 
-  const cfg = phase ? PHASE[phase] : null;
+  useEffect(() => {
+    if (!phase) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [phase]);
+
+  const effectiveOrderId = receipt?.orderId || orderId;
+  const orderCode = effectiveOrderId ? effectiveOrderId.slice(-6).toUpperCase() : "ACTIVA";
+  const isBar = receipt?.deliveryMode === "bar";
 
   return (
     <AnimatePresence>
-      {phase && cfg && (
-        /* Backdrop */
+      {phase && (
         <motion.div
           role="dialog"
           aria-modal="true"
-          aria-label={cfg.headline}
           aria-live="assertive"
+          aria-label={phase === "sending" ? "Enviando tu comanda" : PHASE_COPY[phase].headline}
           className={styles.backdrop}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.22 }}
-          onClick={dismiss}
+          transition={{ duration: 0.2 }}
+          onClick={() => {
+            if (phase !== "sending") onDismiss();
+          }}
         >
-          {/* Panel central */}
-          <motion.div
-            className={`${styles.panel} ${cfg.classMod}`}
-            initial={{ scale: 0.82, opacity: 0, y: 28 }}
-            animate={{ scale: 1,    opacity: 1, y: 0  }}
-            exit={{   scale: 0.88,  opacity: 0, y: 16 }}
-            transition={{ type: "spring", stiffness: 340, damping: 26 }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Cerrar */}
-            <button
-              type="button"
-              onClick={dismiss}
-              className={styles.closeBtn}
-              aria-label="Cerrar"
-            >
-              <X size={20} />
-            </button>
-
-            {/* Ícono animado */}
+          {phase === "sending" ? (
             <motion.div
-              className={styles.iconWrap}
-              initial={{ scale: 0, rotate: -20 }}
-              animate={{ scale: 1, rotate: 0 }}
-              transition={{ type: "spring", stiffness: 420, damping: 18, delay: 0.08 }}
+              key="sending"
+              className={styles.sendingCard}
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: -8 }}
+              transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
+              onClick={(e) => e.stopPropagation()}
             >
-              {cfg.icon}
-            </motion.div>
+              <div className={styles.sendingHeader}>
+                <span className={styles.sendingKicker}>Nebula Bar &amp; Cocina</span>
+                <span className={styles.sendingStatusDot}>
+                  <span className={styles.liveDot} aria-hidden="true" />
+                  En curso
+                </span>
+              </div>
 
-            {/* Partículas decorativas */}
-            <div className={styles.particles} aria-hidden="true">
-              {[...Array(6)].map((_, i) => (
-                <motion.span
-                  key={i}
-                  className={styles.particle}
-                  initial={{ opacity: 0, scale: 0, y: 0 }}
-                  animate={{
-                    opacity: [0, 1, 0],
-                    scale:   [0, 1, 0.5],
-                    y:       [0, -60 - i * 10],
-                    x:       [0, (i % 2 === 0 ? 1 : -1) * (20 + i * 12)],
-                  }}
-                  transition={{
-                    duration: 1.1,
-                    delay: 0.15 + i * 0.07,
-                    ease: "easeOut",
-                  }}
-                />
-              ))}
-            </div>
+              <div className={styles.sendingVisual} aria-hidden="true">
+                <div className={styles.sendingPulseRing}>
+                  <Loader2 size={28} className="animate-spin" />
+                </div>
+              </div>
 
-            {/* Texto */}
-            <motion.div
-              className={styles.textBlock}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.16, duration: 0.3 }}
-            >
-              <h2 className={styles.headline}>{cfg.headline}</h2>
-              <p  className={styles.sub}>{cfg.sub}</p>
-              {orderId && (
-                <p className={styles.orderId}>
-                  Pedido #{orderId.slice(-6).toUpperCase()}
+              <div className={styles.sendingText}>
+                <h2 className={styles.sendingTitle}>Enviando tu comanda...</h2>
+                <p className={styles.sendingSub}>
+                  Registrando tus productos y avisando a barra y cocina.
                 </p>
-              )}
-            </motion.div>
+              </div>
 
-            {/* Barra de auto-descarte */}
-            <motion.div
-              className={styles.timerBar}
-              initial={{ scaleX: 1 }}
-              animate={{ scaleX: 0 }}
-              transition={{
-                duration: AUTO_DISMISS_MS[phase] / 1000,
-                ease: "linear",
-              }}
-              style={{ originX: 0 }}
-              aria-hidden="true"
-            />
-          </motion.div>
+              <div className={styles.progressTrack} aria-hidden="true">
+                <motion.div
+                  className={styles.progressFill}
+                  initial={{ scaleX: 0.12 }}
+                  animate={{ scaleX: 0.86 }}
+                  transition={{ duration: 1.6, ease: [0.23, 1, 0.32, 1] }}
+                />
+              </div>
+
+              <ul className={styles.sendingSteps}>
+                <li className={`${styles.sendingStep} ${styles.stepDone}`}>
+                  <CheckCircle2 size={14} aria-hidden="true" />
+                  <span>Productos revisados</span>
+                </li>
+                <li className={`${styles.sendingStep} ${styles.stepActive}`}>
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                  <span>Transmitiendo a barra y cocina</span>
+                </li>
+                <li className={styles.sendingStep}>
+                  <Clock size={14} aria-hidden="true" />
+                  <span>Esperando confirmación</span>
+                </li>
+              </ul>
+            </motion.div>
+          ) : (
+            (() => {
+              const cfg = PHASE_COPY[phase];
+              const subText =
+                phase === "completed"
+                  ? isBar
+                    ? PHASE_COPY.completed.subBar
+                    : PHASE_COPY.completed.subTable
+                  : PHASE_COPY[phase].sub;
+
+              return (
+                <motion.div
+                  key={`receipt-${phase}`}
+                  className={`${styles.splitCard} ${cfg.mod}`}
+                  initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 18 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 10 }}
+                  transition={{ duration: 0.32, ease: [0.23, 1, 0.32, 1] }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    onClick={onDismiss}
+                    className={styles.closeBtn}
+                    aria-label="Cerrar ticket"
+                  >
+                    <X size={18} aria-hidden="true" />
+                  </button>
+
+                  {/* Columna izquierda: estado editorial */}
+                  <div className={styles.leftPane}>
+                    <motion.div
+                      className={styles.statusIconWrap}
+                      initial={reduceMotion ? undefined : { scale: 0.8, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      transition={{ duration: 0.35, delay: 0.08, ease: [0.23, 1, 0.32, 1] }}
+                    >
+                      {phase === "completed" ? (
+                        <Check size={34} strokeWidth={2.6} aria-hidden="true" />
+                      ) : phase === "in-progress" ? (
+                        <Flame size={34} strokeWidth={2.1} aria-hidden="true" />
+                      ) : (
+                        <UtensilsCrossed size={32} strokeWidth={2.1} aria-hidden="true" />
+                      )}
+                    </motion.div>
+
+                    <div className={styles.leftCopy}>
+                      <h2 className={styles.leftHeadline}>{cfg.headline}</h2>
+                      <p className={styles.leftSub}>{subText}</p>
+                    </div>
+
+                    <div className={styles.deliveryTag}>
+                      {isBar ? (
+                        <>
+                          <Store size={13} aria-hidden="true" />
+                          <span>Retiro en barra</span>
+                        </>
+                      ) : (
+                        <>
+                          <MapPin size={13} aria-hidden="true" />
+                          <span>
+                            Mesa{receipt?.tableCode ? ` · código ${receipt.tableCode}` : ""}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Columna derecha: recibo en papel crema dentado */}
+                  <div className={styles.rightPane}>
+                    <div className={styles.paperReceipt}>
+                      <div className={styles.receiptHead}>
+                        <div>
+                          <p className={styles.receiptOrder}>ORDEN #{orderCode}</p>
+                          <p className={styles.receiptDate}>{fmtTime(receipt?.createdAt)}</p>
+                        </div>
+                        <div className={styles.receiptStatusWrap}>
+                          <span className={styles.receiptStatusLabel}>ESTADO</span>
+                          <span className={styles.receiptStatusBadge}>{cfg.badge}</span>
+                        </div>
+                      </div>
+
+                      {receipt && receipt.items.length > 0 ? (
+                        <ul className={styles.receiptItems}>
+                          {receipt.items.map((item, idx) => (
+                            <li key={`${item.name}-${idx}`} className={styles.receiptItemRow}>
+                              <span className={styles.receiptItemName}>
+                                {item.quantity}x {item.name}
+                              </span>
+                              <span className={styles.receiptItemPrice}>
+                                {fmtPrice(item.price * item.quantity)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className={styles.receiptEmptyNote}>
+                          Tu pedido está registrado y en seguimiento en vivo.
+                        </p>
+                      )}
+
+                      {receipt && (
+                        <div className={styles.receiptTotals}>
+                          {receipt.discountTotal > 0 && (
+                            <div className={styles.receiptSubRow}>
+                              <span>Ahorro aplicado</span>
+                              <span>-{fmtPrice(receipt.discountTotal)}</span>
+                            </div>
+                          )}
+                          {receipt.tipAmount > 0 && (
+                            <div className={styles.receiptSubRow}>
+                              <span>Propina sugerida</span>
+                              <span>{fmtPrice(receipt.tipAmount)}</span>
+                            </div>
+                          )}
+                          <div className={styles.receiptTotalRow}>
+                            <span>TOTAL</span>
+                            <span>{fmtPrice(receipt.total)}</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className={styles.rightActions}>
+                      <button
+                        type="button"
+                        onClick={onDismiss}
+                        className={styles.primaryAction}
+                      >
+                        {phase === "completed" && !isBar ? "Entendido" : cfg.action}
+                      </button>
+
+                      <Link
+                        href="/cliente/carta"
+                        onClick={onDismiss}
+                        className={styles.secondaryAction}
+                      >
+                        Seguir viendo la carta
+                      </Link>
+                    </div>
+                  </div>
+                </motion.div>
+              );
+            })()
+          )}
         </motion.div>
       )}
     </AnimatePresence>

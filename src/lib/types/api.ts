@@ -131,6 +131,9 @@ export type WebShowcaseDTO = {
   homeFeatured: HomeFeaturedDTO;
   webSchedule: WebScheduleDTO;
   webPillars: WebPillarDTO[];
+  pos?: {
+    suggestedTipPercent: number;
+  };
 };
 
 export type DietaryRestriction = "vegan" | "vegetarian" | "gluten-free" | "dairy-free" | "nut-free" | "sugar-free";

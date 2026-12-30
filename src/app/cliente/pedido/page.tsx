@@ -13,12 +13,12 @@ import {
   Trash2,
   MapPin,
   Store,
-  Sparkles,
   ArrowRight,
-  Clock,
+  ReceiptText,
+  UtensilsCrossed,
 } from "lucide-react";
 
-import { getPublicProducts, createOrder } from "@/lib/api/bartender";
+import { getPublicProducts, createOrder, getWebShowcase } from "@/lib/api/bartender";
 import type { ProductPublicDTO } from "@/lib/types/api";
 import { useClienteStore } from "@/stores/useClienteStore";
 import { useOrdersStore } from "@/stores/useOrdersStore";
@@ -32,7 +32,11 @@ import {
 } from "@/lib/realtime/socket";
 import { useSocketReconnection } from "@/hooks/useSocketReconnection";
 import type { OrderStatus } from "@/lib/realtime/types";
-import { OrderStatusOverlay } from "@/components/cliente/OrderStatusOverlay/OrderStatusOverlay";
+import {
+  OrderStatusOverlay,
+  type OrderOverlayPhase,
+  type OrderReceiptData,
+} from "@/components/cliente/OrderStatusOverlay/OrderStatusOverlay";
 import { TableCodeGate } from "../carta/components/TableCodeGate";
 import ui from "./pedido-ui.module.css";
 
@@ -57,25 +61,26 @@ export default function PedidoPage() {
   const storeTableId    = useClienteStore((s) => s.tableId);
   const storeSessionId  = useClienteStore((s) => s.sessionId);
   const storeTableCode  = useClienteStore((s) => s.tableCode);
-  const setTableSession = useClienteStore((s) => s.setTableSession);
   const clearTableSession = useClienteStore((s) => s.clearTableSession);
   const syncCartWithCatalog = useClienteStore((s) => s.syncCartWithCatalog);
 
   const updateOrderStatus = useOrdersStore((s) => s.updateOrderStatus);
   const orders            = useOrdersStore((s) => s.orders);
 
-  const [products, setProducts]     = useState<ProductPublicDTO[]>([]);
-  const [deliveryMode, setDeliveryMode] = useState<"table" | "bar">(
+  const [products, setProducts]             = useState<ProductPublicDTO[]>([]);
+  const [suggestedTipPct, setSuggestedTipPct] = useState<number>(10);
+  const [deliveryMode, setDeliveryMode]     = useState<"table" | "bar">(
     storeSessionId ? "table" : "bar"
   );
-  const [tipPercent, setTipPercent] = useState<number>(0);
-  const [generalNotes, setGeneralNotes] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [tipPercent, setTipPercent]         = useState<number>(0);
+  const [generalNotes, setGeneralNotes]     = useState("");
+  const [submitting, setSubmitting]         = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err" | "info"; msg: string } | null>(null);
 
   const [currentOrderId, setCurrentOrderId]         = useState<string | null>(null);
   const [currentOrderStatus, setCurrentOrderStatus] = useState<OrderStatusStr | null>(null);
-  const [overlayPhase, setOverlayPhase]             = useState<"pending" | "in-progress" | "completed" | null>(null);
+  const [overlayPhase, setOverlayPhase]             = useState<OrderOverlayPhase | null>(null);
+  const [lastReceipt, setLastReceipt]               = useState<OrderReceiptData | null>(null);
   const shownPhasesRef = useRef<Set<string>>(new Set());
 
   useSocketReconnection();
@@ -104,6 +109,21 @@ export default function PedidoPage() {
   useEffect(() => {
     loadPublicProducts();
   }, [loadPublicProducts]);
+
+  useEffect(() => {
+    let alive = true;
+    getWebShowcase()
+      .then((data) => {
+        const rawTip = data?.pos?.suggestedTipPercent;
+        if (alive && typeof rawTip === "number" && Number.isFinite(rawTip) && rawTip >= 0) {
+          setSuggestedTipPct(Math.round(rawTip));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     initSocket();
@@ -170,6 +190,14 @@ export default function PedidoPage() {
     }
   }, [realtimeStatus, currentOrderId]);
 
+  const tipOptions = useMemo(() => {
+    const base = new Set<number>([0, 5, 10, 15]);
+    if (suggestedTipPct > 0 && suggestedTipPct <= 50) {
+      base.add(suggestedTipPct);
+    }
+    return Array.from(base).sort((a, b) => a - b);
+  }, [suggestedTipPct]);
+
   const grossSubtotal = useMemo(
     () => cart.reduce((s, i) => s + (i.originalPrice ?? i.price) * i.quantity, 0),
     [cart]
@@ -197,7 +225,6 @@ export default function PedidoPage() {
     [cart]
   );
 
-  // 3 sugerencias rápidas que no están todavía en el carrito
   const quickSuggestions = useMemo(() => {
     const inCart = new Set(cart.map((c) => c.productId));
     return products.filter((p) => p.available !== false && !inCart.has(p.id)).slice(0, 3);
@@ -210,8 +237,26 @@ export default function PedidoPage() {
     if (!cart.length) return notify("err", "Tu pedido está vacío");
     if (needsGate) return notify("err", "Ingresá el código de tu mesa o elegí Retiro en Barra");
 
+    const receiptSnapshot: OrderReceiptData = {
+      createdAt: new Date().toISOString(),
+      deliveryMode,
+      tableCode: deliveryMode === "table" ? storeTableCode : null,
+      items: cart.map((c) => ({
+        name: c.name,
+        quantity: c.quantity,
+        price: c.price,
+      })),
+      subtotal: grossSubtotal,
+      discountTotal: promoSavings,
+      tipAmount,
+      total,
+    };
+
     try {
       setSubmitting(true);
+      setLastReceipt(receiptSnapshot);
+      setOverlayPhase("sending");
+
       const notesCombined = [
         generalNotes.trim(),
         tipPercent > 0 ? `Propina sugerida: ${tipPercent}% (${fmtPrice(tipAmount)})` : "",
@@ -233,22 +278,33 @@ export default function PedidoPage() {
 
       const createdOrderId =
         order?.id ?? (order as typeof order & { _id?: string })?._id;
+      const appliedDisc = Number(order?.discountTotal || 0);
+      const finalDiscount = appliedDisc > 0 ? appliedDisc : promoSavings;
+
+      setLastReceipt({
+        ...receiptSnapshot,
+        orderId: createdOrderId,
+        discountTotal: finalDiscount,
+        total: Math.max(0, grossSubtotal - finalDiscount) + tipAmount,
+        createdAt: new Date().toISOString(),
+      });
+
       if (createdOrderId) {
         setCurrentOrderId(createdOrderId);
         setCurrentOrderStatus("pending");
         shownPhasesRef.current.add(`${createdOrderId}-pending`);
-        setOverlayPhase("pending");
       }
+      setOverlayPhase("pending");
       clearCart();
       setGeneralNotes("");
-      const appliedDisc = Number(order?.discountTotal || 0);
       notify(
         "ok",
         appliedDisc > 0
-          ? `¡Comanda enviada con ${fmtPrice(appliedDisc)} de ahorro aplicado!`
-          : "¡Comanda enviada a barra y cocina!"
+          ? `Comanda enviada con ${fmtPrice(appliedDisc)} de ahorro aplicado`
+          : "Comanda enviada a barra y cocina"
       );
     } catch (error: unknown) {
+      setOverlayPhase(null);
       notify(
         "err",
         error instanceof Error ? error.message : "No se pudo enviar el pedido"
@@ -258,20 +314,32 @@ export default function PedidoPage() {
     }
   }
 
+  function handleReopenReceipt() {
+    if (!currentOrderId) return;
+    const status = realtimeStatus;
+    const nextPhase: OrderOverlayPhase =
+      status === "completed"
+        ? "completed"
+        : status === "in-progress"
+        ? "in-progress"
+        : "pending";
+    setOverlayPhase(nextPhase);
+  }
+
   return (
     <main className={ui.page}>
       <OrderStatusOverlay
         phase={overlayPhase}
         orderId={currentOrderId ?? undefined}
+        receipt={lastReceipt}
         onDismiss={() => setOverlayPhase(null)}
       />
 
       <div className={ui.container}>
-        {/* Header Editorial */}
         <header className={ui.headerBar}>
           <div>
             <div className={ui.eyebrow}>
-              <Sparkles size={12} /> Comanda Restobar
+              <UtensilsCrossed size={12} aria-hidden="true" /> Comanda Restobar
             </div>
             <h1 className={ui.pageTitle}>
               Revisá tu <span className={ui.pageTitleGold}>Pedido</span>
@@ -281,13 +349,13 @@ export default function PedidoPage() {
           <div className={ui.modeBadge}>
             {deliveryMode === "table" && hasMesa ? (
               <>
-                <MapPin size={14} />
+                <MapPin size={14} aria-hidden="true" />
                 <span>Mesa conectada{storeTableCode ? ` · ${storeTableCode}` : ""}</span>
               </>
             ) : (
               <>
-                <Store size={14} />
-                <span>Retiro en Barra</span>
+                <Store size={14} aria-hidden="true" />
+                <span>Retiro en barra</span>
               </>
             )}
           </div>
@@ -305,23 +373,21 @@ export default function PedidoPage() {
             role="status"
           >
             {toast.type === "ok" ? (
-              <CheckCircle2 size={17} />
+              <CheckCircle2 size={17} aria-hidden="true" />
             ) : (
-              <AlertCircle size={17} />
+              <AlertCircle size={17} aria-hidden="true" />
             )}
             <span>{toast.msg}</span>
           </div>
         )}
 
-        {/* Layout Split 60 / 40 */}
         <div className={ui.splitGrid}>
-          {/* Columna Izquierda: Entrega + Ítems + Sugerencias */}
           <div className={ui.leftCol}>
-            {/* Modo de Entrega */}
+            {/* Modo de entrega */}
             <section className={ui.card}>
               <div className={ui.cardHeader}>
                 <h2 className={ui.cardTitle}>
-                  <MapPin size={16} className="text-[#F0B429]" />
+                  <MapPin size={16} className={ui.cardIcon} aria-hidden="true" />
                   ¿Dónde recibís tu comanda?
                 </h2>
               </div>
@@ -335,10 +401,10 @@ export default function PedidoPage() {
                   }`}
                 >
                   <div className={ui.deliveryIcon}>
-                    <MapPin size={17} />
+                    <MapPin size={17} aria-hidden="true" />
                   </div>
                   <div>
-                    <p className={ui.deliveryTitle}>En mi Mesa</p>
+                    <p className={ui.deliveryTitle}>En mi mesa</p>
                     <p className={ui.deliverySub}>
                       {hasMesa
                         ? `Conectada (código ${storeTableCode ?? "activo"})`
@@ -355,10 +421,10 @@ export default function PedidoPage() {
                   }`}
                 >
                   <div className={ui.deliveryIcon}>
-                    <Store size={17} />
+                    <Store size={17} aria-hidden="true" />
                   </div>
                   <div>
-                    <p className={ui.deliveryTitle}>Retiro en Barra</p>
+                    <p className={ui.deliveryTitle}>Retiro en barra</p>
                     <p className={ui.deliverySub}>Sin esperar mesa asignada</p>
                   </div>
                 </button>
@@ -377,25 +443,22 @@ export default function PedidoPage() {
                 <button
                   type="button"
                   onClick={() => clearTableSession()}
-                  className="self-start text-xs text-[#94A3B8] hover:text-[#F0B429] underline cursor-pointer bg-transparent border-0 p-0"
+                  className={ui.changeCodeBtn}
                 >
                   Cambiar código de mesa
                 </button>
               )}
             </section>
 
-            {/* Productos en el Pedido */}
+            {/* Productos en el pedido */}
             <section className={ui.card}>
               <div className={ui.cardHeader}>
                 <h2 className={ui.cardTitle}>
-                  <ShoppingBag size={16} className="text-[#F0B429]" />
+                  <ShoppingBag size={16} className={ui.cardIcon} aria-hidden="true" />
                   Productos en tu pedido ({cartCount})
                 </h2>
                 {cart.length > 0 && (
-                  <Link
-                    href="/cliente/carta"
-                    className="text-xs font-semibold text-[#F0B429] hover:underline"
-                  >
+                  <Link href="/cliente/carta" className={ui.addMoreLink}>
                     + Seguir agregando
                   </Link>
                 )}
@@ -404,15 +467,15 @@ export default function PedidoPage() {
               {cart.length === 0 ? (
                 <div className={ui.emptyBox}>
                   <div className={ui.emptyIcon}>
-                    <ShoppingBag size={26} />
+                    <ShoppingBag size={24} aria-hidden="true" />
                   </div>
                   <h3 className={ui.emptyTitle}>Tu comanda está vacía</h3>
                   <p className={ui.emptySub}>
-                    Explorá nuestra carta de cócteles de autor y cocina de fuegos para empezar tu pedido.
+                    Explorá nuestra carta de barra y cocina para armar tu próximo pedido.
                   </p>
                   <Link href="/cliente/carta" className={ui.emptyBtn}>
-                    <span>Explorar la Carta</span>
-                    <ArrowRight size={15} />
+                    <span>Explorar la carta</span>
+                    <ArrowRight size={15} aria-hidden="true" />
                   </Link>
                 </div>
               ) : (
@@ -424,20 +487,18 @@ export default function PedidoPage() {
                           <p className={ui.cartItemName}>
                             {item.name}
                             {item.promoLabel && (
-                              <span className="ml-2 text-[11px] font-bold text-[#3FB950]">
-                                {item.promoLabel}
-                              </span>
+                              <span className={ui.promoBadgeInline}>{item.promoLabel}</span>
                             )}
                           </p>
                           <p className={ui.cartItemUnit}>
                             {fmtPrice(item.price)} c/u
                             {(item.originalPrice ?? item.price) > item.price && (
-                              <span className="ml-1.5 line-through text-[#64748B]">
+                              <span className={ui.strikeText}>
                                 {fmtPrice(item.originalPrice ?? item.price)}
                               </span>
                             )}
                             {" · Subtotal "}
-                            <strong style={{ color: "#F0B429" }}>
+                            <strong className={ui.subtotalHighlight}>
                               {fmtPrice(item.price * item.quantity)}
                             </strong>
                           </p>
@@ -489,14 +550,11 @@ export default function PedidoPage() {
               )}
             </section>
 
-            {/* Sugerencias rápidas de la barra */}
+            {/* Sugerencias rápidas */}
             {quickSuggestions.length > 0 && (
               <section className={ui.card}>
                 <div className={ui.cardHeader}>
-                  <h2 className={ui.cardTitle}>
-                    <Sparkles size={16} className="text-[#F0B429]" />
-                    ¿Sumás algo más?
-                  </h2>
+                  <h2 className={ui.cardTitle}>¿Sumás algo más?</h2>
                 </div>
                 <div className={ui.upsellGrid}>
                   {quickSuggestions.map((p) => {
@@ -509,7 +567,7 @@ export default function PedidoPage() {
                         : ap.type === "FLAT"
                           ? `-$${ap.value}`
                           : ap.type === "2X1"
-                            ? "2×1"
+                            ? "2x1"
                             : "Promo"
                       : undefined;
                     return (
@@ -519,7 +577,7 @@ export default function PedidoPage() {
                           <span className={ui.upsellPrice}>
                             {fmtPrice(effPrice)}
                             {effPrice < listPrice && (
-                              <span className="ml-1 text-[10px] line-through text-[#64748B]">
+                              <span className={ui.upsellStrike}>
                                 {fmtPrice(listPrice)}
                               </span>
                             )}
@@ -553,40 +611,46 @@ export default function PedidoPage() {
             )}
           </div>
 
-          {/* Columna Derecha Sticky: Resumen + Confirmación + Estado en Vivo */}
+          {/* Columna derecha sticky */}
           <aside className={ui.rightCol}>
             <div className={ui.card}>
               <div className={ui.cardHeader}>
-                <h2 className={ui.cardTitle}>Resumen de Cuenta</h2>
-                <span className="inline-flex items-center gap-1 text-xs text-[#94A3B8]">
-                  <Clock size={12} className="text-[#F0B429]" /> ~12–15 min
-                </span>
+                <h2 className={ui.cardTitle}>Resumen de cuenta</h2>
               </div>
 
               <div>
-                <p className="text-xs font-semibold text-[#94A3B8] mb-2">
-                  Propina para el servicio
-                </p>
-                <div className={ui.tipRow}>
-                  {[0, 5, 10, 15].map((pct) => (
-                    <button
-                      key={pct}
-                      type="button"
-                      onClick={() => setTipPercent(pct)}
-                      className={`${ui.tipBtn} ${
-                        tipPercent === pct ? ui.tipBtnActive : ""
-                      }`}
-                    >
-                      {pct === 0 ? "Sin" : `${pct}%`}
-                    </button>
-                  ))}
+                <div className={ui.fieldHeaderRow}>
+                  <p className={ui.fieldLabel}>Propina para el servicio</p>
+                  {suggestedTipPct > 0 && (
+                    <span className={ui.suggestedHint}>
+                      Sugerida: {suggestedTipPct}%
+                    </span>
+                  )}
+                </div>
+                <div
+                  className={ui.tipRow}
+                  style={{ gridTemplateColumns: `repeat(${tipOptions.length}, minmax(0, 1fr))` }}
+                >
+                  {tipOptions.map((pct) => {
+                    const isSuggested = pct > 0 && pct === suggestedTipPct;
+                    return (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => setTipPercent(pct)}
+                        className={`${ui.tipBtn} ${
+                          tipPercent === pct ? ui.tipBtnActive : ""
+                        } ${isSuggested && tipPercent !== pct ? ui.tipBtnSuggested : ""}`}
+                      >
+                        {pct === 0 ? "Sin" : `${pct}%`}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <div>
-                <p className="text-xs font-semibold text-[#94A3B8] mb-1.5">
-                  Notas generales (opcional)
-                </p>
+                <p className={ui.fieldLabel}>Notas generales (opcional)</p>
                 <input
                   type="text"
                   value={generalNotes}
@@ -598,11 +662,11 @@ export default function PedidoPage() {
 
               <div className={ui.summaryLines}>
                 <div className={ui.summaryRow}>
-                  <span>Subtotal ({cartCount} ítems)</span>
+                  <span>Subtotal ({cartCount} {cartCount === 1 ? "ítem" : "ítems"})</span>
                   <span>{fmtPrice(grossSubtotal)}</span>
                 </div>
                 {promoSavings > 0 && (
-                  <div className={ui.summaryRow} style={{ color: "#3FB950" }}>
+                  <div className={`${ui.summaryRow} ${ui.summarySavings}`}>
                     <span>Descuentos y promociones</span>
                     <span>-{fmtPrice(promoSavings)}</span>
                   </div>
@@ -628,13 +692,13 @@ export default function PedidoPage() {
               >
                 {submitting ? (
                   <>
-                    <Loader2 size={16} className="animate-spin" />
-                    <span>Enviando a barra...</span>
+                    <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                    <span>Enviando comanda...</span>
                   </>
                 ) : (
                   <>
-                    <Send size={16} />
-                    <span>Enviar Comanda · {fmtPrice(total)}</span>
+                    <Send size={16} aria-hidden="true" />
+                    <span>Enviar comanda · {fmtPrice(total)}</span>
                   </>
                 )}
               </button>
@@ -643,8 +707,8 @@ export default function PedidoPage() {
             {currentOrderId && (
               <div className={ui.card}>
                 <div className={ui.cardHeader}>
-                  <h2 className={ui.cardTitle}>Estado en Tiempo Real</h2>
-                  <span className="text-xs font-bold text-[#F0B429]">
+                  <h2 className={ui.cardTitle}>Estado en tiempo real</h2>
+                  <span className={ui.orderCodeTag}>
                     #{currentOrderId.slice(-4).toUpperCase()}
                   </span>
                 </div>
@@ -660,12 +724,25 @@ export default function PedidoPage() {
                       key={st.key}
                       className={`${ui.stepPill} ${
                         realtimeStatus === st.key ? ui.stepPillActive : ""
+                      } ${
+                        st.key === "completed" && realtimeStatus === "completed"
+                          ? ui.stepPillDone
+                          : ""
                       }`}
                     >
                       {st.label}
                     </div>
                   ))}
                 </div>
+
+                <button
+                  type="button"
+                  onClick={handleReopenReceipt}
+                  className={ui.viewTicketBtn}
+                >
+                  <ReceiptText size={15} aria-hidden="true" />
+                  <span>Ver ticket</span>
+                </button>
               </div>
             )}
           </aside>

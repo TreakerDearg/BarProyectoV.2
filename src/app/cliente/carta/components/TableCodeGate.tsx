@@ -16,7 +16,7 @@
  */
 
 import { useState, useRef, useCallback, useEffect } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { Loader2, QrCode, ArrowRight, GlassWater } from "lucide-react";
 import { getTableByCode } from "@/lib/api/bartender";
 import { useClienteStore } from "@/stores/useClienteStore";
@@ -28,6 +28,7 @@ interface Props {
 }
 
 export function TableCodeGate({ onUnlocked, onSkip }: Props) {
+  const reduceMotion = useReducedMotion();
   const setTableSession = useClienteStore((s) => s.setTableSession);
 
   // Tres campos de un dígito
@@ -113,9 +114,9 @@ export function TableCodeGate({ onUnlocked, onSkip }: Props) {
 
       <motion.div
         className={styles.gateCard}
-        initial={{ scale: 0.94, y: 20, opacity: 0 }}
-        animate={{ scale: 1,    y: 0,  opacity: 1 }}
-        transition={{ type: "spring", stiffness: 300, damping: 26, delay: 0.06 }}
+        initial={reduceMotion ? { opacity: 0 } : { scale: 0.95, y: 14, opacity: 0 }}
+        animate={{ scale: 1, y: 0, opacity: 1 }}
+        transition={{ duration: 0.28, ease: [0.23, 1, 0.32, 1] }}
       >
         {/* Ícono */}
         <div className={styles.gateIcon} aria-hidden="true">
@@ -168,9 +169,9 @@ export function TableCodeGate({ onUnlocked, onSkip }: Props) {
         {success && (
           <motion.div
             className={styles.successBadge}
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: "spring", stiffness: 400, damping: 20 }}
+            initial={reduceMotion ? { opacity: 0 } : { scale: 0.88, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
           >
             <span className={styles.successDot} />
             Mesa activa

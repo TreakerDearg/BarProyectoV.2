@@ -1,29 +1,28 @@
 "use client";
 
 import { useState, useCallback, useEffect, Suspense } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Heart, Sparkles, Tag } from "lucide-react";
+import { ArrowRight, Heart, ShoppingBag, Tag, UtensilsCrossed } from "lucide-react";
 
-import { useMenu }       from "@/hooks/useMenu";
+import { useMenu } from "@/hooks/useMenu";
 import { usePromotions } from "@/hooks/usePromotions";
-import { useFavorites }  from "@/hooks/useFavorites";
+import { useFavorites } from "@/hooks/useFavorites";
 import { useClienteStore } from "@/stores/useClienteStore";
 import type { ProductPublicDTO } from "@/lib/types/api";
 
-import { MenuHero }            from "./components/MenuHero";
-import { CategoryScroller }    from "./components/CategoryScroller";
-import { SearchBar }           from "./components/SearchBar";
-import { ProductCard }         from "./components/ProductCard";
+import { MenuHero } from "./components/MenuHero";
+import { CategoryScroller } from "./components/CategoryScroller";
+import { SearchBar } from "./components/SearchBar";
+import { ProductCard } from "./components/ProductCard";
 import { ProductDetailDrawer } from "./components/ProductDetailDrawer";
-import { SkeletonGrid }        from "./components/SkeletonGrid";
-import { MenuEmptyState }      from "./components/MenuEmptyState";
-import { MenuErrorState }      from "./components/MenuErrorState";
-import { TableCodeGate }       from "./components/TableCodeGate";
-import { MenusShowcase }       from "./components/MenusShowcase";
-import { LiveOrderSidebar }    from "./components/LiveOrderSidebar";
+import { SkeletonGrid } from "./components/SkeletonGrid";
+import { MenuEmptyState } from "./components/MenuEmptyState";
+import { MenuErrorState } from "./components/MenuErrorState";
+import { TableCodeGate } from "./components/TableCodeGate";
+import { MenusShowcase } from "./components/MenusShowcase";
+import { LiveOrderSidebar } from "./components/LiveOrderSidebar";
 import styles from "./Carta.module.css";
-
-// ── Helpers ───────────────────────────────────────────────────────
 
 function groupByCategory(
   products: ProductPublicDTO[]
@@ -39,28 +38,30 @@ function groupByCategory(
   }));
 }
 
-// ── Página ────────────────────────────────────────────────────────
+function fmtPrice(n: number): string {
+  return n.toLocaleString("es-AR", {
+    style: "currency",
+    currency: "ARS",
+    maximumFractionDigits: 0,
+  });
+}
 
 function CartaContent() {
   const searchParams = useSearchParams();
-  const menu  = useMenu();
+  const menu = useMenu();
   const promos = usePromotions();
-  const { isFavorite, favorites, loading: favsLoading } = useFavorites();
+  const { isFavorite, favorites } = useFavorites();
 
-  // Carrito
-  const cart       = useClienteStore((s) => s.cart);
-  const addToCart  = useClienteStore((s) => s.addToCart);
-  const tableCode  = useClienteStore((s) => s.tableCode);
-  const user       = useClienteStore((s) => s.user);
+  const cart = useClienteStore((s) => s.cart);
+  const addToCart = useClienteStore((s) => s.addToCart);
+  const tableCode = useClienteStore((s) => s.tableCode);
+  const user = useClienteStore((s) => s.user);
 
-  // Modo favoritos
-  const [showFavs, setShowFavs]   = useState(false);
-  // Control del gate: true = omitir gate aunque no haya tableCode
+  const [showFavs, setShowFavs] = useState(false);
   const [gateSkipped, setGateSkipped] = useState(false);
 
-  const isLoggedIn        = !!user;
-  const hasTableSession   = !!tableCode;
-  // Mostrar gate solo si el usuario está autenticado y no tiene código de mesa
+  const isLoggedIn = !!user;
+  const hasTableSession = !!tableCode;
   const showGate = isLoggedIn && !hasTableSession && !gateSkipped;
   const requestedFavorites = searchParams.get("filter") === "favorites";
 
@@ -83,22 +84,22 @@ function CartaContent() {
       const effectivePrice = promo?.promoPrice ?? product.dynamicPrice ?? product.price;
 
       addToCart({
-        productId:     product.id,
-        name:          product.name,
-        quantity:      1,
-        notes:         "",
-        price:         effectivePrice,
+        productId: product.id,
+        name: product.name,
+        quantity: 1,
+        notes: "",
+        price: effectivePrice,
         originalPrice: listPrice,
-        promoType:     promo?.type,
-        promoLabel:    promo?.label,
-        promoName:     promo?.promoName,
+        promoType: promo?.type,
+        promoLabel: promo?.label,
+        promoName: promo?.promoName,
       });
     },
     [addToCart, promos]
   );
 
-  const handleOpenDetail  = useCallback((p: ProductPublicDTO) => menu.selectProduct(p),  [menu]);
-  const handleCloseDetail = useCallback(() => menu.selectProduct(null),                  [menu]);
+  const handleOpenDetail = useCallback((p: ProductPublicDTO) => menu.selectProduct(p), [menu]);
+  const handleCloseDetail = useCallback(() => menu.selectProduct(null), [menu]);
 
   const handleAddFromDetail = useCallback(
     (product: ProductPublicDTO) => {
@@ -112,38 +113,40 @@ function CartaContent() {
     [handleAdd, menu]
   );
 
-  const handlePromoProductClick = useCallback(
-    (productId: string) => {
-      const p = menu.products.find((x) => x.id === productId);
-      if (p) menu.selectProduct(p);
-    },
-    [menu]
-  );
-
   const handleClearFilters = useCallback(() => {
     menu.setActiveCategory("all");
     menu.setSearchQuery("");
     setShowFavs(false);
   }, [menu]);
 
-  // ── Productos a mostrar: normales o favoritos ─────────────────
   const displayProducts = showFavs
     ? menu.products.filter((p) => p?.id && isFavorite(p.id))
     : menu.filteredProducts;
 
   const grouped = groupByCategory(displayProducts);
 
-  // ── Gate ───────────────────────────────────────────────────────
+  const cartCount = cart.reduce((acc, l) => acc + l.quantity, 0);
+  const twoForOneSavings = cart.reduce(
+    (acc, l) =>
+      l.promoType === "2X1" && l.quantity >= 2
+        ? acc + Math.floor(l.quantity / 2) * l.price
+        : acc,
+    0
+  );
+  const cartSubtotal = Math.max(
+    0,
+    cart.reduce((acc, l) => acc + l.price * l.quantity, 0) - twoForOneSavings
+  );
+
   if (showGate) {
     return (
       <TableCodeGate
-        onUnlocked={() => { /* store ya se actualizó en el componente */ }}
+        onUnlocked={() => { /* store actualizado en TableCodeGate */ }}
         onSkip={() => setGateSkipped(true)}
       />
     );
   }
 
-  // ── Loading / Error ────────────────────────────────────────────
   if (menu.loading) {
     return (
       <main className={styles.page}>
@@ -169,27 +172,26 @@ function CartaContent() {
     ? topPromo.type === "PERCENT"
       ? `-${topPromo.value}%`
       : topPromo.type === "2X1"
-      ? "2×1"
-      : topPromo.type === "FLAT"
-      ? `-$${topPromo.value}`
-      : "PROMO"
+        ? "2x1"
+        : topPromo.type === "FLAT"
+          ? `-$${topPromo.value}`
+          : "PROMO"
     : null;
 
-  // ── Render ────────────────────────────────────────────────────
   return (
     <main className={styles.page}>
-      {/* 1. Banner Editorial: Título a la izquierda + Promo activa a la derecha */}
       <section className={styles.heroBanner}>
         <div className={styles.heroInner}>
           <div className={styles.heroLeft}>
             <span className={styles.heroEyebrow}>
-              <Sparkles size={12} /> Carta de Nebula
+              <UtensilsCrossed size={12} aria-hidden="true" /> Carta de Nebula
             </span>
             <h1 className={styles.heroTitle}>
               Nuestra <span className={styles.heroTitleGold}>Carta</span>
             </h1>
             <p className={styles.heroSubtitle}>
-              Descubrí lo que preparamos para vos esta noche: {menu.totalCount} opciones disponibles en {menu.categories.length} categorías.
+              {menu.totalCount} opciones disponibles en {menu.categories.length}{" "}
+              {menu.categories.length === 1 ? "categoría" : "categorías"} para barra y cocina.
             </p>
           </div>
 
@@ -197,7 +199,7 @@ function CartaContent() {
             <div className={styles.heroPromoCard}>
               <div className={styles.heroPromoTop}>
                 <span className={styles.heroPromoLabel}>
-                  <Tag size={12} /> Oferta activa hoy
+                  <Tag size={12} aria-hidden="true" /> Oferta activa hoy
                 </span>
                 {topPromoBadge && (
                   <span className={styles.heroPromoBadge}>{topPromoBadge}</span>
@@ -212,10 +214,8 @@ function CartaContent() {
         </div>
       </section>
 
-      {/* 2. Menús creados en el sistema */}
       <MenusShowcase />
 
-      {/* 3. Barra de Filtros Limpia (2 filas separadas, sin superposición) */}
       <div className={styles.filterBar}>
         <div className={styles.filterInner}>
           <div className={styles.controlsRow}>
@@ -262,21 +262,15 @@ function CartaContent() {
                 )}
               </button>
             ) : (
-              <button
-                type="button"
-                className={styles.favPill}
-                onClick={() => setShowFavs(false)}
-                aria-label="Iniciar sesión para usar favoritos"
-              >
-                <Heart size={13} className={styles.favHeart} />
-                <span>Favoritos al iniciar sesión</span>
-              </button>
+              <Link href="/cliente/login" className={styles.favPill}>
+                <Heart size={13} className={styles.favHeart} aria-hidden="true" />
+                <span>Favoritos</span>
+              </Link>
             )}
           </div>
         </div>
       </div>
 
-      {/* 4. Cuerpo Split 70 / 30: Catálogo izquierda + Comanda Sidebar derecha */}
       <div className={styles.splitLayout} id="menu">
         <div className={styles.mainColumn}>
           {showFavs && displayProducts.length === 0 && (
@@ -284,7 +278,7 @@ function CartaContent() {
               <Heart size={32} className={styles.favsEmptyIcon} aria-hidden="true" />
               <p className={styles.favsEmptyText}>Todavía no guardaste favoritos</p>
               <p className={styles.favsEmptySub}>
-                Tocá el corazón en cualquier producto de la carta para guardarlo
+                Tocá el corazón en cualquier producto de la carta para guardarlo.
               </p>
               <button
                 type="button"
@@ -318,11 +312,10 @@ function CartaContent() {
                         </span>
                       </div>
                       <div className={styles.grid}>
-                        {products.map((product, idx) => (
+                        {products.map((product) => (
                           <ProductCard
                             key={product.id}
                             product={product}
-                            panoramic={idx === 0}
                             promotion={promos.getProductPromotion(
                               product,
                               product.multiplierPrice ?? product.price
@@ -376,15 +369,29 @@ function CartaContent() {
         </div>
       </div>
 
-      {/* Drawer de detalle */}
+      {/* Barra inferior fija en móvil cuando hay productos en la comanda */}
+      {cartCount > 0 && (
+        <Link href="/cliente/pedido" className={styles.mobileCartBar}>
+          <span className={styles.mobileCartLeft}>
+            <ShoppingBag size={17} aria-hidden="true" />
+            <span>Ver comanda</span>
+            <span className={styles.mobileCartCount}>{cartCount}</span>
+          </span>
+          <span className={styles.mobileCartRight}>
+            <span>{fmtPrice(cartSubtotal)}</span>
+            <ArrowRight size={15} aria-hidden="true" />
+          </span>
+        </Link>
+      )}
+
       <ProductDetailDrawer
         product={menu.selectedProduct}
         promotion={
           menu.selectedProduct
             ? promos.getProductPromotion(
-                menu.selectedProduct,
-                menu.selectedProduct.multiplierPrice ?? menu.selectedProduct.price
-              )
+              menu.selectedProduct,
+              menu.selectedProduct.multiplierPrice ?? menu.selectedProduct.price
+            )
             : null
         }
         cartQty={menu.selectedProduct ? getCartQty(menu.selectedProduct.id) : 0}

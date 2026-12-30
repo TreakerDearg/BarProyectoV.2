@@ -335,6 +335,9 @@ export const getWebShowcase = async (req, res, next) => {
         homeFeatured,
         webSchedule,
         webPillars,
+        pos: {
+          suggestedTipPercent: Number(config.pos?.suggestedTipPercent ?? 10),
+        },
       },
       "Configuración web obtenida correctamente"
     );
@@ -491,6 +494,9 @@ export const updateWebShowcase = async (req, res, next) => {
           Array.isArray(populated.webPillars) && populated.webPillars.length > 0
             ? populated.webPillars
             : DEFAULT_WEB_PILLARS,
+        pos: {
+          suggestedTipPercent: Number(populated.pos?.suggestedTipPercent ?? 10),
+        },
       },
       "Portal web actualizado correctamente"
     );
