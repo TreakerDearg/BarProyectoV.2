@@ -1,6 +1,7 @@
 import type { DaySchedule, Shift, User as UserType, UserSchedule } from "../types/user";
 import type { TodayAttendanceStats } from "../services/attendanceService";
-import type { ShiftSchedule } from "../types/tracking";
+import type { EventCategory, EventColorKey, ShiftSchedule, SpecialEvent } from "../types/tracking";
+import type { CSSProperties } from "react";
 
 export const DAYS_OF_WEEK: {
   key: keyof UserSchedule;
@@ -377,4 +378,160 @@ export function getElapsedTimeLabel(iso?: string | null): string | null {
   const h = Math.floor(diffMs / 3_600_000);
   const m = Math.floor((diffMs % 3_600_000) / 60_000);
   return `${h}h ${m}m`;
+}
+
+/* =========================================================
+   FECHAS ESPECIALES POR EVENTOS
+========================================================= */
+
+export interface EventColorMeta {
+  label: string;
+  pillCls: string;
+  barCls: string;
+  dotColor: string;
+  hexPreview: string;
+}
+
+export const EVENT_COLOR_META: Record<EventColorKey, EventColorMeta> = {
+  violet: {
+    label: "Violeta",
+    pillCls: "border-[var(--dash-accent-border)] bg-[var(--dash-accent-tint)] text-[var(--dash-accent-text)]",
+    barCls: "bg-[var(--dash-accent)]",
+    dotColor: "var(--dash-accent)",
+    hexPreview: "#A78BFA",
+  },
+  gold: {
+    label: "Dorado",
+    pillCls: "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]",
+    barCls: "bg-[var(--dash-gold)]",
+    dotColor: "var(--dash-gold)",
+    hexPreview: "#F0B429",
+  },
+  cyan: {
+    label: "Cian",
+    pillCls: "border-[var(--dash-cyan-border)] bg-[var(--dash-cyan-tint)] text-[var(--dash-cyan-text)]",
+    barCls: "bg-[var(--dash-cyan)]",
+    dotColor: "var(--dash-cyan)",
+    hexPreview: "#22D3EE",
+  },
+  emerald: {
+    label: "Verde",
+    pillCls: "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]",
+    barCls: "bg-[var(--dash-success)]",
+    dotColor: "var(--dash-success)",
+    hexPreview: "#34D399",
+  },
+  rose: {
+    label: "Rojo",
+    pillCls: "border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-[var(--dash-danger-text)]",
+    barCls: "bg-[var(--dash-danger)]",
+    dotColor: "var(--dash-danger)",
+    hexPreview: "#F87171",
+  },
+};
+
+export const EVENT_CATEGORY_META: Record<
+  EventCategory,
+  { label: string; short: string; defaultColor: EventColorKey; description: string }
+> = {
+  party: {
+    label: "Fiesta / DJ",
+    short: "Fiesta",
+    defaultColor: "violet",
+    description: "Noches temáticas, DJ invitado o fechas de alta demanda.",
+  },
+  holiday: {
+    label: "Feriado / Especial hotel",
+    short: "Feriado",
+    defaultColor: "gold",
+    description: "Feriados, vísperas o celebraciones del resto-bar y hotel.",
+  },
+  private: {
+    label: "Privado / Corporativo",
+    short: "Privado",
+    defaultColor: "cyan",
+    description: "Reservas exclusivas, eventos empresariales o bodas.",
+  },
+  general: {
+    label: "Evento general",
+    short: "Evento",
+    defaultColor: "emerald",
+    description: "Fecha especial operativa con horario o dotación distinta.",
+  },
+};
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function getEventStyle(event: Pick<SpecialEvent, "colorKey" | "customColor" | "category">): {
+  className: string;
+  style?: CSSProperties;
+  dotColor: string;
+} {
+  const custom = (event.customColor || "").trim();
+  if (custom && HEX_COLOR_RE.test(custom)) {
+    return {
+      className: "border",
+      style: {
+        borderColor: `${custom}66`,
+        backgroundColor: `${custom}22`,
+        color: custom,
+      },
+      dotColor: custom,
+    };
+  }
+  const fallbackKey = EVENT_CATEGORY_META[event.category]?.defaultColor || "emerald";
+  const meta = EVENT_COLOR_META[event.colorKey] || EVENT_COLOR_META[fallbackKey];
+  return {
+    className: `border ${meta.pillCls}`,
+    dotColor: meta.dotColor,
+  };
+}
+
+export function toLocalISODate(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function getCurrentWeekDateMap(
+  referenceDate: Date = new Date()
+): Record<keyof UserSchedule, string> {
+  const ref = new Date(
+    referenceDate.getFullYear(),
+    referenceDate.getMonth(),
+    referenceDate.getDate()
+  );
+  const day = ref.getDay(); // 0 = Sun, 1 = Mon
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(ref);
+  monday.setDate(ref.getDate() + diffToMonday);
+
+  const map = {} as Record<keyof UserSchedule, string>;
+  DAYS_OF_WEEK.forEach((d, idx) => {
+    const cur = new Date(monday);
+    cur.setDate(monday.getDate() + idx);
+    map[d.key] = toLocalISODate(cur);
+  });
+  return map;
+}
+
+export function getEventsForDate(
+  events: SpecialEvent[] | undefined,
+  isoDate: string
+): SpecialEvent[] {
+  if (!Array.isArray(events) || events.length === 0 || !isoDate) return [];
+  return events.filter(
+    (ev) => ev.isActive !== false && ev.startDate <= isoDate && ev.endDate >= isoDate
+  );
+}
+
+export function formatShortEventDate(startDate: string, endDate?: string): string {
+  const fmt = (iso: string) => {
+    const [y, m, d] = iso.split("-").map(Number);
+    if (!y || !m || !d) return iso;
+    return `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
+  };
+  if (!endDate || endDate === startDate) return fmt(startDate);
+  return `${fmt(startDate)} al ${fmt(endDate)}`;
 }

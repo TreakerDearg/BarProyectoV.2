@@ -221,6 +221,54 @@ export interface EmployeePerformanceReport {
   generatedAt: string;
 }
 
+/* =========================================================
+   SPECIAL EVENT DATES
+========================================================= */
+
+export type EventCategory = "party" | "holiday" | "private" | "general";
+export type EventColorKey = "violet" | "gold" | "cyan" | "emerald" | "rose";
+export type EventMode = "replace" | "add";
+
+export interface SpecialEvent {
+  _id: string;
+  title: string;
+  category: EventCategory;
+  colorKey: EventColorKey;
+  customColor?: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  startTime: string; // HH:MM
+  endTime: string; // HH:MM
+  mode: EventMode;
+  minEmployees: number;
+  maxEmployees: number;
+  assignedEmployees: Array<
+    string | { _id: string; name: string; role?: string; station?: string; avatar?: string }
+  >;
+  notes?: string;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface SpecialEventPayload {
+  title: string;
+  category: EventCategory;
+  colorKey: EventColorKey;
+  customColor?: string;
+  startDate: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+  mode: EventMode;
+  minEmployees: number;
+  maxEmployees: number;
+  assignedEmployees: string[];
+  notes?: string;
+  isActive?: boolean;
+}
+
+
 export interface ShiftAnalysisReport {
   shiftType: string;
   dateRange: {
@@ -241,4 +289,51 @@ export interface ShiftAnalysisReport {
   recommendations: string[];
   
   generatedAt: string;
+}
+
+/* =========================================================
+   SPECIAL EVENT DATES
+========================================================= */
+
+export type EventCategory = "party" | "holiday" | "private" | "general";
+export type EventColorKey = "violet" | "gold" | "cyan" | "emerald" | "rose";
+export type EventMode = "replace" | "add";
+
+export interface SpecialEvent {
+  _id: string;
+  title: string;
+  category: EventCategory;
+  colorKey: EventColorKey;
+  customColor?: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  startTime: string; // HH:MM
+  endTime: string; // HH:MM
+  mode: EventMode;
+  minEmployees: number;
+  maxEmployees: number;
+  assignedEmployees: Array<
+    string | { _id: string; name: string; role?: string; station?: string; avatar?: string }
+  >;
+  notes?: string;
+  isActive: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface SpecialEventPayload {
+  title: string;
+  category: EventCategory;
+  colorKey: EventColorKey;
+  customColor?: string;
+  startDate: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+  mode: EventMode;
+  minEmployees: number;
+  maxEmployees: number;
+  assignedEmployees: string[];
+  notes?: string;
+  isActive?: boolean;
 }

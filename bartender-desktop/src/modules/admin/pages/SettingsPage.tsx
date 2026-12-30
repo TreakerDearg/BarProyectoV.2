@@ -18,6 +18,7 @@ import { getBackupStats, type BackupStats } from "../services/backupService";
 import { exportAuditLogs, getAuditLogs } from "../services/auditService";
 import type { AuditLog } from "../../../components/shared/AuditLogSystem";
 import { useConfigStore } from "../../../store/configStore";
+import { extractApiErrorMessage } from "../../../utils/apiError";
 import GeneralSettingsTab from "../components/settings/GeneralSettingsTab";
 import OperationsSettingsTab from "../components/settings/OperationsSettingsTab";
 import NotificationsAlertsTab from "../components/settings/NotificationsAlertsTab";
@@ -60,7 +61,7 @@ export default function SettingsPage() {
       setConfig(data);
       setGlobalConfig(data);
     } catch (err) {
-      notify("error", err instanceof Error ? err.message : "No se pudo cargar la configuración.");
+      notify("error", extractApiErrorMessage(err, "No se pudo cargar la configuración."));
     } finally {
       setLoadingConfig(false);
     }
@@ -81,7 +82,7 @@ export default function SettingsPage() {
       const res = await getAuditLogs({ limit: 80 });
       setAuditLogs(res.logs);
     } catch (err) {
-      notify("error", err instanceof Error ? err.message : "No se pudieron cargar los registros.");
+      notify("error", extractApiErrorMessage(err, "No se pudieron cargar los registros."));
     } finally {
       setLoadingAudit(false);
     }
@@ -107,7 +108,7 @@ export default function SettingsPage() {
       setGlobalConfig(updated);
       notify("success", "Configuración guardada y sincronizada en el sistema.");
     } catch (err) {
-      notify("error", err instanceof Error ? err.message : "No se pudo guardar la configuración.");
+      notify("error", extractApiErrorMessage(err, "No se pudo guardar la configuración."));
     } finally {
       setSavingConfig(false);
     }
@@ -118,7 +119,7 @@ export default function SettingsPage() {
       await exportAuditLogs();
       notify("success", "Reporte de auditoría exportado a Excel.");
     } catch (err) {
-      notify("error", err instanceof Error ? err.message : "Error al exportar auditoría.");
+      notify("error", extractApiErrorMessage(err, "Error al exportar auditoría."));
     }
   };
 
@@ -146,11 +147,10 @@ export default function SettingsPage() {
                 type="button"
                 onClick={() => setActiveTab(id)}
                 aria-current={active ? "page" : undefined}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-medium whitespace-nowrap transition-colors ${
-                  active
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-medium whitespace-nowrap transition-colors ${active
                     ? "bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] border border-[var(--dash-gold-border)]"
                     : "text-[var(--dash-text-muted)] hover:text-[var(--dash-text)] border border-transparent"
-                }`}
+                  }`}
               >
                 <Icon size={14} aria-hidden="true" />
                 <span>{label}</span>
@@ -163,11 +163,10 @@ export default function SettingsPage() {
       {toast && (
         <div
           role={toast.type === "error" ? "alert" : "status"}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-[var(--dash-radius-control)] border text-xs font-medium ${
-            toast.type === "success"
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-[var(--dash-radius-control)] border text-xs font-medium ${toast.type === "success"
               ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
               : "border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-[var(--dash-danger-text)]"
-          }`}
+            }`}
         >
           {toast.type === "success" ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
           <span>{toast.message}</span>

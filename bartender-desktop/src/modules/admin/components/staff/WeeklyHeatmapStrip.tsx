@@ -1,8 +1,11 @@
-import { Moon, Sparkles, Sun, Sunset } from "lucide-react";
+import { CalendarHeart, Moon, Sparkles, Sun, Sunset } from "lucide-react";
 import type { Shift, User } from "../../types/user";
-import type { ShiftSchedule } from "../../types/tracking";
+import type { ShiftSchedule, SpecialEvent } from "../../types/tracking";
 import {
   SHIFT_COLOR_META,
+  getCurrentWeekDateMap,
+  getEventStyle,
+  getEventsForDate,
   getWeeklyHeatmap,
   resolveEmployeeWeeklySchedule,
 } from "../../utils/staffHelpers";
@@ -10,6 +13,7 @@ import {
 interface WeeklyHeatmapStripProps {
   user: Pick<User, "_id" | "shift" | "schedule">;
   shiftSchedules?: ShiftSchedule[];
+  specialEvents?: SpecialEvent[];
   showLegend?: boolean;
 }
 
@@ -33,6 +37,7 @@ const SHIFT_ICON: Record<Shift, typeof Sun> = {
 export default function WeeklyHeatmapStrip({
   user,
   shiftSchedules = [],
+  specialEvents = [],
   showLegend = false,
 }: WeeklyHeatmapStripProps) {
   const { schedule, source } = resolveEmployeeWeeklySchedule(
@@ -41,6 +46,7 @@ export default function WeeklyHeatmapStrip({
   );
   const { days, activeDays, totalHours, uniqueTypes, modeLabel } =
     getWeeklyHeatmap(schedule, user.shift);
+  const weekDates = getCurrentWeekDateMap();
 
   const primaryType = uniqueTypes.length === 1 ? uniqueTypes[0] : null;
   const headerTone =
@@ -78,21 +84,49 @@ export default function WeeklyHeatmapStrip({
         {days.map((d) => {
           const style = d.shiftType ? SHIFT_COLOR_META[d.shiftType] : null;
           const Icon = d.shiftType ? SHIFT_ICON[d.shiftType] : null;
+          const dayEvents = getEventsForDate(specialEvents, weekDates[d.key]);
+          const primaryEvent = dayEvents[0] || null;
+          const eventVisual = primaryEvent ? getEventStyle(primaryEvent) : null;
+          const replacesDay = primaryEvent?.mode === "replace";
+          const eventTooltip = dayEvents
+            .map((ev) => `Evento: ${ev.title} (${ev.startTime}-${ev.endTime})`)
+            .join(" | ");
+
+          const cellClass =
+            replacesDay && eventVisual
+              ? eventVisual.className
+              : style
+                ? style.pillCls
+                : primaryEvent && eventVisual
+                  ? eventVisual.className
+                  : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] opacity-60";
 
           return (
             <div
               key={d.key}
-              title={`${d.label}: ${d.shiftLabel}${d.active ? ` (${d.range}, ${d.hours} h)` : ""}`}
-              className={`flex flex-col items-center justify-center rounded-lg py-1.5 border text-[10px] font-semibold transition-colors ${
-                style
-                  ? style.pillCls
-                  : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] opacity-60"
-              }`}
+              title={`${d.label}: ${d.shiftLabel}${d.active ? ` (${d.range}, ${d.hours} h)` : ""}${eventTooltip ? ` · ${eventTooltip}` : ""}`}
+              style={
+                (replacesDay || !style) && eventVisual?.style
+                  ? eventVisual.style
+                  : undefined
+              }
+              className={`relative flex flex-col items-center justify-center rounded-lg py-1.5 border text-[10px] font-semibold transition-colors ${cellClass}`}
             >
+              {primaryEvent && eventVisual && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 -right-1 w-2 h-2 rounded-full ring-1 ring-[var(--dash-surface)]"
+                  style={{ backgroundColor: eventVisual.dotColor }}
+                />
+              )}
               <span className="leading-none">{SHORT_DAY_LABEL[d.key] || d.initial}</span>
               <span className="mt-1 h-2.5 flex items-center justify-center">
-                {Icon ? (
+                {replacesDay && primaryEvent ? (
+                  <CalendarHeart size={10} aria-hidden="true" />
+                ) : Icon ? (
                   <Icon size={10} aria-hidden="true" />
+                ) : primaryEvent ? (
+                  <CalendarHeart size={10} aria-hidden="true" />
                 ) : (
                   <span className="block h-0.5 w-3 rounded-full bg-[var(--dash-border-strong)]" />
                 )}

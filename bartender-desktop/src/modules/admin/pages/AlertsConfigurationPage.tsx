@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { getSystemConfig, updateSystemConfig, type SystemConfig } from "../services/configService";
 import { useConfigStore } from "../../../store/configStore";
+import { extractApiErrorMessage } from "../../../utils/apiError";
 import NotificationsAlertsTab from "../components/settings/NotificationsAlertsTab";
 
 export default function AlertsConfigurationPage() {
@@ -34,7 +35,7 @@ export default function AlertsConfigurationPage() {
       setGlobalConfig(updated);
       notify("success", "Preferencias de canales guardadas.");
     } catch (err) {
-      notify("error", err instanceof Error ? err.message : "No se pudieron guardar.");
+      notify("error", extractApiErrorMessage(err, "No se pudieron guardar."));
     } finally {
       setSaving(false);
     }

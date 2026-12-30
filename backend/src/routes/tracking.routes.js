@@ -35,11 +35,20 @@ import {
   getPerformanceSummary,
 } from "../controllers/tracking.controller.js";
 
+import {
+  getSpecialEvents,
+  createSpecialEvent,
+  updateSpecialEvent,
+  deleteSpecialEvent,
+} from "../controllers/specialEvent.controller.js";
+
 import { protect, authorizeRoles } from "../middlewares/auth.middleware.js";
 import asyncHandler from "../middlewares/asyncHandler.js";
 
 const router = express.Router();
 const adminOnly = [protect, authorizeRoles("admin")];
+const staffAdmin = [protect, authorizeRoles("admin", "manager")];
+const allStaff = [protect, authorizeRoles("admin", "manager", "bartender", "waiter", "cashier", "kitchen")];
 
 /* =========================================================
    ACTIVITY LOGGING
@@ -61,20 +70,28 @@ router.get("/kpis/ranking", ...adminOnly, asyncHandler(getEmployeeRanking));
 /* =========================================================
    SHIFT SCHEDULES
 ========================================================= */
-router.post("/shifts/schedules", ...adminOnly, asyncHandler(createShiftSchedule));
-router.get("/shifts/schedules", ...adminOnly, asyncHandler(getShiftSchedules));
-router.put("/shifts/schedules/:id", ...adminOnly, asyncHandler(updateShiftSchedule));
-router.delete("/shifts/schedules/:id", ...adminOnly, asyncHandler(deleteShiftSchedule));
-router.post("/shifts/schedules/:id/apply-profile", ...adminOnly, asyncHandler(applyShiftScheduleToProfiles));
+router.post("/shifts/schedules", ...staffAdmin, asyncHandler(createShiftSchedule));
+router.get("/shifts/schedules", ...staffAdmin, asyncHandler(getShiftSchedules));
+router.put("/shifts/schedules/:id", ...staffAdmin, asyncHandler(updateShiftSchedule));
+router.delete("/shifts/schedules/:id", ...staffAdmin, asyncHandler(deleteShiftSchedule));
+router.post("/shifts/schedules/:id/apply-profile", ...staffAdmin, asyncHandler(applyShiftScheduleToProfiles));
+
+/* =========================================================
+   SPECIAL EVENTS
+========================================================= */
+router.get("/shifts/events", ...allStaff, asyncHandler(getSpecialEvents));
+router.post("/shifts/events", ...staffAdmin, asyncHandler(createSpecialEvent));
+router.put("/shifts/events/:id", ...staffAdmin, asyncHandler(updateSpecialEvent));
+router.delete("/shifts/events/:id", ...staffAdmin, asyncHandler(deleteSpecialEvent));
 
 /* =========================================================
    SHIFT ASSIGNMENTS
 ========================================================= */
-router.post("/shifts/assignments", ...adminOnly, asyncHandler(assignEmployeeToShift));
-router.post("/shifts/assignments/generate", ...adminOnly, asyncHandler(generateShiftAssignments));
-router.get("/shifts/assignments", ...adminOnly, asyncHandler(getShiftAssignments));
-router.put("/shifts/assignments/:id", ...adminOnly, asyncHandler(updateShiftAssignment));
-router.post("/shifts/assignments/:id/attendance", ...adminOnly, asyncHandler(registerShiftAttendance));
+router.post("/shifts/assignments", ...staffAdmin, asyncHandler(assignEmployeeToShift));
+router.post("/shifts/assignments/generate", ...staffAdmin, asyncHandler(generateShiftAssignments));
+router.get("/shifts/assignments", ...staffAdmin, asyncHandler(getShiftAssignments));
+router.put("/shifts/assignments/:id", ...staffAdmin, asyncHandler(updateShiftAssignment));
+router.post("/shifts/assignments/:id/attendance", ...staffAdmin, asyncHandler(registerShiftAttendance));
 
 /* =========================================================
    SHIFT METRICS

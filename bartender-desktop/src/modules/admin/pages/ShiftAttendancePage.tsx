@@ -3,6 +3,7 @@ import {
   Activity,
   AlertCircle,
   CalendarClock,
+  CalendarHeart,
   Clock,
   LogIn,
   LogOut,
@@ -19,17 +20,22 @@ import {
   recordCheckOut,
   type TodayAttendanceStats,
 } from "../services/attendanceService";
-import { getShiftSchedules } from "../services/trackingService";
+import { getShiftSchedules, getSpecialEvents } from "../services/trackingService";
 import type { User as UserType } from "../types/user";
-import type { ShiftSchedule } from "../types/tracking";
+import type { ShiftSchedule, SpecialEvent } from "../types/tracking";
 import {
+  EVENT_CATEGORY_META,
   ROLE_META,
   SHIFT_COLOR_META,
   SHIFT_LABELS,
   computeStaffStats,
   formatHours,
   getElapsedTimeLabel,
+  getEventStyle,
+  getEventsForDate,
+  toLocalISODate,
 } from "../utils/staffHelpers";
+import { extractApiErrorMessage } from "../../../utils/apiError";
 
 type ShiftTab = "live" | "planner";
 
@@ -38,6 +44,7 @@ export default function ShiftAttendancePage() {
   const [employees, setEmployees] = useState<UserType[]>([]);
   const [todayAttendance, setTodayAttendance] = useState<TodayAttendanceStats | null>(null);
   const [schedules, setSchedules] = useState<ShiftSchedule[]>([]);
+  const [specialEvents, setSpecialEvents] = useState<SpecialEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -46,10 +53,11 @@ export default function ShiftAttendancePage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [empRes, attRes, schRes] = await Promise.allSettled([
+      const [empRes, attRes, schRes, evRes] = await Promise.allSettled([
         getEmployees(),
         getTodayAttendance(),
         getShiftSchedules(),
+        getSpecialEvents({ isActive: true }),
       ]);
 
       if (empRes.status === "fulfilled") {
@@ -60,6 +68,9 @@ export default function ShiftAttendancePage() {
       }
       if (schRes.status === "fulfilled") {
         setSchedules(Array.isArray(schRes.value) ? schRes.value : []);
+      }
+      if (evRes.status === "fulfilled") {
+        setSpecialEvents(Array.isArray(evRes.value) ? evRes.value : []);
       }
       setError(null);
     } catch {
@@ -119,7 +130,7 @@ export default function ShiftAttendancePage() {
       });
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo fichar entrada.");
+      setError(extractApiErrorMessage(err, "No se pudo fichar entrada."));
     } finally {
       setBusyId(null);
     }
@@ -136,11 +147,16 @@ export default function ShiftAttendancePage() {
       }
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo fichar salida.");
+      setError(extractApiErrorMessage(err, "No se pudo fichar salida."));
     } finally {
       setBusyId(null);
     }
   };
+
+  const todayEvents = useMemo(
+    () => getEventsForDate(specialEvents, toLocalISODate()),
+    [specialEvents]
+  );
 
   const activeCoveragePct =
     stats.active > 0 ? Math.round((stats.onShift / stats.active) * 100) : 0;
@@ -171,8 +187,8 @@ export default function ShiftAttendancePage() {
               aria-selected={tab === "live"}
               onClick={() => setTab("live")}
               className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium ${tab === "live"
-                  ? "bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] border border-[var(--dash-gold-border)]"
-                  : "text-[var(--dash-text-muted)] border border-transparent"
+                ? "bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] border border-[var(--dash-gold-border)]"
+                : "text-[var(--dash-text-muted)] border border-transparent"
                 }`}
             >
               <Activity size={13} />
@@ -184,8 +200,8 @@ export default function ShiftAttendancePage() {
               aria-selected={tab === "planner"}
               onClick={() => setTab("planner")}
               className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-medium ${tab === "planner"
-                  ? "bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] border border-[var(--dash-gold-border)]"
-                  : "text-[var(--dash-text-muted)] border border-transparent"
+                ? "bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] border border-[var(--dash-gold-border)]"
+                : "text-[var(--dash-text-muted)] border border-transparent"
                 }`}
             >
               <CalendarClock size={13} />
@@ -289,6 +305,31 @@ export default function ShiftAttendancePage() {
           <button type="button" onClick={() => setError(null)} aria-label="Cerrar">
             <X size={13} />
           </button>
+        </div>
+      )}
+
+      {todayEvents.length > 0 && tab === "live" && (
+        <div className="space-y-2">
+          {todayEvents.map((ev) => {
+            const evStyle = getEventStyle(ev);
+            const catMeta = EVENT_CATEGORY_META[ev.category] || EVENT_CATEGORY_META.general;
+            return (
+              <div
+                key={ev._id}
+                style={evStyle.style}
+                className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl text-xs ${evStyle.className}`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <CalendarHeart size={15} className="shrink-0" />
+                  <span className="font-semibold truncate">Hoy: {ev.title}</span>
+                  <span className="opacity-85">({catMeta.label})</span>
+                </div>
+                <span className="dash-tabular font-medium shrink-0">
+                  {ev.startTime} - {ev.endTime} · {ev.mode === "replace" ? "Reemplaza turnos" : "Suma a turnos"}
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -422,10 +463,10 @@ export default function ShiftAttendancePage() {
                       <div className="h-1.5 rounded-full bg-[var(--dash-surface-subtle)] overflow-hidden">
                         <div
                           className={`h-full rounded-full ${pct >= 80
-                              ? "bg-[var(--dash-success)]"
-                              : pct > 0
-                                ? "bg-[var(--dash-gold)]"
-                                : "bg-[var(--dash-border)]"
+                            ? "bg-[var(--dash-success)]"
+                            : pct > 0
+                              ? "bg-[var(--dash-gold)]"
+                              : "bg-[var(--dash-border)]"
                             }`}
                           style={{ width: `${pct}%` }}
                         />
@@ -441,6 +482,7 @@ export default function ShiftAttendancePage() {
         <ShiftPlannerSection
           employees={employees}
           schedules={schedules}
+          specialEvents={specialEvents}
           onRefresh={loadData}
         />
       )}

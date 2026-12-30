@@ -146,7 +146,6 @@ const userSchema = new mongoose.Schema(
 
     /* ================= SCHEDULE & AVAILABILITY ================= */
     schedule: {
-      type: { default: {} },
       monday: {
         isAvailable: { type: Boolean, default: false },
         shiftType: { type: String, enum: ["morning", "afternoon", "night", "event", ""], default: "" },
@@ -207,7 +206,6 @@ const userSchema = new mongoose.Schema(
 
     /* ================= PERFORMANCE METRICS ================= */
     performance: {
-      type: { default: {} },
       totalShifts: { type: Number, default: 0 },
       totalHours: { type: Number, default: 0 },
       averageRating: { type: Number, default: 0 },
@@ -254,7 +252,6 @@ const userSchema = new mongoose.Schema(
 
     /* ================= COMPLIANCE METRICS ================= */
     compliance: {
-      type: { default: {} },
       overallScore: { type: Number, default: 100 },
       protocolAdherence: { type: Number, default: 100 },
       timeCompliance: { type: Number, default: 100 },
@@ -282,7 +279,6 @@ const userSchema = new mongoose.Schema(
 
     /* ================= ATTENDANCE TRACKING ================= */
     attendance: {
-      type: { default: {} },
       currentStatus: {
         type: String,
         enum: ["checked-in", "checked-out", "break", "absent", "late"],
@@ -381,7 +377,7 @@ userSchema.methods.checkIn = async function () {
   const now = new Date();
   const dayName = now.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase();
   const schedule = this.schedule?.[dayName];
-  
+
   if (!schedule?.isAvailable) {
     throw new Error("No está programado para trabajar hoy");
   }
@@ -401,7 +397,7 @@ userSchema.methods.checkIn = async function () {
 userSchema.methods.checkOut = async function () {
   const now = new Date();
   const lastCheckIn = this.attendance?.lastCheckIn;
-  
+
   if (!lastCheckIn) {
     throw new Error("No hay registro de check-in");
   }
@@ -419,7 +415,7 @@ userSchema.methods.checkOut = async function () {
 /* ================= PERFORMANCE METHODS ================= */
 userSchema.methods.updatePerformance = async function (metrics) {
   const updates = {};
-  
+
   if (metrics.orders) updates["performance.totalOrders"] = metrics.orders;
   if (metrics.sales) updates["performance.totalSales"] = metrics.sales;
   if (metrics.rating) updates["performance.averageRating"] = metrics.rating;

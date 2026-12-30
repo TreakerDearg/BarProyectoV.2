@@ -15,6 +15,7 @@ import {
   type SystemRole,
 } from "../constants/permissionDefinitions";
 import { updateRolePermissions } from "../services/userService";
+import { extractApiErrorMessage } from "../../../utils/apiError";
 
 const ROLE_TABS: { id: SystemRole; label: string }[] = [
   { id: "admin", label: "Administrador" },
@@ -76,10 +77,7 @@ export default function RolePermissionMatrixPage() {
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "No se pudieron guardar los permisos.",
+        text: extractApiErrorMessage(err, "No se pudieron guardar los permisos."),
       });
     } finally {
       setSaving(false);
@@ -136,8 +134,8 @@ export default function RolePermissionMatrixPage() {
                   setFeedback(null);
                 }}
                 className={`px-3.5 py-2 rounded-xl text-xs font-medium border transition-colors ${active
-                    ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
-                    : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
+                  ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
+                  : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
                   }`}
               >
                 {r.label}
@@ -158,8 +156,8 @@ export default function RolePermissionMatrixPage() {
         <div
           role={feedback.type === "error" ? "alert" : "status"}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-medium ${feedback.type === "success"
-              ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
-              : "border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-[var(--dash-danger-text)]"
+            ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
+            : "border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-[var(--dash-danger-text)]"
             }`}
         >
           {feedback.type === "success" ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
@@ -215,8 +213,8 @@ export default function RolePermissionMatrixPage() {
                         aria-label={perm.label}
                         onClick={() => togglePermission(perm.key)}
                         className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${enabled
-                            ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold)]"
-                            : "border-[var(--dash-border)] bg-[var(--dash-surface)]"
+                          ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold)]"
+                          : "border-[var(--dash-border)] bg-[var(--dash-surface)]"
                           }`}
                       >
                         <span

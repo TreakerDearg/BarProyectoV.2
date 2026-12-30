@@ -49,7 +49,7 @@ export const checkIn = async (req, res, next) => {
     if (!isPrivileged) {
       const dayName = today.toLocaleDateString("en-US", { weekday: "long" }).toLowerCase();
       const schedule = user.schedule?.[dayName];
-      
+
       if (schedule && !schedule.isAvailable) {
         return forbidden(res, "No está programado para trabajar hoy");
       }
@@ -70,12 +70,20 @@ export const checkIn = async (req, res, next) => {
       status: 'present',
     });
 
+    // Inicializar attendance si un documento heredado lo tenía en null
+    if (!user.attendance || typeof user.attendance !== "object") {
+      await User.updateOne({ _id: userId }, { $set: { attendance: {} } });
+    }
+
     // Actualizar estado del usuario
+    const now = new Date();
     await User.findByIdAndUpdate(userId, {
-      station: effectiveStation,
-      "attendance.currentStatus": "checked-in",
-      "attendance.lastCheckIn": new Date(),
-      "attendance.currentShiftStart": new Date(),
+      $set: {
+        station: effectiveStation,
+        "attendance.currentStatus": "checked-in",
+        "attendance.lastCheckIn": now,
+        "attendance.currentShiftStart": now,
+      },
       $inc: { "attendance.thisMonth.present": 1 },
     });
 
@@ -101,7 +109,7 @@ export const checkOut = async (req, res, next) => {
 
     if (!attendance) {
       // Si el perfil quedó trabado en "checked-in" sin registro abierto, reconciliar estado
-      const userDoc = await User.findById(userId).select("attendance.currentStatus").lean();
+      const userDoc = await User.findById(userId).select("attendance").lean();
       if (userDoc?.attendance?.currentStatus === "checked-in") {
         await User.findByIdAndUpdate(userId, {
           $set: {
@@ -117,6 +125,23 @@ export const checkOut = async (req, res, next) => {
         );
       }
       return notFound(res, "No hay check-in activo para cerrar");
+    }
+
+    // Asegurar subdocumentos en documentos heredados con null
+    const userGuard = await User.findById(userId).select("attendance performance").lean();
+    if (userGuard) {
+      const initPatch = {};
+      if (!userGuard.attendance || typeof userGuard.attendance !== "object") {
+        initPatch.attendance = {};
+      } else if (!userGuard.attendance.thisMonth || typeof userGuard.attendance.thisMonth !== "object") {
+        initPatch["attendance.thisMonth"] = { present: 0, absent: 0, late: 0, totalHours: 0 };
+      }
+      if (!userGuard.performance || typeof userGuard.performance !== "object") {
+        initPatch.performance = {};
+      }
+      if (Object.keys(initPatch).length > 0) {
+        await User.updateOne({ _id: userId }, { $set: initPatch });
+      }
     }
 
     // Calcular horas trabajadas (seguro ante relojes/fechas)

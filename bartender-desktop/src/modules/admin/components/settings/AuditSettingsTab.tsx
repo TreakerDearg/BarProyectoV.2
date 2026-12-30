@@ -2,6 +2,7 @@ import { useState } from "react";
 import { RefreshCw, Shield, X, Loader2 } from "lucide-react";
 import AuditLogSystem, { type AuditLog } from "../../../../components/shared/AuditLogSystem";
 import api from "../../../../services/api";
+import { extractApiErrorMessage } from "../../../../utils/apiError";
 
 interface AuditSettingsTabProps {
   logs: AuditLog[];
@@ -35,7 +36,7 @@ export default function AuditSettingsTab({
       await onRefresh();
       onNotify("success", `Se depuraron ${deletedCount} registros anteriores a ${beforeDate}.`);
     } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "No se pudieron depurar los registros.");
+      onNotify("error", extractApiErrorMessage(err, "No se pudieron depurar los registros."));
     } finally {
       setClearing(false);
     }

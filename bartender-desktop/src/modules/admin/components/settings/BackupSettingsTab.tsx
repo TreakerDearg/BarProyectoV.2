@@ -5,6 +5,7 @@ import {
   restoreDatabaseBackup,
   type BackupStats,
 } from "../../services/backupService";
+import { extractApiErrorMessage } from "../../../../utils/apiError";
 
 interface BackupSettingsTabProps {
   stats: BackupStats | null;
@@ -44,7 +45,7 @@ export default function BackupSettingsTab({
       onNotify("success", "Respaldo JSON descargado correctamente.");
       await onRefresh();
     } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "No se pudo descargar el respaldo.");
+      onNotify("error", extractApiErrorMessage(err, "No se pudo descargar el respaldo."));
     } finally {
       setDownloading(false);
     }
@@ -82,7 +83,7 @@ export default function BackupSettingsTab({
       const total = Object.values(counts || {}).reduce((a, b) => a + Number(b || 0), 0);
       onNotify("success", `Restauración completada: ${total} registro(s) procesado(s).`);
     } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "Error al restaurar el respaldo.");
+      onNotify("error", extractApiErrorMessage(err, "Error al restaurar el respaldo."));
     } finally {
       setRestoring(false);
     }

@@ -27,6 +27,7 @@ import {
   type AttendanceRecord,
 } from "../services/attendanceService";
 import { changePassword } from "../services/userService";
+import { extractApiErrorMessage } from "../../../utils/apiError";
 import {
   ALL_PERMISSION_KEYS,
   DEFAULT_ROLE_PERMISSIONS,
@@ -104,14 +105,12 @@ function SwitchControl({
       aria-checked={checked}
       aria-label={label}
       onClick={() => onChange(!checked)}
-      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
-        checked ? activeCls : "border-[var(--dash-border)] bg-[var(--dash-surface)]"
-      }`}
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${checked ? activeCls : "border-[var(--dash-border)] bg-[var(--dash-surface)]"
+        }`}
     >
       <span
-        className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${
-          checked ? "translate-x-[18px]" : "translate-x-[2px]"
-        }`}
+        className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-[18px]" : "translate-x-[2px]"
+          }`}
       />
     </button>
   );
@@ -264,7 +263,7 @@ function DrawerContent({
     } catch (err) {
       setFeedback({
         type: "err",
-        text: err instanceof Error ? err.message : "No se pudo actualizar el fichaje.",
+        text: extractApiErrorMessage(err, "No se pudo actualizar el fichaje."),
       });
     } finally {
       setCheckBusy(false);
@@ -301,7 +300,7 @@ function DrawerContent({
     } catch (err) {
       setFeedback({
         type: "err",
-        text: err instanceof Error ? err.message : "No se pudo guardar la ficha.",
+        text: extractApiErrorMessage(err, "No se pudo guardar la ficha."),
       });
     } finally {
       setSaving(false);
@@ -322,7 +321,7 @@ function DrawerContent({
     } catch (err) {
       setPwMsg({
         type: "err",
-        text: err instanceof Error ? err.message : "Error al actualizar.",
+        text: extractApiErrorMessage(err, "Error al actualizar."),
       });
     } finally {
       setPwSaving(false);
@@ -374,11 +373,10 @@ function DrawerContent({
                     {roleMeta.label}
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                      isCheckedIn
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${isCheckedIn
                         ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
                         : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)]"
-                    }`}
+                      }`}
                   >
                     {isCheckedIn ? `En turno${elapsed ? ` (${elapsed})` : ""}` : "Fuera de servicio"}
                   </span>
@@ -399,11 +397,10 @@ function DrawerContent({
                   type="button"
                   disabled={checkBusy}
                   onClick={handleQuickAttendance}
-                  className={`hidden sm:inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold border transition-colors disabled:opacity-60 ${
-                    isCheckedIn
+                  className={`hidden sm:inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-semibold border transition-colors disabled:opacity-60 ${isCheckedIn
                       ? "border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-[var(--dash-danger-text)]"
                       : "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
-                  }`}
+                    }`}
                 >
                   {checkBusy ? (
                     <Loader2 size={12} className="animate-spin" />
@@ -464,11 +461,10 @@ function DrawerContent({
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className={`px-3 py-2.5 text-xs font-medium border-b-2 whitespace-nowrap transition-colors ${
-                tab === t.id
+              className={`px-3 py-2.5 text-xs font-medium border-b-2 whitespace-nowrap transition-colors ${tab === t.id
                   ? "border-[var(--dash-gold)] text-[var(--dash-gold-text)]"
                   : "border-transparent text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
-              }`}
+                }`}
             >
               {t.label}
             </button>
@@ -480,11 +476,10 @@ function DrawerContent({
           {feedback && (
             <div
               role={feedback.type === "err" ? "alert" : "status"}
-              className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-medium ${
-                feedback.type === "ok"
+              className={`flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-medium ${feedback.type === "ok"
                   ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
                   : "border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-[var(--dash-danger-text)]"
-              }`}
+                }`}
             >
               {feedback.type === "ok" ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
               <span>{feedback.text}</span>
@@ -567,11 +562,10 @@ function DrawerContent({
                         key={opt.value}
                         type="button"
                         onClick={() => handleRoleChange(opt.value)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${
-                          active
+                        className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${active
                             ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
                             : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
-                        }`}
+                          }`}
                       >
                         {opt.label}
                       </button>
@@ -655,11 +649,10 @@ function DrawerContent({
                 </div>
                 {pwMsg && (
                   <p
-                    className={`text-[11px] ${
-                      pwMsg.type === "ok"
+                    className={`text-[11px] ${pwMsg.type === "ok"
                         ? "text-[var(--dash-success-text)]"
                         : "text-[var(--dash-danger-text)]"
-                    }`}
+                      }`}
                   >
                     {pwMsg.text}
                   </p>
@@ -719,11 +712,10 @@ function DrawerContent({
                   return (
                     <div
                       key={d.key}
-                      className={`rounded-xl border p-3 space-y-2.5 transition-colors ${
-                        colorStyle
+                      className={`rounded-xl border p-3 space-y-2.5 transition-colors ${colorStyle
                           ? colorStyle.pillCls
                           : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)]"
-                      }`}
+                        }`}
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-3">
@@ -981,16 +973,16 @@ function DrawerContent({
                           Entrada:{" "}
                           {rec.checkIn?.time
                             ? new Date(rec.checkIn.time).toLocaleTimeString("es-AR", {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
                             : "--"}{" "}
                           · Salida:{" "}
                           {rec.checkOut?.time
                             ? new Date(rec.checkOut.time).toLocaleTimeString("es-AR", {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
                             : "En curso"}
                         </p>
                       </div>

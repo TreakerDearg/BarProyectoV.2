@@ -64,6 +64,12 @@
   --dash-danger-tint: rgba(248, 113, 113, 0.14);
   --dash-danger-border: rgba(248, 113, 113, 0.34);
 
+  /* Cian Eventos Privados / Corporativos */
+  --dash-cyan: #22D3EE;
+  --dash-cyan-text: #67E8F9;
+  --dash-cyan-tint: rgba(34, 211, 238, 0.14);
+  --dash-cyan-border: rgba(34, 211, 238, 0.34);
+
   /* Info / Alias violeta suave */
   --dash-info: #A78BFA;
   --dash-info-text: #C4B5FD;
@@ -120,6 +126,11 @@
   --dash-danger-text: #B91C1C;
   --dash-danger-tint: #FEF2F2;
   --dash-danger-border: rgba(220, 38, 38, 0.28);
+
+  --dash-cyan: #0284C7;
+  --dash-cyan-text: #0369A1;
+  --dash-cyan-tint: #E0F2FE;
+  --dash-cyan-border: rgba(2, 132, 199, 0.30);
 
   --dash-info: #7C3AED;
   --dash-info-text: #6D28D9;

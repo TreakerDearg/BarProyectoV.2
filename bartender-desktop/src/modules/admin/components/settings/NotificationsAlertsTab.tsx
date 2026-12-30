@@ -27,6 +27,7 @@ import {
 import type { NotificationsConfig, SystemConfig } from "../../services/configService";
 import { sendTestNotification } from "../../../../services/notificationService";
 import { useNotifications } from "../../../../components/shared/notificationContext";
+import { extractApiErrorMessage } from "../../../../utils/apiError";
 import AlertRuleBuilder from "../AlertRuleBuilder";
 import AlertDashboard from "../AlertDashboard";
 
@@ -94,7 +95,7 @@ export default function NotificationsAlertsTab({
       setRules(rulesData);
       setStats(statsData);
     } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "No se pudieron cargar las alertas.");
+      onNotify("error", extractApiErrorMessage(err, "No se pudieron cargar las alertas."));
     } finally {
       setLoading(false);
     }
@@ -118,7 +119,7 @@ export default function NotificationsAlertsTab({
       setEditingRule(null);
       await loadData();
     } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "No se pudo guardar la regla.");
+      onNotify("error", extractApiErrorMessage(err, "No se pudo guardar la regla."));
     } finally {
       setSavingRule(false);
     }
@@ -130,7 +131,7 @@ export default function NotificationsAlertsTab({
       await toggleAlertRule(rule._id, !rule.enabled);
       await loadData();
     } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "No se pudo cambiar el estado.");
+      onNotify("error", extractApiErrorMessage(err, "No se pudo cambiar el estado."));
     }
   };
 
@@ -141,7 +142,7 @@ export default function NotificationsAlertsTab({
       onNotify("success", "Regla eliminada.");
       await loadData();
     } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "No se pudo eliminar la regla.");
+      onNotify("error", extractApiErrorMessage(err, "No se pudo eliminar la regla."));
     }
   };
 
@@ -155,7 +156,7 @@ export default function NotificationsAlertsTab({
         `${rule.name}: ${res.message}`
       );
     } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "Error al probar la regla.");
+      onNotify("error", extractApiErrorMessage(err, "Error al probar la regla."));
     } finally {
       setTestingId(null);
     }
@@ -170,7 +171,7 @@ export default function NotificationsAlertsTab({
       setHistoryRefreshKey((k) => k + 1);
       await refreshNotifications();
     } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "No se pudieron evaluar las reglas.");
+      onNotify("error", extractApiErrorMessage(err, "No se pudieron evaluar las reglas."));
     } finally {
       setEvaluating(false);
     }
@@ -183,7 +184,7 @@ export default function NotificationsAlertsTab({
       onNotify("success", "Notificación de prueba enviada a la campana lateral.");
       await refreshNotifications();
     } catch (err) {
-      onNotify("error", err instanceof Error ? err.message : "Error al enviar prueba.");
+      onNotify("error", extractApiErrorMessage(err, "Error al enviar prueba."));
     } finally {
       setSendingTest(false);
     }

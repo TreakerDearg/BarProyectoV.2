@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AlertCircle, Loader2, UserCheck, X } from "lucide-react";
 import { promoteToEmployee } from "../services/userService";
+import { extractApiErrorMessage } from "../../../utils/apiError";
 import type { Role, Shift, User } from "../types/user";
 
 interface PromoteModalProps {
@@ -36,7 +37,7 @@ export default function PromoteModal({ user, onClose, onSuccess }: PromoteModalP
       );
       onSuccess(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudo cambiar el rol.");
+      setError(extractApiErrorMessage(err, "No se pudo cambiar el rol."));
     } finally {
       setSaving(false);
     }

@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import type { User as UserType, Shift } from "../../types/user";
-import type { ShiftSchedule } from "../../types/tracking";
+import type { ShiftSchedule, SpecialEvent } from "../../types/tracking";
 import {
   applyShiftScheduleToProfiles,
   createShiftSchedule,
@@ -25,13 +25,20 @@ import {
   DAYS_OF_WEEK,
   SHIFT_COLOR_META,
   SHIFT_LABELS,
+  getCurrentWeekDateMap,
+  getEventStyle,
+  getEventsForDate,
   getWeeklyHeatmap,
   resolveEmployeeWeeklySchedule,
+  toLocalISODate,
 } from "../../utils/staffHelpers";
+import { extractApiErrorMessage } from "../../../../utils/apiError";
+import SpecialEventsSection from "./SpecialEventsSection";
 
 interface ShiftPlannerSectionProps {
   employees: UserType[];
   schedules: ShiftSchedule[];
+  specialEvents?: SpecialEvent[];
   onRefresh: () => Promise<void>;
 }
 
@@ -77,13 +84,14 @@ const SHORT_DAY_MAP: Record<string, string> = {
 };
 
 function todayISO(): string {
-  return new Date().toISOString().split("T")[0];
+  return toLocalISODate();
 }
 
 function addDaysISO(base: string, days: number): string {
-  const d = new Date(`${base}T00:00:00`);
-  d.setDate(d.getDate() + days);
-  return d.toISOString().split("T")[0];
+  const [y, m, d] = base.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + days);
+  return toLocalISODate(dt);
 }
 
 interface ScheduleDraft {
@@ -118,9 +126,11 @@ const EMPTY_DRAFT: ScheduleDraft = {
 export default function ShiftPlannerSection({
   employees,
   schedules,
+  specialEvents = [],
   onRefresh,
 }: ShiftPlannerSectionProps) {
   const activeEmployees = employees.filter((e) => e.isActive !== false);
+  const weekDates = getCurrentWeekDateMap();
 
   const [startDate, setStartDate] = useState(todayISO());
   const [endDate, setEndDate] = useState(() => addDaysISO(todayISO(), 6));
@@ -167,18 +177,23 @@ export default function ShiftPlannerSection({
         overwrite,
         applyToProfiles,
       });
+      const eventsNote =
+        res.eventsApplied && res.eventsApplied > 0
+          ? `, ${res.eventsApplied} de eventos`
+          : "";
+      const warningNote =
+        Array.isArray(res.warnings) && res.warnings.length > 0
+          ? ` ${res.warnings.join(" ")}`
+          : "";
       setFeedback({
         type: "success",
-        text: `Agenda generada: ${res.created ?? 0} creadas, ${res.updated ?? 0} actualizadas, ${res.skipped ?? 0} omitidas.`,
+        text: `Agenda generada: ${res.created ?? 0} creadas, ${res.updated ?? 0} actualizadas, ${res.skipped ?? 0} omitidas${eventsNote}.${warningNote}`,
       });
       await onRefresh();
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "No se pudo generar la agenda de turnos.",
+        text: extractApiErrorMessage(err, "No se pudo generar la agenda de turnos."),
       });
     } finally {
       setGenerating(false);
@@ -199,10 +214,7 @@ export default function ShiftPlannerSection({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "No se pudo aplicar la plantilla al perfil.",
+        text: extractApiErrorMessage(err, "No se pudo aplicar la plantilla al perfil."),
       });
     } finally {
       setApplyingId(null);
@@ -270,10 +282,7 @@ export default function ShiftPlannerSection({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error
-            ? err.message
-            : "No se pudo guardar la plantilla de turno.",
+        text: extractApiErrorMessage(err, "No se pudo guardar la plantilla de turno."),
       });
     } finally {
       setSavingDraft(false);
@@ -288,8 +297,7 @@ export default function ShiftPlannerSection({
     } catch (err) {
       setFeedback({
         type: "error",
-        text:
-          err instanceof Error ? err.message : "No se pudo eliminar el turno.",
+        text: extractApiErrorMessage(err, "No se pudo eliminar el turno."),
       });
     }
   };
@@ -322,11 +330,25 @@ export default function ShiftPlannerSection({
             <thead>
               <tr className="text-[11px] text-[var(--dash-text-muted)] border-b border-[var(--dash-border)]">
                 <th className="py-2 pr-3 font-medium">Colaborador</th>
-                {DAYS_OF_WEEK.map((d) => (
-                  <th key={d.key} className="py-2 px-1 text-center font-medium w-14">
-                    {SHORT_DAY_MAP[d.key] || d.short}
-                  </th>
-                ))}
+                {DAYS_OF_WEEK.map((d) => {
+                  const dayEvents = getEventsForDate(specialEvents, weekDates[d.key]);
+                  const ev = dayEvents[0];
+                  const evStyle = ev ? getEventStyle(ev) : null;
+                  return (
+                    <th key={d.key} className="py-2 px-1 text-center font-medium w-14">
+                      <div className="flex flex-col items-center gap-0.5">
+                        <span>{SHORT_DAY_MAP[d.key] || d.short}</span>
+                        {ev && evStyle && (
+                          <span
+                            title={`${ev.title} (${ev.startTime}-${ev.endTime})`}
+                            className="w-2.5 h-1 rounded-full"
+                            style={{ backgroundColor: evStyle.dotColor }}
+                          />
+                        )}
+                      </div>
+                    </th>
+                  );
+                })}
                 <th className="py-2 pl-3 text-right font-medium">Total</th>
               </tr>
             </thead>
@@ -343,17 +365,34 @@ export default function ShiftPlannerSection({
                     </td>
                     {heat.days.map((d) => {
                       const style = d.shiftType ? SHIFT_COLOR_META[d.shiftType] : null;
+                      const dayEvents = getEventsForDate(specialEvents, weekDates[d.key]);
+                      const ev = dayEvents[0];
+                      const evStyle = ev ? getEventStyle(ev) : null;
+                      const isReplaced = ev?.mode === "replace";
+                      const evTip = dayEvents
+                        .map((item) => `Evento: ${item.title} (${item.startTime}-${item.endTime})`)
+                        .join(" | ");
                       return (
                         <td key={d.key} className="py-1.5 px-1 text-center">
                           <span
-                            title={`${d.label}: ${d.shiftLabel}${d.active ? ` (${d.range})` : ""}`}
-                            className={`inline-flex items-center justify-center w-12 h-6 rounded-md border text-[10px] font-semibold ${
-                              style
-                                ? style.pillCls
-                                : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] opacity-55"
+                            title={`${d.label}: ${d.shiftLabel}${d.active ? ` (${d.range})` : ""}${evTip ? ` · ${evTip}` : ""}`}
+                            style={isReplaced && evStyle?.style ? evStyle.style : undefined}
+                            className={`relative inline-flex items-center justify-center w-12 h-6 rounded-md border text-[10px] font-semibold ${
+                              isReplaced && evStyle
+                                ? evStyle.className
+                                : style
+                                  ? style.pillCls
+                                  : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] opacity-55"
                             }`}
                           >
-                            {style ? style.label.slice(0, 3) : "-"}
+                            {ev && evStyle && (
+                              <span
+                                aria-hidden="true"
+                                className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full"
+                                style={{ backgroundColor: evStyle.dotColor }}
+                              />
+                            )}
+                            {isReplaced && ev ? "Evt" : style ? style.label.slice(0, 3) : "-"}
                           </span>
                         </td>
                       );
@@ -368,6 +407,13 @@ export default function ShiftPlannerSection({
           </table>
         </div>
       </section>
+
+      {/* Fechas especiales por eventos */}
+      <SpecialEventsSection
+        employees={employees}
+        events={specialEvents}
+        onRefresh={onRefresh}
+      />
 
       {/* Generador de agenda */}
       <form onSubmit={handleGenerate} className="dash-panel p-5 space-y-4">

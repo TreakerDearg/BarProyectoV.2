@@ -12,7 +12,9 @@ import type {
   PerformanceAlert,
   EmployeePerformanceReport,
   ShiftAnalysisReport,
-  ActivityType
+  ActivityType,
+  SpecialEvent,
+  SpecialEventPayload,
 } from "../types/tracking";
 
 export type {
@@ -26,7 +28,9 @@ export type {
   PerformanceAlert,
   EmployeePerformanceReport,
   ShiftAnalysisReport,
-  ActivityType
+  ActivityType,
+  SpecialEvent,
+  SpecialEventPayload,
 };
 
 /* =========================================================
@@ -177,10 +181,46 @@ export const generateShiftAssignments = async (payload: {
   created: number;
   updated: number;
   skipped: number;
+  eventsApplied?: number;
+  warnings?: string[];
   assignments: ShiftAssignment[];
 }> => {
   const res = await api.post("/tracking/shifts/assignments/generate", payload);
   return unwrap(res);
+};
+
+/* =========================================================
+   SPECIAL EVENTS (FECHAS ESPECIALES)
+========================================================= */
+
+export const getSpecialEvents = async (filters?: {
+  startDate?: string;
+  endDate?: string;
+  category?: string;
+  isActive?: boolean;
+}): Promise<SpecialEvent[]> => {
+  const res = await api.get("/tracking/shifts/events", { params: filters });
+  const data = unwrap(res);
+  return Array.isArray(data) ? data : [];
+};
+
+export const createSpecialEvent = async (
+  payload: SpecialEventPayload
+): Promise<SpecialEvent> => {
+  const res = await api.post("/tracking/shifts/events", payload);
+  return unwrap(res);
+};
+
+export const updateSpecialEvent = async (
+  id: string,
+  payload: Partial<SpecialEventPayload>
+): Promise<SpecialEvent> => {
+  const res = await api.put(`/tracking/shifts/events/${id}`, payload);
+  return unwrap(res);
+};
+
+export const deleteSpecialEvent = async (id: string): Promise<void> => {
+  await api.delete(`/tracking/shifts/events/${id}`);
 };
 
 export const applyShiftScheduleToProfiles = async (

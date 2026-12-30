@@ -6,7 +6,7 @@ import {
   Settings2,
 } from "lucide-react";
 import type { User as UserType } from "../types/user";
-import type { ShiftSchedule } from "../types/tracking";
+import type { ShiftSchedule, SpecialEvent } from "../types/tracking";
 import {
   ROLE_META,
   SHIFT_LABELS,
@@ -19,6 +19,7 @@ import WeeklyHeatmapStrip from "./staff/WeeklyHeatmapStrip";
 interface EmployeeCardProps {
   user: UserType;
   shiftSchedules?: ShiftSchedule[];
+  specialEvents?: SpecialEvent[];
   onInspect: (user: UserType) => void;
   onToggleStatus: (user: UserType) => void;
   onQuickCheckIn?: (user: UserType) => void;
@@ -28,6 +29,7 @@ interface EmployeeCardProps {
 export default function EmployeeCard({
   user,
   shiftSchedules = [],
+  specialEvents = [],
   onInspect,
   onToggleStatus,
   onQuickCheckIn,
@@ -92,10 +94,10 @@ export default function EmployeeCard({
 
         <span
           className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${isCheckedIn
-              ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
-              : isBreak
-                ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
-                : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)]"
+            ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
+            : isBreak
+              ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
+              : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)]"
             }`}
         >
           {isCheckedIn ? "En turno" : isBreak ? "Descanso" : "Fuera"}
@@ -127,7 +129,11 @@ export default function EmployeeCard({
       </div>
 
       {/* Heatmap semanal Lu-Do */}
-      <WeeklyHeatmapStrip user={user} shiftSchedules={shiftSchedules} />
+      <WeeklyHeatmapStrip
+        user={user}
+        shiftSchedules={shiftSchedules}
+        specialEvents={specialEvents}
+      />
 
       {/* Métricas reales (sin 4.8 falso) */}
       <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[var(--dash-border)] text-xs">

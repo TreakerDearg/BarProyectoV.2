@@ -24,10 +24,11 @@ import {
   updateUser,
 } from "../services/userService";
 import { recordCheckIn, recordCheckOut } from "../services/attendanceService";
-import { getShiftSchedules } from "../services/trackingService";
+import { getShiftSchedules, getSpecialEvents } from "../services/trackingService";
 import type { User as UserType } from "../types/user";
-import type { ShiftSchedule } from "../types/tracking";
-import { computeStaffStats, formatHours } from "../utils/staffHelpers";
+import type { ShiftSchedule, SpecialEvent } from "../types/tracking";
+import { computeStaffStats, formatHours, getCurrentWeekDateMap } from "../utils/staffHelpers";
+import { extractApiErrorMessage } from "../../../utils/apiError";
 
 export default function EmployeesPage() {
   const currentUser = useAuthStore((s) => s.user);
@@ -35,6 +36,7 @@ export default function EmployeesPage() {
 
   const [employees, setEmployees] = useState<UserType[]>([]);
   const [shiftSchedules, setShiftSchedules] = useState<ShiftSchedule[]>([]);
+  const [specialEvents, setSpecialEvents] = useState<SpecialEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,18 +57,27 @@ export default function EmployeesPage() {
   const loadEmployees = useCallback(async () => {
     setLoading(true);
     try {
-      const [empRes, schRes] = await Promise.allSettled([
+      const weekDates = getCurrentWeekDateMap();
+      const [empRes, schRes, evRes] = await Promise.allSettled([
         getEmployees(),
         getShiftSchedules(),
+        getSpecialEvents({
+          startDate: weekDates.monday,
+          endDate: weekDates.sunday,
+          isActive: true,
+        }),
       ]);
       if (empRes.status === "fulfilled") {
         setEmployees(Array.isArray(empRes.value) ? empRes.value : []);
         setError(null);
       } else {
-        setError("No se pudieron cargar los colaboradores.");
+        setError(extractApiErrorMessage(empRes.reason, "No se pudieron cargar los colaboradores."));
       }
       if (schRes.status === "fulfilled") {
         setShiftSchedules(Array.isArray(schRes.value) ? schRes.value : []);
+      }
+      if (evRes.status === "fulfilled") {
+        setSpecialEvents(Array.isArray(evRes.value) ? evRes.value : []);
       }
     } catch {
       setError("No se pudieron cargar los colaboradores.");
@@ -113,9 +124,7 @@ export default function EmployeesPage() {
       setCreateOpen(false);
       await loadEmployees();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "No se pudo crear el colaborador."
-      );
+      setError(extractApiErrorMessage(err, "No se pudo crear el colaborador."));
     } finally {
       setCreateLoading(false);
     }
@@ -143,9 +152,7 @@ export default function EmployeesPage() {
       });
       await loadEmployees();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "No se pudo registrar entrada."
-      );
+      setError(extractApiErrorMessage(err, "No se pudo registrar entrada."));
     }
   };
 
@@ -154,9 +161,7 @@ export default function EmployeesPage() {
       await recordCheckOut({ targetUserId: user._id });
       await loadEmployees();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "No se pudo registrar salida."
-      );
+      setError(extractApiErrorMessage(err, "No se pudo registrar salida."));
     }
   };
 
@@ -336,8 +341,8 @@ export default function EmployeesPage() {
               type="button"
               onClick={() => setRoleFilter(f.id)}
               className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${roleFilter === f.id
-                  ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
-                  : "border-[var(--dash-border)] bg-[var(--dash-surface)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
+                ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
+                : "border-[var(--dash-border)] bg-[var(--dash-surface)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
                 }`}
             >
               {f.label}
@@ -348,8 +353,8 @@ export default function EmployeesPage() {
             type="button"
             onClick={() => setOnlyOnShift((v) => !v)}
             className={`px-3 py-1.5 rounded-xl text-xs font-medium border transition-colors ${onlyOnShift
-                ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
-                : "border-[var(--dash-border)] bg-[var(--dash-surface)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
+              ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
+              : "border-[var(--dash-border)] bg-[var(--dash-surface)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
               }`}
           >
             En turno ({stats.onShift})
@@ -371,6 +376,7 @@ export default function EmployeesPage() {
               key={emp._id}
               user={emp}
               shiftSchedules={shiftSchedules}
+              specialEvents={specialEvents}
               onInspect={(u) => {
                 setSelectedUser(u);
                 setDrawerOpen(true);
@@ -413,21 +419,21 @@ export default function EmployeesPage() {
         onQuickCheckIn={
           isAdmin
             ? async (user) => {
-                await recordCheckIn({
-                  targetUserId: user._id,
-                  shift: user.shift || "night",
-                  station: user.station,
-                });
-                await loadEmployees();
-              }
+              await recordCheckIn({
+                targetUserId: user._id,
+                shift: user.shift || "night",
+                station: user.station,
+              });
+              await loadEmployees();
+            }
             : undefined
         }
         onQuickCheckOut={
           isAdmin
             ? async (user) => {
-                await recordCheckOut({ targetUserId: user._id });
-                await loadEmployees();
-              }
+              await recordCheckOut({ targetUserId: user._id });
+              await loadEmployees();
+            }
             : undefined
         }
       />
