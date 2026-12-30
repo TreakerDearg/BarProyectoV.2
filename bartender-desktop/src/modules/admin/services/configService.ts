@@ -41,6 +41,44 @@ export interface HomeFeaturedConfig {
   products?: Array<Record<string, unknown>>;
 }
 
+export type WebPillarIconKey = "bar" | "kitchen" | "cava" | "sweets";
+
+export interface WebScheduleConfig {
+  openHour: number;
+  closeHour: number;
+  scheduleSummary: string;
+  openLabel: string;
+  closedLabel: string;
+  addressNote: string;
+  whatsappPhone: string;
+  whatsappLabel: string;
+  clientWebUrl: string;
+}
+
+export interface WebPillarItem {
+  id: string;
+  tag: string;
+  title: string;
+  subtitle: string;
+  href: string;
+  iconKey: WebPillarIconKey;
+  image: string;
+  enabled: boolean;
+}
+
+export interface WebShowcaseConfig {
+  business: {
+    name: string;
+    phone: string;
+    address: string;
+    openingHours: string;
+    currencySymbol: string;
+  };
+  homeFeatured: HomeFeaturedConfig;
+  webSchedule: WebScheduleConfig;
+  webPillars: WebPillarItem[];
+}
+
 export interface NotificationsConfig {
   soundEnabled: boolean;
   enableOrderAlerts: boolean;
@@ -88,5 +126,20 @@ export const updateHomeFeatured = async (
   data: Partial<HomeFeaturedConfig>
 ): Promise<HomeFeaturedConfig> => {
   const res = await api.put("/config/home-featured", data);
+  return unwrap(res);
+};
+
+export const getWebShowcase = async (): Promise<WebShowcaseConfig> => {
+  const res = await api.get("/config/web-showcase");
+  return unwrap(res);
+};
+
+export const updateWebShowcase = async (payload: {
+  homeFeatured?: Partial<HomeFeaturedConfig>;
+  webSchedule?: Partial<WebScheduleConfig>;
+  webPillars?: WebPillarItem[];
+  business?: { address?: string; phone?: string };
+}): Promise<WebShowcaseConfig> => {
+  const res = await api.put("/config/web-showcase", payload);
   return unwrap(res);
 };

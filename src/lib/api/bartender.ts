@@ -5,6 +5,7 @@ import type {
   ProductBrief,
   ProductPublicDTO,
   HomeFeaturedDTO,
+  WebShowcaseDTO,
   PublicMenu,
   RouletteDrinkRow,
   TableRow,
@@ -488,6 +489,15 @@ export async function getHomeFeatured() {
   try {
     const res = await api.get("/config/home-featured");
     return extractData<HomeFeaturedDTO>(res);
+  } catch (e) {
+    throw new Error(errMessage(e));
+  }
+}
+
+export async function getWebShowcase() {
+  try {
+    const res = await api.get("/config/web-showcase");
+    return extractData<WebShowcaseDTO>(res);
   } catch (e) {
     throw new Error(errMessage(e));
   }

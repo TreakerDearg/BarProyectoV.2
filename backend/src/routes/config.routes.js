@@ -5,9 +5,15 @@ import {
   updateSystemConfig,
   getHomeFeatured,
   updateHomeFeatured,
+  getWebShowcase,
+  updateWebShowcase,
 } from "../controllers/config.controller.js";
 
 const router = Router();
+
+// Portal web unificado (público para la web del cliente)
+router.get("/web-showcase", getWebShowcase);
+router.put("/web-showcase", protect, authorizeRoles("admin", "manager"), updateWebShowcase);
 
 // Destacados de inicio (Público para la web del cliente)
 router.get("/home-featured", getHomeFeatured);

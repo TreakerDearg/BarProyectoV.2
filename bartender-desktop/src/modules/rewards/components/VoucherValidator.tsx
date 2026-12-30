@@ -1,27 +1,48 @@
-import { useState, useEffect } from "react";
-import { Search, CheckCircle2, AlertCircle, Package, User, Coins, ArrowRight, Loader2, RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Coins,
+  Loader2,
+  Package,
+  RotateCcw,
+  Search,
+  User,
+  X,
+} from "lucide-react";
 import type { VoucherValidationResult } from "../types/reward";
 import { getOrders } from "../../orders/services/orderService";
 import type { Order } from "../../orders/types/order";
+import { extractApiErrorMessage } from "../../../utils/apiError";
 
 interface VoucherValidatorProps {
   onValidate: (code: string) => Promise<VoucherValidationResult>;
-  onClaim: (code: string, orderId?: string) => Promise<{ success: boolean; message: string; order?: unknown }>;
-  onSuccessClaim?: () => void;
+  onClaim: (
+    code: string,
+    orderId?: string
+  ) => Promise<{ success: boolean; message: string; order?: unknown }>;
+  onCancel: (code: string) => Promise<{ refundedPoints: number }>;
+  onSuccess?: () => void;
 }
 
-export default function VoucherValidator({ onValidate, onClaim, onSuccessClaim }: VoucherValidatorProps) {
+export default function VoucherValidator({
+  onValidate,
+  onClaim,
+  onCancel,
+  onSuccess,
+}: VoucherValidatorProps) {
   const [code, setCode] = useState("");
   const [validating, setValidating] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [voucher, setVoucher] = useState<VoucherValidationResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [activeOrders, setActiveOrders] = useState<Order[]>([]);
-  const [selectedOrderId, setSelectedOrderId] = useState<string>("");
+  const [selectedOrderId, setSelectedOrderId] = useState("");
 
   useEffect(() => {
-    // Cargar órdenes activas para permitir asociar el canje a una mesa
     getOrders()
       .then((data) => {
         const active = (Array.isArray(data) ? data : []).filter(
@@ -29,24 +50,22 @@ export default function VoucherValidator({ onValidate, onClaim, onSuccessClaim }
         );
         setActiveOrders(active);
       })
-      .catch((err) => console.error("Error al cargar comandas activas:", err));
+      .catch(() => {});
   }, []);
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!code.trim()) return;
-
     setValidating(true);
     setError(null);
     setSuccessMessage(null);
     setVoucher(null);
-
+    setConfirmCancel(false);
     try {
       const result = await onValidate(code.trim());
       setVoucher(result);
-    } catch (err: unknown) {
-      const e = err as Error;
-      setError(e.message || "No se encontró ningún cupón con ese código");
+    } catch (err) {
+      setError(extractApiErrorMessage(err, "No se encontró ningún cupón con ese código."));
     } finally {
       setValidating(false);
     }
@@ -56,178 +75,242 @@ export default function VoucherValidator({ onValidate, onClaim, onSuccessClaim }
     if (!voucher) return;
     setClaiming(true);
     setError(null);
-
     try {
       const res = await onClaim(voucher.code, selectedOrderId || undefined);
-      setSuccessMessage(res.message || `¡Cupón #${voucher.code} canjeado con éxito!`);
+      setSuccessMessage(res.message || `Cupón #${voucher.code} entregado correctamente.`);
       setVoucher(null);
       setCode("");
       setSelectedOrderId("");
-      onSuccessClaim?.();
-    } catch (err: unknown) {
-      const e = err as Error;
-      setError(e.message || "Error al procesar el canje del cupón");
+      onSuccess?.();
+    } catch (err) {
+      setError(extractApiErrorMessage(err, "No se pudo procesar el canje del cupón."));
     } finally {
       setClaiming(false);
     }
   };
 
+  const handleCancelVoucher = async () => {
+    if (!voucher) return;
+    setCancelling(true);
+    setError(null);
+    try {
+      const res = await onCancel(voucher.code);
+      setSuccessMessage(
+        `Cupón #${voucher.code} cancelado. Se reembolsaron ${res.refundedPoints} pts al cliente.`
+      );
+      setVoucher(null);
+      setCode("");
+      setConfirmCancel(false);
+      onSuccess?.();
+    } catch (err) {
+      setError(extractApiErrorMessage(err, "No se pudo cancelar el cupón."));
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   return (
-    <div className="bg-[#161B22] border border-[#30363D] rounded-2xl p-6 shadow-xl max-w-3xl mx-auto space-y-6">
-      
-      {/* Header */}
+    <div className="dash-panel p-5 max-w-3xl mx-auto space-y-5">
       <div>
-        <h2 className="text-lg font-bold text-[#E6EDF3] tracking-tight flex items-center gap-2">
-          <Search size={20} className="text-[#F0B429]" />
-          Validador & Canjeador de Cupones en Barra
+        <h2 className="text-sm font-semibold text-[var(--dash-text)] inline-flex items-center gap-2">
+          <Search size={16} className="text-[var(--dash-gold-text)]" />
+          Validador y canje en barra
         </h2>
-        <p className="text-xs text-[#8B949E] mt-1">
-          Ingresa el código alfanumérico provisto por el cliente desde su aplicación móvil (Ej: REW-8429)
+        <p className="text-xs text-[var(--dash-text-muted)] mt-0.5">
+          Ingresa el código mostrado en la app móvil del cliente (ejemplo: REW-8K4P2M).
         </p>
       </div>
 
-      {/* Input de Búsqueda */}
-      <form onSubmit={handleSearch} className="flex gap-2">
+      <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2">
         <div className="relative flex-1">
           <input
             type="text"
             value={code}
             onChange={(e) => setCode(e.target.value.toUpperCase())}
-            placeholder="Ej: REW-8429 o código numérico..."
-            className="w-full bg-[#0D1117] border border-[#30363D] rounded-xl pl-4 pr-10 py-3 text-sm font-mono tracking-wider text-[#E6EDF3] uppercase placeholder-[#8B949E]/40 focus:outline-none focus:border-[#F0B429] transition-colors"
+            placeholder="REW-XXXXXX"
+            className="w-full h-10 pl-3.5 pr-9 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-sm font-mono uppercase tracking-wider text-[var(--dash-text)] focus:outline-none focus:border-[var(--dash-gold-border)]"
           />
           {code && (
             <button
               type="button"
-              onClick={() => { setCode(""); setVoucher(null); setError(null); }}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8B949E] hover:text-[#E6EDF3]"
+              aria-label="Limpiar código"
+              onClick={() => {
+                setCode("");
+                setVoucher(null);
+                setError(null);
+                setConfirmCancel(false);
+              }}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
             >
-              ×
+              <X size={15} />
             </button>
           )}
         </div>
-
         <button
           type="submit"
           disabled={validating || !code.trim()}
-          className="px-6 py-3 rounded-xl bg-[#F0B429] hover:bg-[#F0B429]/90 disabled:opacity-50 text-[#0D1117] font-bold text-xs uppercase tracking-wider flex items-center gap-2 transition-all shadow-md shadow-[#F0B429]/10"
+          className="h-10 px-5 rounded-xl bg-[var(--dash-gold)] text-[#09090b] text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
         >
-          {validating ? <Loader2 size={16} className="animate-spin" /> : <Search size={16} />}
+          {validating ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
           Verificar
         </button>
       </form>
 
-      {/* Feedback de Error o Éxito */}
       {error && (
-        <div className="p-4 rounded-xl bg-[#F85149]/10 border border-[#F85149]/30 text-[#F85149] text-xs flex items-center gap-3 animate-fade-in">
-          <AlertCircle size={18} className="flex-shrink-0" />
+        <div
+          role="alert"
+          className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-xs text-[var(--dash-danger-text)]"
+        >
+          <AlertCircle size={15} className="shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {successMessage && (
-        <div className="p-4 rounded-xl bg-[#3FB950]/10 border border-[#3FB950]/30 text-[#3FB950] text-xs flex items-center gap-3 animate-fade-in">
-          <CheckCircle2 size={18} className="flex-shrink-0" />
+        <div
+          role="status"
+          className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-xs text-[var(--dash-success-text)]"
+        >
+          <CheckCircle2 size={15} className="shrink-0" />
           <span>{successMessage}</span>
         </div>
       )}
 
-      {/* Voucher Detail Card */}
       {voucher && (
-        <div className="bg-[#0D1117] border border-[#30363D] rounded-xl p-5 space-y-4 animate-fade-in">
-          
-          {/* Top Status */}
-          <div className="flex items-center justify-between border-b border-[#30363D] pb-3">
+        <div className="rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--dash-border)]">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-mono font-bold text-[#F0B429] bg-[#F0B429]/10 px-2.5 py-1 rounded-md border border-[#F0B429]/30">
+              <span className="px-2.5 py-1 rounded-lg border border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] font-mono text-xs font-bold">
                 #{voucher.code}
               </span>
-              <span className="text-[10px] text-[#8B949E]">
-                Emitido el {new Date(voucher.redeemedAt).toLocaleDateString()} a las {new Date(voucher.redeemedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              <span className="text-[11px] text-[var(--dash-text-muted)] dash-tabular">
+                {new Date(voucher.redeemedAt).toLocaleString("es-AR")}
               </span>
             </div>
 
-            <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full border ${
-              voucher.status === "pending"
-                ? "bg-[#3FB950]/15 text-[#3FB950] border-[#3FB950]/30"
-                : "bg-[#F85149]/15 text-[#F85149] border-[#F85149]/30"
-            }`}>
-              {voucher.status === "pending" ? "Disponible para Canjear" : "Ya Canjeado"}
+            <span
+              className={`text-[10px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                voucher.status === "pending"
+                  ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
+                  : voucher.status === "claimed"
+                    ? "border-[var(--dash-accent-border)] bg-[var(--dash-accent-tint)] text-[var(--dash-accent-text)]"
+                    : "border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-[var(--dash-danger-text)]"
+              }`}
+            >
+              {voucher.status === "pending"
+                ? "Disponible para canjear"
+                : voucher.status === "claimed"
+                  ? "Ya canjeado"
+                  : "Cancelado"}
             </span>
           </div>
 
-          {/* Customer & Reward Details */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            
-            {/* Cliente */}
-            <div className="p-3.5 rounded-lg bg-[#161B22] border border-[#30363D] space-y-1.5">
-              <span className="text-[10px] font-bold text-[#8B949E] uppercase tracking-wider flex items-center gap-1.5">
-                <User size={12} />
-                Titular del Cupón
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="p-3 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface)] space-y-1">
+              <span className="text-[10px] font-medium text-[var(--dash-text-muted)] inline-flex items-center gap-1">
+                <User size={11} /> Titular
               </span>
-              <p className="text-sm font-bold text-[#E6EDF3]">{voucher.user.name}</p>
+              <p className="font-semibold text-[var(--dash-text)]">{voucher.user.name}</p>
               {voucher.user.email && (
-                <p className="text-[11px] text-[#8B949E] truncate">{voucher.user.email}</p>
+                <p className="text-[11px] text-[var(--dash-text-muted)] truncate">{voucher.user.email}</p>
               )}
             </div>
 
-            {/* Recompensa */}
-            <div className="p-3.5 rounded-lg bg-[#161B22] border border-[#30363D] space-y-1.5">
-              <span className="text-[10px] font-bold text-[#8B949E] uppercase tracking-wider flex items-center gap-1.5">
-                <Coins size={12} className="text-[#F0B429]" />
-                Premio Solicitado ({voucher.reward.categoryLabel})
+            <div className="p-3 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface)] space-y-1">
+              <span className="text-[10px] font-medium text-[var(--dash-text-muted)] inline-flex items-center gap-1">
+                <Coins size={11} className="text-[var(--dash-gold-text)]" />
+                {voucher.reward.categoryLabel}
               </span>
-              <p className="text-sm font-bold text-[#F0B429]">{voucher.reward.name}</p>
-              <p className="text-[11px] text-[#8B949E]">
-                Costo: {voucher.reward.pointsCost} puntos deducidos
+              <p className="font-semibold text-[var(--dash-gold-text)]">{voucher.reward.name}</p>
+              <p className="text-[11px] text-[var(--dash-text-muted)] dash-tabular">
+                {voucher.reward.pointsCost} pts deducidos
+                {voucher.reward.category === "discount" && voucher.reward.discountPercent
+                  ? ` · ${voucher.reward.discountPercent}% OFF en cuenta`
+                  : ""}
               </p>
             </div>
           </div>
 
-          {/* Ítem de Carta Asociado */}
           {voucher.reward.product && (
-            <div className="p-3 rounded-lg bg-[#1C2333] border border-[#30363D] flex items-center gap-3">
-              <Package size={16} className="text-[#388BFD]" />
-              <div className="flex-1 text-xs">
-                <span className="text-[#8B949E]">Ítem a preparar en estación: </span>
-                <strong className="text-[#E6EDF3]">{voucher.reward.product.name}</strong>
-              </div>
+            <div className="px-3 py-2 rounded-xl border border-[var(--dash-cyan-border)] bg-[var(--dash-cyan-tint)] text-[var(--dash-cyan-text)] text-xs flex items-center gap-2">
+              <Package size={14} className="shrink-0" />
+              <span>
+                Preparar en estación: <strong>{voucher.reward.product.name}</strong>
+              </span>
             </div>
           )}
 
-          {/* Opciones de Canje */}
           {voucher.status === "pending" && (
-            <div className="pt-3 border-t border-[#30363D] space-y-3">
+            <div className="pt-3 border-t border-[var(--dash-border)] space-y-3">
               <div>
-                <label className="block text-[10px] font-bold text-[#8B949E] uppercase tracking-wider mb-1.5">
-                  Asociar a Comanda / Mesa Activa (Opcional)
+                <label className="block text-[11px] text-[var(--dash-text-secondary)] mb-1">
+                  Asociar a comanda activa (opcional)
                 </label>
                 <select
                   value={selectedOrderId}
                   onChange={(e) => setSelectedOrderId(e.target.value)}
-                  className="w-full bg-[#161B22] border border-[#30363D] rounded-xl px-3 py-2 text-xs text-[#E6EDF3] focus:outline-none focus:border-[#F0B429]"
+                  className="w-full h-9 px-3 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface)] text-xs text-[var(--dash-text)]"
                 >
-                  <option value="">-- Sin comanda (Entrega directa en barra) --</option>
+                  <option value="">Sin comanda (entrega directa en barra)</option>
                   {activeOrders.map((o) => (
                     <option key={o._id} value={o._id}>
-                      Comanda #{o._id?.slice(-4)} - Mesa {typeof o.table === "object" ? (o.table as { number?: number })?.number : o.table || "S/M"} (${o.total})
+                      Comanda #{o._id?.slice(-4)} · Mesa{" "}
+                      {typeof o.table === "object"
+                        ? (o.table as { number?: number })?.number
+                        : o.table || "S/M"}{" "}
+                      (${o.total})
                     </option>
                   ))}
                 </select>
-                <p className="text-[10px] text-[#8B949E] mt-1">
-                  Si seleccionas una comanda, el ítem se agregará automáticamente con precio $0 y la etiqueta <strong>CANJE: {voucher.reward.name}</strong>.
+                <p className="text-[11px] text-[var(--dash-text-muted)] mt-1">
+                  {voucher.reward.category === "discount" && voucher.reward.discountPercent
+                    ? `Aplicará un descuento real de ${voucher.reward.discountPercent}% al total de la comanda.`
+                    : `Añadirá el ítem CANJE: ${voucher.reward.name} en $0 a la comanda seleccionada.`}
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={handleClaim}
-                disabled={claiming}
-                className="w-full py-3 rounded-xl bg-[#3FB950] hover:bg-[#3FB950]/90 disabled:opacity-50 text-[#0D1117] font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-md shadow-[#3FB950]/20"
-              >
-                {claiming ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-                Confirmar y Registrar Entrega de Recompensa
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  disabled={claiming || cancelling}
+                  onClick={() => void handleClaim()}
+                  className="flex-1 h-10 px-4 rounded-xl bg-[var(--dash-success)] text-[#09090b] text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                >
+                  {claiming ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                  Confirmar entrega
+                </button>
+
+                {confirmCancel ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmCancel(false)}
+                      className="h-10 px-3 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface)] text-xs"
+                    >
+                      Volver
+                    </button>
+                    <button
+                      type="button"
+                      disabled={cancelling}
+                      onClick={() => void handleCancelVoucher()}
+                      className="h-10 px-3 rounded-xl bg-[var(--dash-danger)] text-white text-xs font-semibold inline-flex items-center gap-1"
+                    >
+                      {cancelling && <Loader2 size={13} className="animate-spin" />}
+                      Reembolsar
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={claiming || cancelling}
+                    onClick={() => setConfirmCancel(true)}
+                    className="h-10 px-4 rounded-xl border border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-[var(--dash-danger-text)] text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <RotateCcw size={13} />
+                    Cancelar cupón
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>

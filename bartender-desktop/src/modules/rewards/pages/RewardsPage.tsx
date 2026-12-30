@@ -1,11 +1,23 @@
-import { useState } from "react";
-import { Gift, Plus, RefreshCw, Coins, Award, CheckCircle2, Search, History, LayoutGrid, Sparkles } from "lucide-react";
+import { useCallback, useState } from "react";
+import {
+  AlertCircle,
+  Award,
+  CheckCircle2,
+  Coins,
+  Gift,
+  History,
+  LayoutGrid,
+  Plus,
+  RefreshCw,
+  Search,
+} from "lucide-react";
 import { useRewards } from "../hooks/useRewards";
 import RewardCard from "../components/RewardCard";
 import RewardForm from "../components/RewardForm";
 import VoucherValidator from "../components/VoucherValidator";
 import RedemptionsHistoryTable from "../components/RedemptionsHistoryTable";
 import type { Reward } from "../types/reward";
+import { extractApiErrorMessage } from "../../../utils/apiError";
 
 type ActiveTab = "catalog" | "validator" | "history";
 
@@ -16,6 +28,12 @@ export default function RewardsPage() {
   const [showForm, setShowForm] = useState(false);
   const [editReward, setEditReward] = useState<Reward | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
+
+  const notify = useCallback((type: "success" | "error", text: string) => {
+    setToast({ type, text });
+    setTimeout(() => setToast(null), 4000);
+  }, []);
 
   const handleEdit = (reward: Reward) => {
     setEditReward(reward);
@@ -30,206 +48,241 @@ export default function RewardsPage() {
   const handleSave = async (data: Partial<Reward>) => {
     if (editReward) {
       await actions.updateReward(editReward._id, data);
+      notify("success", "Recompensa actualizada.");
     } else {
       await actions.createReward(data);
+      notify("success", "Recompensa creada.");
     }
     handleCloseForm();
   };
 
   const handleDelete = async (id: string) => {
-    if (confirm("¿Eliminar esta recompensa del catálogo?")) {
+    try {
       await actions.deleteReward(id);
+      notify("success", "Recompensa eliminada del catálogo.");
+    } catch (err) {
+      notify("error", extractApiErrorMessage(err, "No se pudo eliminar la recompensa."));
     }
   };
 
-  const filteredRewards = rewards.filter((r) => {
-    if (categoryFilter === "all") return true;
-    return r.category === categoryFilter;
-  });
+  const handleToggle = async (id: string, currentActive: boolean) => {
+    try {
+      await actions.toggleActive(id, currentActive);
+      notify("success", currentActive ? "Recompensa pausada." : "Recompensa activada.");
+    } catch (err) {
+      notify("error", extractApiErrorMessage(err, "No se pudo cambiar el estado."));
+    }
+  };
+
+  const handleCancelVoucher = async (code: string) => {
+    try {
+      const res = await actions.cancelVoucher(code);
+      notify("success", `Cupón #${code} cancelado. Reembolso: ${res.refundedPoints} pts.`);
+      return res;
+    } catch (err) {
+      notify("error", extractApiErrorMessage(err, "No se pudo cancelar el cupón."));
+      throw err;
+    }
+  };
+
+  const filteredRewards = rewards.filter((r) =>
+    categoryFilter === "all" ? true : r.category === categoryFilter
+  );
+
+  const pendingCount =
+    kpis?.pendingCount ?? redemptions.filter((r) => r.status === "pending").length;
 
   return (
-    <div className="flex flex-col gap-6 animate-fade-in p-4 md:p-8 min-h-screen bg-[#0D1117] text-[#E6EDF3]">
-
-      {/* ================= HEADER ================= */}
-      <div className="flex flex-col xl:flex-row justify-between items-start xl:items-end gap-6 border-b border-[#30363D] pb-6">
+    <div className="w-full space-y-4 pb-6">
+      <header className="dash-panel p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-3 mb-1.5">
-            <div className="p-2.5 rounded-xl bg-[#F0B429]/10 text-[#F0B429] border border-[#F0B429]/20">
-              <Gift size={22} />
-            </div>
-            <div>
-              <h1 className="text-2xl font-black text-[#E6EDF3] tracking-tight">
-                Programa de Recompensas & Fidelidad
-              </h1>
-              <p className="text-xs text-[#8B949E]">
-                Configuración del motor de fidelidad para la app móvil, canjes en vivo y validación en barra
-              </p>
-            </div>
-          </div>
+          <h1 className="text-lg font-semibold tracking-tight text-[var(--dash-text)] inline-flex items-center gap-2">
+            <Gift size={18} className="text-[var(--dash-gold-text)]" />
+            Recompensas y fidelidad móvil
+          </h1>
+          <p className="text-xs text-[var(--dash-text-muted)] mt-0.5">
+            Catálogo de premios canjeables en la app, validación en barra y control de reembolsos.
+          </p>
         </div>
 
-        {/* Global Actions */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => {
-              actions.fetchRewards();
-              actions.fetchKpis();
-              actions.fetchRedemptions();
-            }}
-            className="flex items-center gap-2 px-3.5 py-2 bg-[#161B22] hover:bg-[#1C2333] text-[#8B949E] hover:text-[#E6EDF3] rounded-xl border border-[#30363D] transition-all text-xs font-bold"
+            type="button"
+            onClick={() => void actions.refreshAll()}
+            disabled={loading}
+            aria-label="Sincronizar"
+            className="inline-flex items-center justify-center h-9 w-9 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-secondary)]"
           >
-            <RefreshCw size={13} className={loading ? "animate-spin" : ""} />
-            Sincronizar
+            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
           </button>
 
           <button
-            onClick={() => { setEditReward(null); setShowForm(true); }}
-            className="flex items-center gap-2 px-4 py-2 bg-[#F0B429] hover:bg-[#F0B429]/90 text-[#0D1117] font-bold text-xs rounded-xl transition-all shadow-md shadow-[#F0B429]/20"
+            type="button"
+            onClick={() => {
+              setEditReward(null);
+              setShowForm(true);
+            }}
+            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-xl bg-[var(--dash-gold)] text-[#09090b] text-xs font-semibold hover:opacity-90"
           >
             <Plus size={14} />
-            Nueva Recompensa
+            Nueva recompensa
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* ================= KPI STRIP ================= */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {[
           {
-            label: "Recompensas Activas",
+            label: "Recompensas activas",
             value: kpis?.totalActiveRewards ?? rewards.filter((r) => r.active).length,
+            detail: `${rewards.length} en catálogo`,
             icon: Gift,
-            color: "text-[#3FB950]",
-            bg: "bg-[#3FB950]/10",
+            tone: "text-[var(--dash-success-text)]",
           },
           {
-            label: "Puntos en Circulación",
+            label: "Puntos en circulación",
             value: kpis?.totalPointsInCirculation ?? 0,
+            detail: "Saldo total de clientes",
             icon: Coins,
-            color: "text-[#F0B429]",
-            bg: "bg-[#F0B429]/10",
+            tone: "text-[var(--dash-gold-text)]",
           },
           {
-            label: "Canjes Realizados",
-            value: kpis?.totalRedemptionsCount ?? 0,
+            label: "Canjes pendientes",
+            value: pendingCount,
+            detail: `${kpis?.totalRedemptionsCount ?? redemptions.length} históricos`,
             icon: Award,
-            color: "text-[#388BFD]",
-            bg: "bg-[#388BFD]/10",
+            tone: pendingCount > 0 ? "text-[var(--dash-warning-text)]" : "text-[var(--dash-text)]",
           },
           {
-            label: "Entregas en Barra",
+            label: "Entregas en barra",
             value: kpis?.claimedCount ?? 0,
+            detail: `${kpis?.cancelledCount ?? 0} cancelados`,
             icon: CheckCircle2,
-            color: "text-[#A371F7]",
-            bg: "bg-[#A371F7]/10",
+            tone: "text-[var(--dash-accent-text)]",
           },
-        ].map(({ label, value, icon: Icon, color, bg }) => (
-          <div key={label} className="bg-[#161B22] border border-[#30363D] rounded-2xl p-4 flex items-center gap-3.5">
-            <div className={`p-2.5 rounded-xl ${bg} ${color}`}>
-              <Icon size={18} />
-            </div>
+        ].map(({ label, value, detail, icon: Icon, tone }) => (
+          <div key={label} className="dash-panel p-4 flex items-center justify-between gap-3">
             <div>
-              <p className="text-xl font-mono font-bold text-[#E6EDF3] leading-none">
-                {typeof value === "number" ? value.toLocaleString() : value}
+              <p className="text-xs font-medium text-[var(--dash-text-muted)]">{label}</p>
+              <p className={`mt-1 text-2xl font-bold dash-tabular ${tone}`}>
+                {Number(value).toLocaleString("es-AR")}
               </p>
-              <p className="text-[10px] font-bold text-[#8B949E] uppercase tracking-wider mt-1">{label}</p>
+              <p className="text-[11px] text-[var(--dash-text-muted)] mt-0.5">{detail}</p>
             </div>
+            <span className="h-10 w-10 rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] flex items-center justify-center shrink-0">
+              <Icon size={18} />
+            </span>
           </div>
         ))}
       </div>
 
-      {/* ================= NAVIGATION TABS ================= */}
-      <div className="flex items-center gap-2 border-b border-[#30363D] pb-3">
-        <button
-          onClick={() => setActiveTab("catalog")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === "catalog"
-            ? "bg-[#161B22] text-[#F0B429] border border-[#F0B429]/30"
-            : "text-[#8B949E] hover:text-[#E6EDF3] hover:bg-[#161B22]"
-            }`}
+      {toast && (
+        <div
+          role={toast.type === "error" ? "alert" : "status"}
+          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs font-medium ${
+            toast.type === "success"
+              ? "border-[var(--dash-success-border)] bg-[var(--dash-success-tint)] text-[var(--dash-success-text)]"
+              : "border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-[var(--dash-danger-text)]"
+          }`}
         >
-          <LayoutGrid size={15} />
-          Catálogo de Recompensas ({rewards.length})
-        </button>
+          {toast.type === "success" ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
+          {toast.text}
+        </div>
+      )}
 
-        <button
-          onClick={() => setActiveTab("validator")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === "validator"
-            ? "bg-[#161B22] text-[#F0B429] border border-[#F0B429]/30"
-            : "text-[#8B949E] hover:text-[#E6EDF3] hover:bg-[#161B22]"
-            }`}
-        >
-          <Search size={15} />
-          Validador de Cupones en Barra
-        </button>
-
-        <button
-          onClick={() => setActiveTab("history")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${activeTab === "history"
-            ? "bg-[#161B22] text-[#F0B429] border border-[#F0B429]/30"
-            : "text-[#8B949E] hover:text-[#E6EDF3] hover:bg-[#161B22]"
-            }`}
-        >
-          <History size={15} />
-          Historial de Canjes ({redemptions.length})
-        </button>
-      </div>
-
-      {/* ================= ERROR BANNER ================= */}
       {error && (
-        <div className="p-4 rounded-xl bg-[#F85149]/10 border border-[#F85149]/30 text-[#F85149] text-xs">
+        <div
+          role="alert"
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--dash-danger-border)] bg-[var(--dash-danger-tint)] text-xs text-[var(--dash-danger-text)]"
+        >
+          <AlertCircle size={14} />
           {error}
         </div>
       )}
 
-      {/* ================= TAB 1: CATALOG ================= */}
+      <div
+        role="tablist"
+        className="inline-flex flex-wrap items-center rounded-xl border border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] p-1 gap-1"
+      >
+        {(
+          [
+            { id: "catalog", label: `Catálogo (${rewards.length})`, icon: LayoutGrid },
+            { id: "validator", label: "Validador en barra", icon: Search },
+            { id: "history", label: `Historial (${redemptions.length})`, icon: History },
+          ] as const
+        ).map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === id}
+            onClick={() => setActiveTab(id)}
+            className={`inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg text-xs font-medium ${
+              activeTab === id
+                ? "bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)] border border-[var(--dash-gold-border)]"
+                : "text-[var(--dash-text-muted)] border border-transparent hover:text-[var(--dash-text)]"
+            }`}
+          >
+            <Icon size={13} />
+            {label}
+          </button>
+        ))}
+      </div>
+
       {activeTab === "catalog" && (
-        <div className="space-y-6">
-          {/* Category Filter Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-1.5">
             {[
-              { id: "all", label: "Todas las Categorías" },
-              { id: "drink", label: "Bebidas & Cócteles" },
-              { id: "food", label: "Cocina & Platos" },
+              { id: "all", label: "Todas" },
+              { id: "drink", label: "Bebidas" },
+              { id: "food", label: "Cocina" },
               { id: "discount", label: "Descuentos" },
               { id: "experience", label: "Experiencias VIP" },
             ].map((f) => (
               <button
                 key={f.id}
+                type="button"
                 onClick={() => setCategoryFilter(f.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${categoryFilter === f.id
-                  ? "bg-[#F0B429]/15 text-[#F0B429] border border-[#F0B429]/30"
-                  : "bg-[#161B22] text-[#8B949E] hover:text-[#E6EDF3] border border-[#30363D]"
-                  }`}
+                className={`h-8 px-3 rounded-full text-xs font-medium border transition-colors ${
+                  categoryFilter === f.id
+                    ? "border-[var(--dash-gold-border)] bg-[var(--dash-gold-tint)] text-[var(--dash-gold-text)]"
+                    : "border-[var(--dash-border)] bg-[var(--dash-surface-subtle)] text-[var(--dash-text-muted)] hover:text-[var(--dash-text)]"
+                }`}
               >
                 {f.label}
               </button>
             ))}
           </div>
 
-          {/* Grid */}
           {filteredRewards.length === 0 ? (
-            <div className="bg-[#161B22] border border-[#30363D] rounded-2xl p-12 text-center text-[#8B949E] space-y-3">
-              <Gift size={36} className="mx-auto opacity-30 text-[#F0B429]" />
-              <h3 className="text-sm font-bold text-[#E6EDF3]">No hay recompensas en esta categoría</h3>
-              <p className="text-xs max-w-sm mx-auto">
-                Crea nuevas opciones de canje para incentivar a los clientes que usan la app del bar.
+            <div className="dash-panel py-14 text-center space-y-2">
+              <Gift size={24} className="mx-auto text-[var(--dash-gold-text)] opacity-60" />
+              <h3 className="text-sm font-semibold text-[var(--dash-text)]">
+                No hay recompensas en esta categoría
+              </h3>
+              <p className="text-xs text-[var(--dash-text-muted)]">
+                Crea opciones de canje para incentivar a los clientes desde la app.
               </p>
               <button
-                onClick={() => { setEditReward(null); setShowForm(true); }}
-                className="mt-2 px-4 py-2 bg-[#F0B429] text-[#0D1117] font-bold text-xs rounded-xl"
+                type="button"
+                onClick={() => {
+                  setEditReward(null);
+                  setShowForm(true);
+                }}
+                className="mt-1 h-9 px-4 rounded-xl bg-[var(--dash-gold)] text-[#09090b] text-xs font-semibold"
               >
-                Crear Primera Recompensa
+                Crear primera recompensa
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
               {filteredRewards.map((reward) => (
                 <RewardCard
                   key={reward._id}
                   reward={reward}
                   onEdit={handleEdit}
                   onDelete={handleDelete}
-                  onToggleActive={actions.toggleActive}
+                  onToggleActive={handleToggle}
                 />
               ))}
             </div>
@@ -237,24 +290,25 @@ export default function RewardsPage() {
         </div>
       )}
 
-      {/* ================= TAB 2: VALIDATOR ================= */}
       {activeTab === "validator" && (
         <VoucherValidator
           onValidate={actions.validateVoucher}
           onClaim={actions.claimVoucher}
-          onSuccessClaim={() => {
-            actions.fetchKpis();
-            actions.fetchRedemptions();
+          onCancel={handleCancelVoucher}
+          onSuccess={() => {
+            void actions.fetchKpis();
+            void actions.fetchRedemptions();
           }}
         />
       )}
 
-      {/* ================= TAB 3: HISTORY ================= */}
       {activeTab === "history" && (
-        <RedemptionsHistoryTable redemptions={redemptions} />
+        <RedemptionsHistoryTable
+          redemptions={redemptions}
+          onCancelVoucher={handleCancelVoucher}
+        />
       )}
 
-      {/* ================= MODAL FORM ================= */}
       {showForm && (
         <RewardForm
           reward={editReward}

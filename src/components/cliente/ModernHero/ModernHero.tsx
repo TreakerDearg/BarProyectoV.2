@@ -13,9 +13,9 @@ import {
   Check,
   ArrowRight,
 } from "lucide-react";
-import { getPublicProducts } from "@/lib/api/bartender";
+import { getPublicProducts, getWebShowcase } from "@/lib/api/bartender";
 import { useClienteStore } from "@/stores/useClienteStore";
-import type { ProductPublicDTO } from "@/lib/types/api";
+import type { ProductPublicDTO, WebScheduleDTO } from "@/lib/types/api";
 import styles from "./ModernHero.module.css";
 
 function fmtPrice(n: number) {
@@ -26,8 +26,22 @@ function fmtPrice(n: number) {
   });
 }
 
+function isOpenAtHour(hour: number, openHour: number, closeHour: number): boolean {
+  if (openHour === closeHour) return true;
+  if (openHour < closeHour) return hour >= openHour && hour < closeHour;
+  return hour >= openHour || hour < closeHour;
+}
+
+const fmtHour = (h: number) => `${String(h).padStart(2, "0")}:00`;
+
 export function ModernHero() {
   const [spotlight, setSpotlight] = useState<ProductPublicDTO | null>(null);
+  const [schedule, setSchedule] = useState<Pick<WebScheduleDTO, "openHour" | "closeHour" | "openLabel" | "closedLabel">>({
+    openHour: 18,
+    closeHour: 4,
+    openLabel: "Barra y Fuegos en Servicio",
+    closedLabel: "Reservas Online",
+  });
   const [isOpenNow, setIsOpenNow] = useState(true);
   const [added, setAdded] = useState(false);
 
@@ -35,15 +49,38 @@ export function ModernHero() {
 
   useEffect(() => {
     const hour = new Date().getHours();
-    setIsOpenNow(hour >= 18 || hour < 4);
+    setIsOpenNow(isOpenAtHour(hour, 18, 4));
 
-    getPublicProducts()
-      .then((products) => {
-        const list = Array.isArray(products) ? products.filter((p) => p.available) : [];
-        const featured = list.find((p) => p.featured) ?? list[0] ?? null;
-        setSpotlight(featured);
+    getWebShowcase()
+      .then((showcase) => {
+        if (showcase?.webSchedule) {
+          const ws = showcase.webSchedule;
+          setSchedule({
+            openHour: ws.openHour ?? 18,
+            closeHour: ws.closeHour ?? 4,
+            openLabel: ws.openLabel || "Barra y Fuegos en Servicio",
+            closedLabel: ws.closedLabel || "Reservas Online",
+          });
+          setIsOpenNow(isOpenAtHour(hour, ws.openHour ?? 18, ws.closeHour ?? 4));
+        }
+        const featList = showcase?.homeFeatured?.products?.filter((p) => p.available) ?? [];
+        if (featList.length > 0) {
+          setSpotlight(featList[0]);
+          return;
+        }
+        return getPublicProducts().then((products) => {
+          const list = Array.isArray(products) ? products.filter((p) => p.available) : [];
+          setSpotlight(list.find((p) => p.featured) ?? list[0] ?? null);
+        });
       })
-      .catch(() => {});
+      .catch(() => {
+        getPublicProducts()
+          .then((products) => {
+            const list = Array.isArray(products) ? products.filter((p) => p.available) : [];
+            setSpotlight(list.find((p) => p.featured) ?? list[0] ?? null);
+          })
+          .catch(() => {});
+      });
   }, []);
 
   const handleQuickAdd = () => {
@@ -73,8 +110,8 @@ export function ModernHero() {
             <span className={`${styles.statusDot} ${isOpenNow ? styles.statusDotLive : styles.statusDotOff}`} />
             <span className={styles.statusText}>
               {isOpenNow
-                ? "Barra & Fuegos en Servicio • Hasta 04:00 AM"
-                : "Abrimos hoy 18:00 HS • Reservas Online"}
+                ? `${schedule.openLabel} · Hasta ${fmtHour(schedule.closeHour)}`
+                : `Abrimos ${fmtHour(schedule.openHour)} · ${schedule.closedLabel}`}
             </span>
           </div>
 

@@ -8,7 +8,9 @@ import {
   getRedemptionsHistory as getRedemptionsHistoryService,
   validateVoucher as validateVoucherService,
   claimVoucher as claimVoucherService,
+  cancelVoucher as cancelVoucherService,
 } from "../services/rewardService";
+import { extractApiErrorMessage } from "../../../utils/apiError";
 import type {
   Reward,
   RewardsKPIs,
@@ -23,9 +25,6 @@ export const useRewards = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  /* ==============================
-     FETCH REWARDS
-  ============================== */
   const fetchRewards = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -33,114 +32,98 @@ export const useRewards = () => {
       const data = await getRewards();
       setRewards(data);
     } catch (err: unknown) {
-      const e = err as Error;
-      setError(e.message || "Error al cargar catálogo de recompensas");
+      setError(extractApiErrorMessage(err, "Error al cargar el catálogo de recompensas."));
     } finally {
       setLoading(false);
     }
   }, []);
 
-  /* ==============================
-     FETCH KPIS
-  ============================== */
   const fetchKpis = useCallback(async () => {
     try {
       const data = await getRewardsKpisService();
       setKpis(data);
-    } catch (err) {
-      console.error("[useRewards] Error al cargar KPIs:", err);
+    } catch {
+      // mantener métricas previas
     }
   }, []);
 
-  /* ==============================
-     FETCH REDEMPTIONS
-  ============================== */
   const fetchRedemptions = useCallback(async () => {
     try {
       const data = await getRedemptionsHistoryService();
       setRedemptions(data);
-    } catch (err) {
-      console.error("[useRewards] Error al cargar historial de canjes:", err);
+    } catch {
+      // mantener historial previo
     }
   }, []);
 
-  /* ==============================
-     CREATE
-  ============================== */
-  const createReward = useCallback(async (data: Partial<Reward>) => {
-    try {
+  const refreshAll = useCallback(async () => {
+    await Promise.all([fetchRewards(), fetchKpis(), fetchRedemptions()]);
+  }, [fetchRewards, fetchKpis, fetchRedemptions]);
+
+  const createReward = useCallback(
+    async (data: Partial<Reward>) => {
       const reward = await createRewardService(data);
       setRewards((prev) => [reward, ...prev]);
-      fetchKpis();
-      return { success: true, reward };
-    } catch (err: unknown) {
-      const e = err as Error;
-      return { success: false, error: e.message };
-    }
-  }, [fetchKpis]);
+      void fetchKpis();
+      return reward;
+    },
+    [fetchKpis]
+  );
 
-  /* ==============================
-     UPDATE
-  ============================== */
-  const updateReward = useCallback(async (id: string, data: Partial<Reward>) => {
-    try {
+  const updateReward = useCallback(
+    async (id: string, data: Partial<Reward>) => {
       const updated = await updateRewardService(id, data);
       setRewards((prev) => prev.map((r) => (r._id === id ? updated : r)));
-      fetchKpis();
-      return { success: true, reward: updated };
-    } catch (err: unknown) {
-      const e = err as Error;
-      return { success: false, error: e.message };
-    }
-  }, [fetchKpis]);
+      void fetchKpis();
+      return updated;
+    },
+    [fetchKpis]
+  );
 
-  /* ==============================
-     DELETE
-  ============================== */
-  const deleteReward = useCallback(async (id: string) => {
-    try {
+  const deleteReward = useCallback(
+    async (id: string) => {
       await deleteRewardService(id);
       setRewards((prev) => prev.filter((r) => r._id !== id));
-      fetchKpis();
-      return { success: true };
-    } catch (err: unknown) {
-      const e = err as Error;
-      return { success: false, error: e.message };
-    }
-  }, [fetchKpis]);
+      void fetchKpis();
+    },
+    [fetchKpis]
+  );
 
-  /* ==============================
-     TOGGLE ACTIVE
-  ============================== */
-  const toggleActive = useCallback(async (id: string, currentActive: boolean) => {
-    return updateReward(id, { active: !currentActive });
-  }, [updateReward]);
+  const toggleActive = useCallback(
+    async (id: string, currentActive: boolean) => {
+      return updateReward(id, { active: !currentActive });
+    },
+    [updateReward]
+  );
 
-  /* ==============================
-     VALIDATE VOUCHER
-  ============================== */
-  const validateVoucher = useCallback(async (code: string): Promise<VoucherValidationResult> => {
-    return validateVoucherService(code);
-  }, []);
+  const validateVoucher = useCallback(
+    async (code: string): Promise<VoucherValidationResult> => {
+      return validateVoucherService(code);
+    },
+    []
+  );
 
-  /* ==============================
-     CLAIM VOUCHER
-  ============================== */
-  const claimVoucher = useCallback(async (code: string, orderId?: string) => {
-    const res = await claimVoucherService(code, orderId);
-    fetchKpis();
-    fetchRedemptions();
-    return res;
-  }, [fetchKpis, fetchRedemptions]);
+  const claimVoucher = useCallback(
+    async (code: string, orderId?: string) => {
+      const res = await claimVoucherService(code, orderId);
+      await Promise.all([fetchKpis(), fetchRedemptions()]);
+      return res;
+    },
+    [fetchKpis, fetchRedemptions]
+  );
 
-  /* ==============================
-     INIT
-  ============================== */
+  const cancelVoucher = useCallback(
+    async (code: string) => {
+      const res = await cancelVoucherService(code);
+      await Promise.all([fetchRewards(), fetchKpis(), fetchRedemptions()]);
+      return res;
+    },
+    [fetchRewards, fetchKpis, fetchRedemptions]
+  );
+
   useEffect(() => {
-    fetchRewards();
-    fetchKpis();
-    fetchRedemptions();
-  }, [fetchRewards, fetchKpis, fetchRedemptions]);
+    void refreshAll();
+  }, [refreshAll]);
 
   return {
     rewards,
@@ -149,6 +132,7 @@ export const useRewards = () => {
     loading,
     error,
     actions: {
+      refreshAll,
       fetchRewards,
       fetchKpis,
       fetchRedemptions,
@@ -158,6 +142,7 @@ export const useRewards = () => {
       toggleActive,
       validateVoucher,
       claimVoucher,
+      cancelVoucher,
     },
   };
 };

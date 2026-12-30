@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { GlassWater, ChefHat, Wine, Sparkles, ArrowRight, Layers } from "lucide-react";
-import { getProductCategories, type ProductCategoryPublic } from "@/lib/api/bartender";
+import { getProductCategories, getWebShowcase, type ProductCategoryPublic } from "@/lib/api/bartender";
+import type { WebPillarIconKey } from "@/lib/types/api";
 import styles from "./CategoryCards.module.css";
 
 interface PillarItem {
@@ -13,10 +14,17 @@ interface PillarItem {
   tag: string;
   image: string;
   href: string;
-  icon: typeof GlassWater;
+  iconKey: WebPillarIconKey;
 }
 
-const RESTOBAR_PILLARS: PillarItem[] = [
+const ICON_BY_KEY: Record<WebPillarIconKey, typeof GlassWater> = {
+  bar: GlassWater,
+  kitchen: ChefHat,
+  cava: Wine,
+  sweets: Sparkles,
+};
+
+const FALLBACK_PILLARS: PillarItem[] = [
   {
     id: "bar",
     title: "Cócteles de Autor",
@@ -24,7 +32,7 @@ const RESTOBAR_PILLARS: PillarItem[] = [
     tag: "Barra & Spirits",
     image: "https://images.unsplash.com/photo-1551538827-9c037cb4f32a?w=800&q=80",
     href: "/cliente/carta?type=drink",
-    icon: GlassWater,
+    iconKey: "bar",
   },
   {
     id: "kitchen",
@@ -33,7 +41,7 @@ const RESTOBAR_PILLARS: PillarItem[] = [
     tag: "Cocina Viva",
     image: "https://images.unsplash.com/photo-1544025162-d76694265947?w=800&q=80",
     href: "/cliente/carta?type=food",
-    icon: ChefHat,
+    iconKey: "kitchen",
   },
   {
     id: "cava",
@@ -42,7 +50,7 @@ const RESTOBAR_PILLARS: PillarItem[] = [
     tag: "Cava Nebula",
     image: "https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?w=800&q=80",
     href: "/cliente/carta?category=Vinos",
-    icon: Wine,
+    iconKey: "cava",
   },
   {
     id: "sweets",
@@ -51,12 +59,13 @@ const RESTOBAR_PILLARS: PillarItem[] = [
     tag: "Cierre Dulce",
     image: "https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=800&q=80",
     href: "/cliente/carta?category=Postres",
-    icon: Sparkles,
+    iconKey: "sweets",
   },
 ];
 
 export function CategoryCards() {
   const [categories, setCategories] = useState<ProductCategoryPublic[]>([]);
+  const [pillars, setPillars] = useState<PillarItem[]>(FALLBACK_PILLARS);
 
   useEffect(() => {
     getProductCategories()
@@ -66,6 +75,25 @@ export function CategoryCards() {
         }
       })
       .catch(() => { /* silencioso */ });
+
+    getWebShowcase()
+      .then((showcase) => {
+        if (Array.isArray(showcase?.webPillars) && showcase.webPillars.length > 0) {
+          const active = showcase.webPillars
+            .filter((p) => p.enabled !== false)
+            .map((p) => ({
+              id: p.id,
+              title: p.title,
+              subtitle: p.subtitle,
+              tag: p.tag,
+              image: p.image,
+              href: p.href || "/cliente/carta",
+              iconKey: p.iconKey || "bar",
+            }));
+          if (active.length > 0) setPillars(active);
+        }
+      })
+      .catch(() => { /* conserva fallback */ });
   }, []);
 
   return (
@@ -93,8 +121,8 @@ export function CategoryCards() {
 
         {/* Grilla 4 Pilares Resto-Bar */}
         <div className={styles.pillarsGrid}>
-          {RESTOBAR_PILLARS.map((pillar) => {
-            const Icon = pillar.icon;
+          {pillars.map((pillar) => {
+            const Icon = ICON_BY_KEY[pillar.iconKey] || GlassWater;
             return (
               <Link
                 key={pillar.id}

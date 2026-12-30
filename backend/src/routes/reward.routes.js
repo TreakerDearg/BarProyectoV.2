@@ -7,9 +7,11 @@ import {
   updateReward,
   deleteReward,
   getMyPoints,
+  getMyVouchers,
   redeemReward,
   validateVoucher,
   claimVoucher,
+  cancelVoucher,
   getRedemptionsHistory,
   getRewardsKpis,
 } from "../controllers/reward.controller.js";
@@ -21,12 +23,14 @@ const staffOrAdmin = [protect, authorizeRoles("admin", "manager", "bartender", "
 /* Rutas públicas y de cliente (App / Web) */
 router.get("/public",       getPublicRewards);
 router.get("/my-points",    protect, getMyPoints);
+router.get("/my-vouchers",  protect, getMyVouchers);
 router.post("/redeem/:id",  protect, redeemReward);
 
 /* Rutas operativas de validación y canje en barra / TPV */
 router.get("/voucher/validate",  ...staffOrAdmin, validateVoucher);
 router.post("/voucher/validate", ...staffOrAdmin, validateVoucher);
 router.post("/voucher/claim",    ...staffOrAdmin, claimVoucher);
+router.post("/voucher/cancel",   protect, cancelVoucher);
 
 /* Rutas administrativas de gestión de fidelidad */
 router.get("/kpis",         ...adminOnly, getRewardsKpis);

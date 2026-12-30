@@ -63,6 +63,7 @@ export interface VoucherValidationResult {
     category: RewardCategory;
     categoryLabel: string;
     pointsCost: number;
+    discountPercent?: number;
     image?: string | null;
     product?: LinkedProduct | null;
   };
@@ -112,6 +113,7 @@ export interface RewardsKPIs {
   totalPointsRedeemedHistorical: number;
   totalRedemptionsCount: number;
   claimedCount: number;
+  cancelledCount?: number;
   pendingCount: number;
   topRewards: Array<{ name: string; count: number }>;
 }

@@ -95,6 +95,44 @@ export type HomeFeaturedDTO = {
   products: ProductPublicDTO[];
 };
 
+export type WebPillarIconKey = "bar" | "kitchen" | "cava" | "sweets";
+
+export type WebScheduleDTO = {
+  openHour: number;
+  closeHour: number;
+  scheduleSummary: string;
+  openLabel: string;
+  closedLabel: string;
+  addressNote: string;
+  whatsappPhone: string;
+  whatsappLabel: string;
+  clientWebUrl?: string;
+};
+
+export type WebPillarDTO = {
+  id: string;
+  tag: string;
+  title: string;
+  subtitle: string;
+  href: string;
+  iconKey: WebPillarIconKey;
+  image: string;
+  enabled: boolean;
+};
+
+export type WebShowcaseDTO = {
+  business: {
+    name: string;
+    phone: string;
+    address: string;
+    openingHours: string;
+    currencySymbol: string;
+  };
+  homeFeatured: HomeFeaturedDTO;
+  webSchedule: WebScheduleDTO;
+  webPillars: WebPillarDTO[];
+};
+
 export type DietaryRestriction = "vegan" | "vegetarian" | "gluten-free" | "dairy-free" | "nut-free" | "sugar-free";
 
 export type MenuPublicDTO = {
