@@ -1,86 +1,67 @@
 "use client";
 
 import Link from "next/link";
-import { Sparkles, GlassWater, Flame, Music, ArrowRight, Award, ShieldCheck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import styles from "./ExperienceSection.module.css";
+
+const PILLARS = [
+  {
+    title: "Hielo tallado",
+    desc: "Alta densidad para enfriar sin aguar el equilibrio del trago.",
+  },
+  {
+    title: "Fuegos y brasa",
+    desc: "Tapas de cocina viva y cortes pensados para maridar con barra.",
+  },
+  {
+    title: "Atmósfera nocturna",
+    desc: "Iluminación cálida, música curada y ritmo pausado.",
+  },
+  {
+    title: "Club de fidelidad",
+    desc: "Puntos por consumo, ruleta y premios desde la app móvil.",
+  },
+];
 
 export function ExperienceSection() {
   return (
-    <section className={styles.experienceSection}>
+    <section className={styles.section}>
       <div className={styles.container}>
-        <div className={styles.experienceCard}>
-          <div className={styles.experienceImage}>
-            <div className={styles.experienceOverlay} />
-            <div className={styles.imageBadge}>
-              <Sparkles size={12} className="text-[#F0B429]" />
-              <span>Experiencia Nebula Signature</span>
-            </div>
+        <div className={styles.grid}>
+          <div className={styles.imageWrap}>
+            <img
+              src="https://images.unsplash.com/photo-1470337458703-46ad1756a187?w=1200&q=80"
+              alt="Barra nocturna iluminada con coctelería de autor"
+              loading="lazy"
+              className={styles.image}
+            />
+            <div className={styles.imageOverlay} aria-hidden="true" />
           </div>
 
-          <div className={styles.experienceContent}>
-            <div className={styles.experienceBadge}>
-              <Sparkles className="h-3.5 w-3.5 text-[#F0B429]" />
-              Nuestra Filosofía Resto-Bar
-            </div>
-
-            <h2 className={styles.experienceTitle}>
-              La Alquimia de la Barra &
-              <span className="text-[#F0B429]"> el Fuego de la Cocina</span>
+          <div className={styles.content}>
+            <h2 className={styles.title}>
+              La alquimia de la barra y el fuego de la cocina
             </h2>
 
-            <p className={styles.experienceDescription}>
-              En Nebula no creemos en cartas estándar. Cada cóctel nace de infusiones
-              propias, clarificados meticulosos y hielo de alta densidad. Cada plato
-              sale de nuestras brasas pensado específicamente para elevar las notas
-              aromáticas de lo que estás bebiendo.
+            <p className={styles.description}>
+              Cada cóctel nace de infusiones propias, clarificados precisos y
+              destilados seleccionados. Cada plato sale de las brasas diseñado
+              para acompañar las notas aromáticas de tu mesa.
             </p>
 
-            <div className={styles.features}>
-              <div className={styles.feature}>
-                <div className={styles.featureIcon}>
-                  <GlassWater className="h-4 w-4" />
+            <dl className={styles.attributes}>
+              {PILLARS.map((item) => (
+                <div key={item.title} className={styles.attributeItem}>
+                  <dt>{item.title}</dt>
+                  <dd>{item.desc}</dd>
                 </div>
-                <div className={styles.featureTextWrap}>
-                  <span className={styles.featureTitle}>Hielo Cristalino</span>
-                  <span className={styles.featureDesc}>Tallado a mano para cero dilución</span>
-                </div>
-              </div>
-
-              <div className={styles.feature}>
-                <div className={styles.featureIcon}>
-                  <Flame className="h-4 w-4" />
-                </div>
-                <div className={styles.featureTextWrap}>
-                  <span className={styles.featureTitle}>Fuegos & Brasa</span>
-                  <span className={styles.featureDesc}>Tapas gourmet y cortes madurados</span>
-                </div>
-              </div>
-
-              <div className={styles.feature}>
-                <div className={styles.featureIcon}>
-                  <Music className="h-4 w-4" />
-                </div>
-                <div className={styles.featureTextWrap}>
-                  <span className={styles.featureTitle}>Atmósfera Nocturna</span>
-                  <span className={styles.featureDesc}>Sonido curado e iluminación tenue</span>
-                </div>
-              </div>
-
-              <div className={styles.feature}>
-                <div className={styles.featureIcon}>
-                  <Award className="h-4 w-4" />
-                </div>
-                <div className={styles.featureTextWrap}>
-                  <span className={styles.featureTitle}>Club Royale</span>
-                  <span className={styles.featureDesc}>Ruleta y beneficios en cada visita</span>
-                </div>
-              </div>
-            </div>
+              ))}
+            </dl>
 
             <div className={styles.ctaRow}>
-              <Link href="/cliente/reservas" className={styles.experienceCTA}>
-                <span>Reservar Mesa o Barra VIP</span>
-                <ArrowRight className="h-4 w-4" />
+              <Link href="/cliente/reservas" className={styles.cta}>
+                <span>Reservar mesa o barra</span>
+                <ArrowRight size={15} aria-hidden="true" />
               </Link>
             </div>
           </div>

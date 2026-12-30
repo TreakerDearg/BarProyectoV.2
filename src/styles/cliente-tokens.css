@@ -10,106 +10,106 @@
   color-scheme: dark;
 
   /* ===============================================================
-     BACKGROUNDS — Deep Obsidian Bar
+     BACKGROUNDS — Carbón cálido (resto-bar & hotel boutique)
   =============================================================== */
-  --bg:           #08090C;
-  --bg-deep:      #050608;
-  --surface:      #0D0F14;
-  --surface-2:    #12151C;
-  --surface-3:    #171B24;
-  --surface-4:    #1E232E;
-  --surface-glow: rgba(13,15,20,0.92);
+  --bg:           #110F0E;
+  --bg-deep:      #0B0A09;
+  --bg-secondary: #151210;
+  --surface:      #181513;
+  --surface-2:    #211D1A;
+  --surface-3:    #2A2521;
+  --surface-4:    #332D28;
+  --surface-glow: rgba(24, 21, 19, 0.94);
 
   /* ===============================================================
-     BACKGROUNDS — Umbra (Purple Depth)
+     BACKGROUNDS — Vino tinto / Terracota editorial
   =============================================================== */
-  --umbra:        #1A1423;
-  --umbra-light:  #2A2240;
-  --umbra-dark: #0F0A18;
-  --umbra-soft: rgba(26, 20, 35, 0.12);
-  --umbra-border: rgba(42, 34, 64, 0.30);
+  --wine:         #8E3B46;
+  --wine-light:   #C46B76;
+  --wine-soft:    rgba(142, 59, 70, 0.18);
+  --wine-border:  rgba(196, 107, 118, 0.34);
+
+  --umbra:        #1F1517;
+  --umbra-light:  #332024;
+  --umbra-dark:   #120C0D;
+  --umbra-soft:   rgba(142, 59, 70, 0.14);
+  --umbra-border: rgba(196, 107, 118, 0.28);
 
   /* ===============================================================
      BORDERS
   =============================================================== */
-  --border:        rgba(255, 255, 255, 0.055);
-  --border-strong: rgba(255, 255, 255, 0.10);
-  --border-gold:   rgba(212, 163, 64, 0.25);
-  --border-red:    rgba(200, 50, 40, 0.25);
-  --border-green:  rgba(52, 185, 100, 0.22);
+  --border:        rgba(242, 235, 225, 0.08);
+  --border-strong: rgba(242, 235, 225, 0.15);
+  --border-gold:   rgba(200, 138, 75, 0.30);
+  --border-red:    rgba(200, 85, 72, 0.32);
+  --border-green:  rgba(78, 159, 114, 0.30);
 
   /* ===============================================================
-     TEXT
+     TEXT — Crema hueso cálida (WCAG AA+)
   =============================================================== */
-  --text:         #F5F0E8;
-  --text-dim:     rgba(245, 240, 232, 0.60);
-  --text-muted:   rgba(245, 240, 232, 0.35);
-  --text-gold:    #D4A340;
-  --text-red:     #E05444;
-  --text-green:   #34B964;
+  --text:         #F2EBE1;
+  --text-dim:     rgba(242, 235, 225, 0.72);
+  --text-muted:   rgba(242, 235, 225, 0.50);
+  --text-gold:    #DDA368;
+  --text-red:     #E07A6E;
+  --text-green:   #6CC492;
 
   /* ===============================================================
-     ─── PRIMARY: DORADO ───
-     Acción principal, botones CTA, hover activo
+     PRIMARY: BRONCE / ÁMBAR QUEMADO
   =============================================================== */
-  --gold:           #D4A340;
-  --gold-light:     #E8BC5A;
-  --gold-dark:      #A87C28;
-  --gold-soft:      rgba(212, 163, 64, 0.12);
-  --gold-border:    rgba(212, 163, 64, 0.30);
-  --gold-glow:      0 0 24px rgba(212, 163, 64, 0.25);
+  --gold:           #C88A4B;
+  --gold-light:     #DDA368;
+  --gold-dark:      #9B642E;
+  --gold-soft:      rgba(200, 138, 75, 0.14);
+  --gold-border:    rgba(200, 138, 75, 0.32);
+  --gold-glow:      0 8px 28px rgba(0, 0, 0, 0.45);
 
   /* ===============================================================
-     ─── SECONDARY: ROJO BAR ───
-     Danger, cancelar, errores, también acento de marca
+     SECONDARY: ROJO TEJA / VINO
   =============================================================== */
-  --red:            #C83228;
-  --red-light:      #E05444;
-  --red-dark:       #981E16;
-  --red-soft:       rgba(200, 50, 40, 0.12);
-  --red-border:     rgba(200, 50, 40, 0.30);
-  --red-glow:       0 0 24px rgba(200, 50, 40, 0.22);
+  --red:            #C85548;
+  --red-light:      #E07A6E;
+  --red-dark:       #993A30;
+  --red-soft:       rgba(200, 85, 72, 0.14);
+  --red-border:     rgba(200, 85, 72, 0.32);
+  --red-glow:       0 8px 24px rgba(0, 0, 0, 0.4);
 
   /* ===============================================================
-     ─── ACCENT: NARANJA CALIENTE ───
-     Warning, cocina, preparando, states de calor
+     ACCENT: TERRACOTA
   =============================================================== */
-  --orange:         #E07828;
-  --orange-light:   #F09040;
-  --orange-dark:    #B05A18;
-  --orange-soft:    rgba(224, 120, 40, 0.12);
-  --orange-border:  rgba(224, 120, 40, 0.28);
-  --orange-glow:    0 0 24px rgba(224, 120, 40, 0.20);
+  --orange:         #CC7447;
+  --orange-light:   #E29368;
+  --orange-dark:    #9C522E;
+  --orange-soft:    rgba(204, 116, 71, 0.14);
+  --orange-border:  rgba(204, 116, 71, 0.30);
+  --orange-glow:    0 8px 24px rgba(0, 0, 0, 0.38);
 
   /* ===============================================================
-     ─── SUCCESS: VERDE BAR ───
-     Completado, disponible, servido, activo
+     SUCCESS: VERDE SALVIA
   =============================================================== */
-  --green:          #34B964;
-  --green-light:    #4AD07C;
-  --green-dark:     #228A46;
-  --green-soft:     rgba(52, 185, 100, 0.12);
-  --green-border:   rgba(52, 185, 100, 0.28);
-  --green-glow:     0 0 24px rgba(52, 185, 100, 0.18);
+  --green:          #4E9F72;
+  --green-light:    #6CC492;
+  --green-dark:     #357452;
+  --green-soft:     rgba(78, 159, 114, 0.14);
+  --green-border:   rgba(78, 159, 114, 0.30);
+  --green-glow:     0 8px 24px rgba(0, 0, 0, 0.35);
 
   /* ===============================================================
-     ─── COMPLEMENTARY: ÁMBAR MIEL ───
-     Warm accent, bar vibe, highlight secondary
+     COMPLEMENTARY: ÁMBAR SUAVE
   =============================================================== */
-  --amber:          #E8A838;
-  --amber-light:    #F0C060;
-  --amber-dark:    #B88630;
-  --amber-soft:    rgba(232, 168, 56, 0.12);
-  --amber-border:   rgba(232, 168, 56, 0.30);
-  --amber-glow:     0 0 24px rgba(232, 168, 56, 0.22);
+  --amber:          #C88A4B;
+  --amber-light:    #DDA368;
+  --amber-dark:     #9B642E;
+  --amber-soft:     rgba(200, 138, 75, 0.14);
+  --amber-border:   rgba(200, 138, 75, 0.30);
+  --amber-glow:     0 8px 24px rgba(0, 0, 0, 0.38);
 
   /* ===============================================================
-     ─── NEUTRAL ───
-     Texto secundario, íconos inactivos
+     NEUTRAL
   =============================================================== */
-  --neutral:        #3D4150;
-  --neutral-light:  #565D70;
-  --neutral-dark:   #252830;
+  --neutral:        #47403B;
+  --neutral-light:  #756B63;
+  --neutral-dark:   #2A2521;
 
   /* ===============================================================
      SEMANTIC ALIASES (mapeo conceptual)
@@ -142,14 +142,15 @@
   /* ===============================================================
      GRADIENTES TEMÁTICOS
   =============================================================== */
-  --grad-gold:   linear-gradient(135deg, #D4A340 0%, #E8BC5A 50%, #A87C28 100%);
-  --grad-red:    linear-gradient(135deg, #981E16 0%, #C83228 50%, #E05444 100%);
-  --grad-orange: linear-gradient(135deg, #B05A18 0%, #E07828 50%, #F09040 100%);
-  --grad-green:  linear-gradient(135deg, #228A46 0%, #34B964 50%, #4AD07C 100%);
-  --grad-brand:  linear-gradient(135deg, #C83228 0%, #D4A340 60%, #E07828 100%);
-  --grad-dark:   linear-gradient(180deg, #0D0F14 0%, #08090C 100%);
-  --grad-umbra: linear-gradient(135deg, #1A1423 0%, #2A2240 50%, #1A1423 100%);
-  --grad-amber: linear-gradient(135deg, #B88630 0%, #E8A838 50%, #F0C060 100%);
+  --grad-gold:   linear-gradient(135deg, #C88A4B 0%, #DDA368 55%, #9B642E 100%);
+  --grad-red:    linear-gradient(135deg, #6E2B34 0%, #8E3B46 55%, #C46B76 100%);
+  --grad-orange: linear-gradient(135deg, #9C522E 0%, #CC7447 55%, #E29368 100%);
+  --grad-green:  linear-gradient(135deg, #357452 0%, #4E9F72 55%, #6CC492 100%);
+  --grad-brand:  linear-gradient(135deg, #8E3B46 0%, #C88A4B 60%, #DDA368 100%);
+  --grad-dark:   linear-gradient(180deg, #181513 0%, #110F0E 100%);
+  --grad-surface: linear-gradient(180deg, #211D1A 0%, #181513 100%);
+  --grad-umbra:  linear-gradient(135deg, #1F1517 0%, #2B1B1F 55%, #181513 100%);
+  --grad-amber:  linear-gradient(135deg, #9B642E 0%, #C88A4B 55%, #DDA368 100%);
 
   /* ===============================================================
      SHADOWS
@@ -192,12 +193,14 @@
 }
 
 /* ===============================================================
-   RESET GLOBAL
+   RESET GLOBAL (en @layer base para no pisar utilidades Tailwind)
 =============================================================== */
-*, *::before, *::after {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+@layer base {
+  *, *::before, *::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
 }
 
 /* ===============================================================
@@ -210,16 +213,14 @@ html, body, #root {
 }
 
 body {
-  font-family: "Outfit", "Inter", system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
+  font-family: var(--font-sans), "Manrope", system-ui, -apple-system, sans-serif;
   font-size: 15px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   background:
-    radial-gradient(ellipse 80% 40% at 50% 0%, rgba(200, 50, 40, 0.07), transparent),
-    radial-gradient(ellipse 60% 30% at 0% 100%, rgba(212, 163, 64, 0.05), transparent),
-    radial-gradient(ellipse 50% 25% at 100% 80%, rgba(52, 185, 100, 0.04), transparent),
+    radial-gradient(ellipse 80% 35% at 20% 0%, rgba(142, 59, 70, 0.10), transparent),
+    radial-gradient(ellipse 65% 35% at 85% 100%, rgba(200, 138, 75, 0.08), transparent),
     var(--bg);
 }
 

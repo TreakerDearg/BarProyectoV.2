@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Sparkles, ArrowRight, Tag, ChefHat } from "lucide-react";
+import { ArrowRight, Tag } from "lucide-react";
 import { getPublicPromotions } from "@/lib/api/bartender";
 import { useClienteStore } from "@/stores/useClienteStore";
 import type { PromotionPublicDTO } from "@/lib/types/api";
@@ -11,19 +11,21 @@ import styles from "./PromotionCard.module.css";
 
 function fmtPrice(n: number) {
   return n.toLocaleString("es-AR", {
-    style: "currency", currency: "ARS", maximumFractionDigits: 0,
+    style: "currency",
+    currency: "ARS",
+    maximumFractionDigits: 0,
   });
 }
 
 function calcDiscountedPrice(basePrice: number, type: string, value: number): number | null {
   if (type === "PERCENT") return Math.max(0, basePrice * (1 - value / 100));
-  if (type === "FLAT")    return Math.max(0, basePrice - value);
+  if (type === "FLAT") return Math.max(0, basePrice - value);
   return null;
 }
 
 export function PromotionCard() {
-  const [promotions, setPromotions]  = useState<PromotionPublicDTO[]>([]);
-  const [loading, setLoading]        = useState(true);
+  const [promotions, setPromotions] = useState<PromotionPublicDTO[]>([]);
+  const [loading, setLoading] = useState(true);
   const addToCart = useClienteStore((s) => s.addToCart);
 
   useEffect(() => {
@@ -35,155 +37,134 @@ export function PromotionCard() {
     };
 
     load();
-
-    const onUpdate = () => {
-      load();
-    };
-
-    socket.on("promotion:update", onUpdate);
-    socket.on("promotion:change", onUpdate);
+    socket.on("promotion:update", load);
+    socket.on("promotion:change", load);
 
     return () => {
-      socket.off("promotion:update", onUpdate);
-      socket.off("promotion:change", onUpdate);
+      socket.off("promotion:update", load);
+      socket.off("promotion:change", load);
     };
   }, []);
 
-  // Sin promociones activas → sección oculta
   if (!loading && promotions.length === 0) return null;
 
   return (
-    <section className={styles.promotionSection}>
+    <section className={styles.section}>
       <div className={styles.container}>
-        {/* Header */}
-        <div className={styles.sectionHeader}>
-          <div className={styles.badge}>
-            <Sparkles size={14} />
-            Ofertas activas
+        <div className={styles.header}>
+          <div>
+            <h2 className={styles.title}>Promociones de hoy</h2>
+            <p className={styles.subtitle}>
+              Beneficios activos en barra y salón por tiempo limitado.
+            </p>
           </div>
-          <h2 className={styles.title}>Promociones de hoy</h2>
-          <p className={styles.subtitle}>Solo por tiempo limitado</p>
+          <Link href="/cliente/carta" className={styles.allLink}>
+            <span>Aplicar en carta</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
         </div>
 
-        {/* Cards */}
         {loading ? (
-          <div className={styles.promotionsGrid}>
-            {[0,1].map((i) => (
-              <div key={i} className={styles.skeletonCard} aria-hidden="true">
-                <div className={styles.skeletonImage} />
-                <div className={styles.skeletonContent}>
-                  <div className={styles.skeletonTitle} />
-                  <div className={styles.skeletonDesc} />
-                  <div className={styles.skeletonPrice} />
-                </div>
-              </div>
+          <div className={styles.grid}>
+            {[0, 1].map((i) => (
+              <div key={i} className={styles.skeleton} aria-hidden="true" />
             ))}
           </div>
         ) : (
-          <div className={styles.promotionsGrid}>
+          <div className={styles.grid}>
             {promotions.map((promo) => {
-              // Puede aplicar a un producto específico o a categorías/toda la carta
-              const product = promo.applicableProducts?.[0]?.id ? promo.applicableProducts[0] : null;
+              const product = promo.applicableProducts?.[0]?.id
+                ? promo.applicableProducts[0]
+                : null;
               const basePrice = product?.price ?? 0;
-              const discountedPrice = product ? calcDiscountedPrice(basePrice, promo.type, promo.value) : null;
+              const discountedPrice = product
+                ? calcDiscountedPrice(basePrice, promo.type, promo.value)
+                : null;
+              const hasImage = Boolean(
+                product?.image &&
+                  (product.image.startsWith("http") || product.image.startsWith("/"))
+              );
 
               const categoriesLabel =
                 promo.applicableCategories && promo.applicableCategories.length > 0
                   ? promo.applicableCategories.join(" · ")
-                  : "Aplica en barra & cocina";
+                  : "Barra y cocina";
 
-              // Etiqueta del descuento
               const discountLabel =
-                promo.type === "PERCENT" ? `-${promo.value}%`  :
-                promo.type === "FLAT"    ? `-${fmtPrice(promo.value)}` :
-                promo.type === "2X1"     ? "2×1"               : "Promo";
+                promo.type === "PERCENT"
+                  ? `-${promo.value}%`
+                  : promo.type === "FLAT"
+                    ? `-${fmtPrice(promo.value)}`
+                    : promo.type === "2X1"
+                      ? "2×1"
+                      : "Promo";
 
               return (
-                <div key={promo.id} className={styles.promoCard}>
-                  {/* Imagen o cabecera visual de oferta */}
-                  <div className={styles.promoImageWrap}>
-                    {product?.image ? (
+                <article key={promo.id} className={styles.ticket}>
+                  <div className={styles.ticketTop}>
+                    <div className={styles.valueStamp}>
+                      <span className={styles.valueText}>{discountLabel}</span>
+                    </div>
+
+                    {hasImage && product?.image && (
                       <img
                         src={product.image}
                         alt={product.name ?? promo.name}
-                        className={styles.promoImage}
+                        className={styles.thumb}
                         loading="lazy"
                       />
-                    ) : (
-                      <div className={styles.promoImagePlaceholder}>
-                        <ChefHat size={32} className={styles.promoPlaceholderIcon} />
-                      </div>
                     )}
-                    <div className={styles.promoOverlay} />
-                    <div className={styles.discountBadge}>{discountLabel}</div>
                   </div>
 
-                  {/* Contenido */}
-                  <div className={styles.promoContent}>
-                    <div className={styles.promoMeta}>
-                      <Tag size={12} />
+                  <div className={styles.ticketBody}>
+                    <span className={styles.meta}>
+                      <Tag size={11} aria-hidden="true" />
                       {product ? promo.name : categoriesLabel}
-                    </div>
+                    </span>
 
-                    <h3 className={styles.promoProductName}>
-                      {product?.name ?? promo.name}
-                    </h3>
+                    <h3 className={styles.name}>{product?.name ?? promo.name}</h3>
 
                     {promo.description && (
-                      <p className={styles.promoDesc}>{promo.description}</p>
+                      <p className={styles.desc}>{promo.description}</p>
                     )}
 
-                    {/* Precios (cuando hay producto asociado) */}
                     {product && basePrice > 0 && (
                       <div className={styles.priceRow}>
-                        {discountedPrice !== null ? (
-                          <>
-                            <span className={styles.currentPrice}>
-                              {fmtPrice(discountedPrice)}
-                            </span>
-                            <span className={styles.originalPrice}>
-                              {fmtPrice(basePrice)}
-                            </span>
-                          </>
-                        ) : (
-                          <span className={styles.currentPrice}>
-                            {fmtPrice(basePrice)}
-                          </span>
+                        <span className={styles.currentPrice}>
+                          {fmtPrice(discountedPrice ?? basePrice)}
+                        </span>
+                        {discountedPrice !== null && (
+                          <span className={styles.originalPrice}>{fmtPrice(basePrice)}</span>
                         )}
                       </div>
                     )}
-
-                    {/* Acciones */}
-                    <div className={styles.promoActions}>
-                      {product ? (
-                        <button
-                          type="button"
-                          className={styles.addBtn}
-                          onClick={() => {
-                            addToCart({
-                              productId: product.id,
-                              name:      product.name ?? promo.name,
-                              quantity:  1,
-                              notes:     "",
-                              price:     discountedPrice ?? basePrice,
-                            });
-                          }}
-                          disabled={!product.available}
-                        >
-                          Agregar al carrito
-                        </button>
-                      ) : (
-                        <Link href="/cliente/carta" className={styles.addBtn}>
-                          Aprovechar en Carta
-                        </Link>
-                      )}
-                      <Link href="/cliente/carta" className={styles.cartaLink}>
-                        Ver carta
-                        <ArrowRight size={14} />
-                      </Link>
-                    </div>
                   </div>
-                </div>
+
+                  <div className={styles.ticketFooter}>
+                    {product ? (
+                      <button
+                        type="button"
+                        className={styles.ctaBtn}
+                        onClick={() =>
+                          addToCart({
+                            productId: product.id,
+                            name: product.name ?? promo.name,
+                            quantity: 1,
+                            notes: "",
+                            price: discountedPrice ?? basePrice,
+                          })
+                        }
+                        disabled={!product.available}
+                      >
+                        Agregar al pedido
+                      </button>
+                    ) : (
+                      <Link href="/cliente/carta" className={styles.ctaBtn}>
+                        Ver en carta
+                      </Link>
+                    )}
+                  </div>
+                </article>
               );
             })}
           </div>

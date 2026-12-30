@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { GlassWater, ChefHat, Wine, Sparkles, ArrowRight, Layers } from "lucide-react";
-import { getProductCategories, getWebShowcase, type ProductCategoryPublic } from "@/lib/api/bartender";
-import type { WebPillarIconKey } from "@/lib/types/api";
+import { ArrowRight, ChefHat, GlassWater, Sparkles, Wine } from "lucide-react";
+import { getProductCategories, type ProductCategoryPublic } from "@/lib/api/bartender";
+import type { WebPillarDTO, WebPillarIconKey } from "@/lib/types/api";
 import styles from "./CategoryCards.module.css";
 
 interface PillarItem {
@@ -29,25 +29,25 @@ const FALLBACK_PILLARS: PillarItem[] = [
     id: "bar",
     title: "Cócteles de Autor",
     subtitle: "Clarificados botánicos, ahumados y hielo tallado a mano",
-    tag: "Barra & Spirits",
+    tag: "Barra",
     image: "https://images.unsplash.com/photo-1551538827-9c037cb4f32a?w=800&q=80",
     href: "/cliente/carta?type=drink",
     iconKey: "bar",
   },
   {
     id: "kitchen",
-    title: "Cocina de Fuegos & Tapas",
+    title: "Cocina de Fuegos",
     subtitle: "Cortes madurados, tapas ahumadas y bocados para compartir",
-    tag: "Cocina Viva",
+    tag: "Cocina",
     image: "https://images.unsplash.com/photo-1544025162-d76694265947?w=800&q=80",
     href: "/cliente/carta?type=food",
     iconKey: "kitchen",
   },
   {
     id: "cava",
-    title: "Cava & Destilados Puros",
+    title: "Cava & Destilados",
     subtitle: "Etiquetas seleccionadas, whiskies de autor y aperitivos",
-    tag: "Cava Nebula",
+    tag: "Cava",
     image: "https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?w=800&q=80",
     href: "/cliente/carta?category=Vinos",
     iconKey: "cava",
@@ -56,118 +56,101 @@ const FALLBACK_PILLARS: PillarItem[] = [
     id: "sweets",
     title: "Postres & Sobremesa",
     subtitle: "Chocolates amargos, pastelería fina y digestivos nocturnos",
-    tag: "Cierre Dulce",
+    tag: "Cierre dulce",
     image: "https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=800&q=80",
     href: "/cliente/carta?category=Postres",
     iconKey: "sweets",
   },
 ];
 
-export function CategoryCards() {
+interface CategoryCardsProps {
+  initialPillars?: WebPillarDTO[];
+}
+
+export function CategoryCards({ initialPillars }: CategoryCardsProps) {
   const [categories, setCategories] = useState<ProductCategoryPublic[]>([]);
-  const [pillars, setPillars] = useState<PillarItem[]>(FALLBACK_PILLARS);
 
   useEffect(() => {
     getProductCategories()
       .then((data) => {
-        if (data.length > 0) {
-          setCategories(data.slice(0, 8));
-        }
+        if (data.length > 0) setCategories(data.slice(0, 8));
       })
-      .catch(() => { /* silencioso */ });
-
-    getWebShowcase()
-      .then((showcase) => {
-        if (Array.isArray(showcase?.webPillars) && showcase.webPillars.length > 0) {
-          const active = showcase.webPillars
-            .filter((p) => p.enabled !== false)
-            .map((p) => ({
-              id: p.id,
-              title: p.title,
-              subtitle: p.subtitle,
-              tag: p.tag,
-              image: p.image,
-              href: p.href || "/cliente/carta",
-              iconKey: p.iconKey || "bar",
-            }));
-          if (active.length > 0) setPillars(active);
-        }
-      })
-      .catch(() => { /* conserva fallback */ });
+      .catch(() => {});
   }, []);
 
+  const pillars: PillarItem[] =
+    Array.isArray(initialPillars) && initialPillars.length > 0
+      ? initialPillars
+          .filter((p) => p.enabled !== false)
+          .map((p) => ({
+            id: p.id,
+            title: p.title,
+            subtitle: p.subtitle,
+            tag: p.tag,
+            image: p.image,
+            href: p.href || "/cliente/carta",
+            iconKey: p.iconKey || "bar",
+          }))
+      : FALLBACK_PILLARS;
+
+  if (pillars.length === 0) return null;
+
   return (
-    <section className={styles.categoriesSection}>
+    <section className={styles.section}>
       <div className={styles.container}>
-        {/* Encabezado editorial */}
-        <div className={styles.sectionHeader}>
-          <div className={styles.sectionKicker}>
-            <Layers size={13} className="text-[#F0B429]" />
-            <span>Nuestros Cuatro Mundos</span>
+        <div className={styles.header}>
+          <div>
+            <h2 className={styles.title}>Cuatro sectores, una noche</h2>
+            <p className={styles.subtitle}>
+              Explora cada mundo del resto-bar y ve directo a su carta.
+            </p>
           </div>
-          <div className={styles.titleRow}>
-            <h2 className={styles.sectionTitle}>
-              Experiencias de Barra & Cocina
-            </h2>
-            <Link href="/cliente/carta" className={styles.exploreAllLink}>
-              <span>Ver carta completa</span>
-              <ArrowRight size={14} />
-            </Link>
-          </div>
-          <p className={styles.sectionSubtitle}>
-            Diseñamos cada sector con identidad propia para que cada visita tenga su propio ritmo.
-          </p>
+          <Link href="/cliente/carta" className={styles.allLink}>
+            <span>Ver carta completa</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
         </div>
 
-        {/* Grilla 4 Pilares Resto-Bar */}
-        <div className={styles.pillarsGrid}>
+        <div className={styles.grid}>
           {pillars.map((pillar) => {
             const Icon = ICON_BY_KEY[pillar.iconKey] || GlassWater;
             return (
-              <Link
-                key={pillar.id}
-                href={pillar.href}
-                className={styles.pillarCard}
-              >
-                <div className={styles.pillarImageWrap}>
-                  <img
-                    src={pillar.image}
-                    alt={pillar.title}
-                    loading="lazy"
-                    className={styles.pillarImage}
-                  />
-                  <div className={styles.pillarOverlay} />
-                  <span className={styles.pillarBadge}>
-                    <Icon size={12} />
+              <Link key={pillar.id} href={pillar.href} className={styles.card}>
+                <div className={styles.imageWrap}>
+                  {pillar.image && (
+                    <img
+                      src={pillar.image}
+                      alt={pillar.title}
+                      loading="lazy"
+                      className={styles.image}
+                    />
+                  )}
+                  <div className={styles.shade} aria-hidden="true" />
+                  <span className={styles.tag}>
+                    <Icon size={12} aria-hidden="true" />
                     {pillar.tag}
                   </span>
                 </div>
-
-                <div className={styles.pillarContent}>
-                  <h3 className={styles.pillarTitle}>{pillar.title}</h3>
-                  <p className={styles.pillarSubtitle}>{pillar.subtitle}</p>
-                  <span className={styles.pillarAction}>
-                    Explorar sector <ArrowRight size={13} />
-                  </span>
+                <div className={styles.body}>
+                  <h3 className={styles.cardTitle}>{pillar.title}</h3>
+                  <p className={styles.cardDesc}>{pillar.subtitle}</p>
                 </div>
               </Link>
             );
           })}
         </div>
 
-        {/* Píldoras de Categorías Específicas Dinámicas */}
         {categories.length > 0 && (
-          <div className={styles.quickTagsContainer}>
-            <span className={styles.quickTagsLabel}>Categorías activas hoy:</span>
-            <div className={styles.quickTagsList}>
+          <div className={styles.tagsBar}>
+            <span className={styles.tagsLabel}>Categorías en carta:</span>
+            <div className={styles.tagsList}>
               {categories.map((c) => (
                 <Link
                   key={c.id}
                   href={`/cliente/carta?category=${encodeURIComponent(c.name)}`}
                   className={styles.quickTag}
                 >
-                  <span>{c.name}</span>
-                  {c.count > 0 && <span className={styles.tagCount}>{c.count}</span>}
+                  {c.name}
                 </Link>
               ))}
             </div>

@@ -199,8 +199,8 @@ export function ModernNavbar() {
                   desktopAccessMessage: null,
                 })}
                 className={styles.employeeBadgeBtn}
-                aria-label="Cuenta de empleado — abrir opciones"
-                title="Sos un empleado — elegí dónde continuar"
+                aria-label="Cuenta de empleado: abrir opciones"
+                title="Sos un empleado: elegí dónde continuar"
               >
                 <Monitor className="h-4 w-4" aria-hidden="true" />
                 <span className={styles.employeeBadgeName}>
@@ -253,7 +253,7 @@ export function ModernNavbar() {
           <div className={styles.staffBanner}>
             <Monitor size={13} aria-hidden="true" />
             <span>
-              Navegás como <strong>{user?.role}</strong> —{" "}
+              Navegás como <strong>{user?.role}</strong>:{" "}
             </span>
             <button
               type="button"

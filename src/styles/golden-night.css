@@ -9,62 +9,68 @@
   color-scheme: dark;
 
   /* ──────────────────────────────────────────────────────────────
-     BACKGROUNDS — Deep Obsidian
+     BACKGROUNDS — Carbón cálido (resto-bar & hotel boutique)
   ────────────────────────────────────────────────────────────── */
-  --bg:           #09090B;    /* Casi negro */
-  --bg-deep:      #060608;    /* Más profundo para gradientes */
-  --bg-secondary: #0F1013;    /* Secciones alternas */
-  --surface:      #15161A;    /* Cards, modales */
-  --surface-2:    #1C1D22;    /* Cards elevadas */
-  --surface-3:    #24252B;    /* Cards destacadas */
-  --surface-4:    #2E2F36;    /* Hover de cards */
-  --surface-glow: rgba(15,16,19,0.95);
+  --bg:           #110F0E;
+  --bg-deep:      #0B0A09;
+  --bg-secondary: #151210;
+  --surface:      #181513;
+  --surface-2:    #211D1A;
+  --surface-3:    #2A2521;
+  --surface-4:    #332D28;
+  --surface-glow: rgba(24, 21, 19, 0.95);
 
   /* Glass */
-  --glass-bg:         rgba(15,16,19,0.70);
-  --glass-bg-strong:  rgba(15,16,19,0.90);
-  --glass-bg-light:   rgba(15,16,19,0.45);
+  --glass-bg:         rgba(24, 21, 19, 0.78);
+  --glass-bg-strong:  rgba(24, 21, 19, 0.94);
+  --glass-bg-light:   rgba(24, 21, 19, 0.50);
 
   /* ──────────────────────────────────────────────────────────────
-     GOLD — Acento premium. Regla 5%: úsalo con moderación.
+     BRONZE / AMBER — Primario cálido editorial
   ────────────────────────────────────────────────────────────── */
-  --gold:         #D4AF37;    /* Primary gold — CTA, activos, precios */
-  --gold-light:   #E6C766;    /* Hover, highlights */
-  --gold-soft:    #B9962E;    /* Borders, iconos secundarios */
-  --gold-deep:    #8F7020;    /* Fondos sutiles, gradientes */
+  --gold:         #C88A4B;
+  --gold-light:   #DDA368;
+  --gold-soft:    #B07A42;
+  --gold-deep:    #8C5826;
 
   /* Opacidades utilitarias */
-  --gold-a05:  rgba(212, 175, 55, 0.05);
-  --gold-a08:  rgba(212, 175, 55, 0.08);
-  --gold-a12:  rgba(212, 175, 55, 0.12);
-  --gold-a20:  rgba(212, 175, 55, 0.20);
-  --gold-a35:  rgba(212, 175, 55, 0.35);
-  --gold-a50:  rgba(212, 175, 55, 0.50);
-  --gold-a65:  rgba(212, 175, 55, 0.65);
+  --gold-a05:  rgba(200, 138, 75, 0.05);
+  --gold-a08:  rgba(200, 138, 75, 0.08);
+  --gold-a12:  rgba(200, 138, 75, 0.14);
+  --gold-a20:  rgba(200, 138, 75, 0.22);
+  --gold-a35:  rgba(200, 138, 75, 0.35);
+  --gold-a50:  rgba(200, 138, 75, 0.50);
+  --gold-a65:  rgba(200, 138, 75, 0.65);
+
+  /* Vino tinto / Terracota editorial */
+  --wine:         #8E3B46;
+  --wine-light:   #C46B76;
+  --wine-soft:    rgba(142, 59, 70, 0.18);
+  --wine-border:  rgba(196, 107, 118, 0.34);
 
   /* ──────────────────────────────────────────────────────────────
      BRONZE — Segundo acento. Detalles gastronómicos.
   ────────────────────────────────────────────────────────────── */
-  --bronze:       #A8753A;
-  --bronze-light: #C49050;
-  --bronze-soft:  rgba(168, 117, 58, 0.12);
-  --bronze-border:rgba(168, 117, 58, 0.28);
+  --bronze:       #B8744A;
+  --bronze-light: #D49066;
+  --bronze-soft:  rgba(184, 116, 74, 0.14);
+  --bronze-border:rgba(184, 116, 74, 0.30);
 
   /* ──────────────────────────────────────────────────────────────
      CREAM — Calidez tipográfica. Headings premium.
   ────────────────────────────────────────────────────────────── */
-  --cream:        #F4E9D0;
-  --cream-dim:    rgba(244, 233, 208, 0.75);
+  --cream:        #F2EBE1;
+  --cream-dim:    rgba(242, 235, 225, 0.78);
 
   /* ──────────────────────────────────────────────────────────────
-     TEXT — Jerarquía clara sobre fondos oscuros
+     TEXT — Jerarquía clara sobre fondos cálidos
   ────────────────────────────────────────────────────────────── */
-  --text:          #F5F1E8;    /* Primary — cuerpo y títulos */
-  --text-dim:      #B7B5AE;    /* Secondary — descripciones */
-  --text-muted:    #7D7B75;    /* Muted — hints, placeholders */
-  --text-disabled: #515159;    /* Disabled */
-  --text-gold:     #D4AF37;    /* Precios, badges destacados */
-  --text-cream:    #F4E9D0;    /* Headings editoriales */
+  --text:          #F2EBE1;
+  --text-dim:      rgba(242, 235, 225, 0.72);
+  --text-muted:    rgba(242, 235, 225, 0.50);
+  --text-disabled: #6B625B;
+  --text-gold:     #DDA368;
+  --text-cream:    #F2EBE1;
 
   /* Aliases legacy (usados en CartDrawer y otras partes) */
   --text-primary:   var(--text);
