@@ -123,7 +123,6 @@ export const useAuthStore = create<AuthState>((set) => ({
 
           if (newAccessToken) {
             saveTokens(newAccessToken, newRefreshToken);
-            saveTokens(newAccessToken, newRefreshToken);
 
             const user = await getMe();
             set({
@@ -141,7 +140,6 @@ export const useAuthStore = create<AuthState>((set) => ({
       }
 
       // Si falla todo, limpiar
-      removeTokens();
       removeTokens();
 
       set({

@@ -53,7 +53,7 @@ export default function RewardForm({ reward, onSave, onClose }: RewardFormProps)
   useEffect(() => {
     getProducts()
       .then((data) => setAvailableProducts(Array.isArray(data) ? data : []))
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {

@@ -1,0 +1,163 @@
+/* Scoped styles for bartender-desktop Login screen */
+
+.login-shell {
+  --login-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --login-display: "Fraunces", Georgia, "Times New Roman", serif;
+}
+
+.login-display-font {
+  font-family: var(--login-display);
+  font-optical-sizing: auto;
+}
+
+/* Directional amber bar-lighting atmosphere for the editorial panel */
+.login-brand-surface {
+  position: relative;
+  overflow: hidden;
+  background-color: #0b0b0e;
+  background-image:
+    radial-gradient(ellipse 90% 60% at 15% 110%, rgba(240, 180, 41, 0.16), transparent 62%),
+    radial-gradient(ellipse 65% 50% at 95% -5%, rgba(167, 139, 250, 0.10), transparent 58%),
+    linear-gradient(155deg, #111116 0%, #09090c 55%, #120f0a 100%);
+  color: #fafafa;
+}
+
+/* Crisp architectural diagonal line motif (single subtle surface detail) */
+.login-brand-arch {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    to bottom,
+    rgba(240, 180, 41, 0.0) 0%,
+    rgba(240, 180, 41, 0.08) 50%,
+    rgba(240, 180, 41, 0.0) 100%
+  );
+  width: 1px;
+  left: 72%;
+  opacity: 0.7;
+}
+
+.login-brand-ring {
+  position: absolute;
+  width: 440px;
+  height: 440px;
+  right: -180px;
+  bottom: -180px;
+  border-radius: 9999px;
+  border: 1px solid rgba(240, 180, 41, 0.14);
+  pointer-events: none;
+}
+
+.login-brand-ring::after {
+  content: "";
+  position: absolute;
+  inset: 44px;
+  border-radius: 9999px;
+  border: 1px solid rgba(250, 250, 250, 0.06);
+}
+
+/* Subtle entrance (GPU-only transform + opacity, never scale(0)) */
+@keyframes login-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes login-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes login-error-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+.login-reveal {
+  animation: login-rise 320ms var(--login-ease-out) both;
+}
+
+.login-reveal-1 { animation-delay: 40ms; }
+.login-reveal-2 { animation-delay: 90ms; }
+.login-reveal-3 { animation-delay: 140ms; }
+.login-reveal-4 { animation-delay: 190ms; }
+
+.login-error-motion {
+  animation: login-error-shake 220ms var(--login-ease-out);
+}
+
+/* Explicit named transitions (no transition: all) */
+.login-input {
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.login-input:focus {
+  border-color: var(--dash-gold);
+  box-shadow: 0 0 0 3px var(--dash-gold-tint);
+  outline: none;
+}
+
+.login-submit-btn {
+  background-color: var(--dash-gold);
+  color: #09090b;
+  transition:
+    transform 140ms var(--login-ease-out),
+    filter 150ms ease,
+    opacity 150ms ease;
+}
+
+.dash-shell[data-theme="light"] .login-submit-btn {
+  color: #ffffff;
+}
+
+.login-submit-btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.login-icon-btn {
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .login-submit-btn:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+  .login-icon-btn:hover:not(:disabled) {
+    border-color: var(--dash-border-strong);
+    color: var(--dash-text);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-reveal,
+  .login-reveal-1,
+  .login-reveal-2,
+  .login-reveal-3,
+  .login-reveal-4 {
+    animation: login-fade 220ms ease both;
+    animation-delay: 0ms;
+  }
+  .login-error-motion {
+    animation: none;
+  }
+  .login-submit-btn:active:not(:disabled) {
+    transform: none;
+  }
+}
